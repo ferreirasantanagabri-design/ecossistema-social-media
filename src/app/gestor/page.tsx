@@ -269,6 +269,17 @@ export default function GestorPage() {
     })();
   }, [load]);
 
+  // A barra de rolagem da página pertence a html/body: o tema precisa
+  // estar no <html>, não só na div.app, senão o dark ganha faixa clara.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    return () => {
+      delete document.documentElement.dataset.theme;
+      document.documentElement.style.colorScheme = '';
+    };
+  }, [theme]);
+
   useEffect(() => {
     if (!message && !error) return;
     const t = window.setTimeout(() => { setMessage(''); setError(''); }, 5200);
@@ -830,6 +841,18 @@ export default function GestorPage() {
                   <Icon name="plus" size={17} /> Novo post</button>
               </div>
             </div>
+            <div className={`approval-rule${pendingPosts.length ? ' ok' : ''}`} style={{ marginBottom: 16 }}>
+              <strong>
+                {pendingPosts.length
+                  ? `${pendingPosts.length} post(s) ${focusClient ? `de ${focusClient.name}` : 'no total'} em “Aguardando Aprovação” — ${focusClient ? 'é isso que entra' : 'cada link leva só os do seu cliente'} em “Para Aprovar”.`
+                  : `Nenhum post ${focusClient ? `de ${focusClient.name}` : ''} em “Aguardando Aprovação” agora — o link abriria com “Para Aprovar” vazio.`}
+              </strong>
+              <span className="muted">
+                Só aparecem no link os posts deste cliente nessa etapa. Ideia, Roteiro/Copy, Design/Vídeo,
+                Revisão Interna e Em Revisão (Ajuste Solicitado) não aparecem em “Para Aprovar” — mova o post
+                para “Aguardando Aprovação” no Planejamento para ele constar. A etapa do cliente no CRM não influencia.
+              </span>
+            </div>
             {!focusClient && clients.length > 0 ? (
               <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                 <strong style={{ fontSize: 14 }}>Link de aprovação por cliente:</strong>
@@ -1037,7 +1060,7 @@ export default function GestorPage() {
                   return (
                     <span key={c.id} className="row" style={{ gap: 6 }}>
                       <button type="button" className="green-pill" disabled={busy} onClick={() => openLinkModal(c)}>
-                        {c.name}{waiting ? ` (${waiting})` : ''}{activeLink ? ' · link ativo' : ''}
+                        {c.name} · {waiting} aguardando{activeLink ? ' · link ativo' : ''}
                       </button>
                       <button type="button" className="button ghost small"
                         onClick={() => copyText(approvalText(c), 'Texto de aprovação copiado!')}>
@@ -1060,7 +1083,7 @@ export default function GestorPage() {
               <div className="empty reveal">
                 <span className="big" style={{ color: 'var(--green)' }}><Icon name="check" size={40} /></span>
                 <h2>Nada aguardando aprovação</h2>
-                <p>Mova um post para “Aguardando Aprovação” no planejamento e envie o Link Mágico para o cliente.</p>
+                <p>Só constam no link os posts do cliente em “Aguardando Aprovação”. Posts em Ideia, Roteiro/Copy, Design/Vídeo, Revisão Interna ou ajuste não aparecem em “Para Aprovar” — mova o post para “Aguardando Aprovação” no Planejamento e envie o Link Mágico.</p>
               </div>
             ) : (
               <div className="approval-layout">
@@ -1747,8 +1770,20 @@ export default function GestorPage() {
                   <span className="avatar" style={{ background: client.color }}>{initials(client.name)}</span>
                   <div className="grow"><strong style={{ fontSize: 14 }}>{client.name}</strong>
                     <small>{client.handle || client.niche || 'Cliente'} · {pending.length} post(s) com status “Aguardando Aprovação”</small></div>
-                  {pending.length ? <span className="badge pink">{pending.length} aguardando</span> : null}
+                  <span className={`badge ${pending.length ? 'pink' : ''}`}>{pending.length} aguardando</span>
                 </header>
+              </div>
+              <div className={`approval-rule${pending.length ? ' ok' : ''}`}>
+                <strong>
+                  {pending.length
+                    ? `${pending.length} post(s) de ${client.name} entrarão em “Para Aprovar” neste link.`
+                    : `Nenhum post de ${client.name} entrará em “Para Aprovar” neste link.`}
+                </strong>
+                <span className="muted">
+                  Só aparecem os posts deste cliente em “Aguardando Aprovação”. Ideia, Roteiro/Copy,
+                  Design/Vídeo, Revisão Interna e Em Revisão (Ajuste Solicitado) ficam de fora — se um post
+                  seu não consta, confira a etapa dele no Planejamento e mova para “Aguardando Aprovação”.
+                </span>
               </div>
               <label>URL única do Link Mágico (sem senha)
                 <span className="link-box"><span className="grow mono">{url}</span></span>
@@ -1767,7 +1802,7 @@ export default function GestorPage() {
                   {pending.map((p) => <li key={p.id}>{p.title} <span className="muted">· {formatDate(p.scheduled_at)}</span></li>)}
                 </ol>
               ) : (
-                <div className="stage-empty">Nenhum post aguardando. Mova um post para “Aguardando Aprovação” no planejamento para ele aparecer no portal.</div>
+                <div className="stage-empty">Nenhum post aguardando aprovação deste cliente. Mova um post para “Aguardando Aprovação” no Planejamento para ele aparecer em “Para Aprovar” no portal.</div>
               )}
               <div className="grid two" style={{ gap: 12 }}>
                 <button className="button green" style={{ borderRadius: 16, padding: '14px 12px' }}

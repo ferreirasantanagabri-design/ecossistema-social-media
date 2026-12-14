@@ -19,7 +19,8 @@ atualiza o preview em tempo real conforme digita (título, legenda, hashtags,
 CTA, cliente, etapa, rede, formato, data, hora e arte por URL); todos os
 seletores são próprios do sistema (sem dropdown nativo), com calendariozinho
 visual para a data, seleção de hora com digitação manual discreta e barras
-de rolagem finas na paleta navy/violeta.
+de rolagem finas e arredondadas na paleta navy/violeta em todo o sistema
+(página, sidebar, modais, dropdowns, listas e portal, light e dark).
 
 > **Sem migração nova:** esta versão reaproveita integralmente as tabelas e
 > RPCs do SQL já executado. Briefing, brandbook, contato e checklist de
@@ -115,6 +116,13 @@ Abra <http://localhost:3000>, entre em **Entrar**, cadastre um cliente, crie
 um post com status **Aguardando Aprovação** e clique em
 **Gerar Link de Aprovação (WhatsApp)**. O link é copiado pronto para colar no
 WhatsApp. Gerar um link novo revoga automaticamente o anterior daquele cliente.
+
+> **Quais posts constam no link:** em “Para Aprovar” só aparecem os posts
+> **daquele cliente** com status exatamente **Aguardando Aprovação**. Posts em
+> Ideia, Roteiro/Copy, Design/Vídeo, Revisão Interna ou Em Revisão (Ajuste
+> Solicitado) não aparecem; Aprovado/Agendado/Publicado vão para “Calendário
+> Aprovado”. A etapa do cliente no CRM não influencia. O modal do link e a
+> área Aprovação mostram quantos posts entrarão.
 
 ### 6. Subir para o GitHub
 
