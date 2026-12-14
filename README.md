@@ -310,6 +310,16 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   de expandir no canto da arte abre o design em tela cheia (bolinhas, setas,
   swipe, pin no modo ajuste, Aprovar/Solicitar Ajuste no rodapé do portal,
   fechar no X/Esc).
+- **Toolbar do Canva recortada** — a barra de controles interna do embed
+  (progresso, setas, zoom e o degradê escuro sobre a base da arte) é UI do
+  iframe cross-origin e não pode ser removida por CSS/JS externo. O iframe é
+  renderizado mais alto que a área da arte (96px de excesso em cima e embaixo)
+  e deslocado para cima, de modo que a faixa da toolbar cai fora da área
+  visível; como o Canva centraliza o design preservando a proporção, a arte
+  continua inteira e sem distorção em 3:4, 9:16, 4:3 e 16:9, no editor,
+  gestor, portal e tela cheia. Limite: design com proporção bem mais alta que
+  o formato do post pode ter topo/base recortados — o formato deve casar com
+  o do design.
 
 Sidebar retrátil no desktop, navegação inferior no mobile, modo claro/escuro e
 seletor global de cliente com Visão Agência.

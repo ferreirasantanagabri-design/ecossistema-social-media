@@ -1025,3 +1025,22 @@ body.drag-active *{cursor:grabbing!important}
   .art-arrow{width:44px;height:44px}
   .art-dots button{height:40px}
 }
+
+/* ---------- recorte da toolbar interna do embed do Canva ---------- */
+/* A barra de controles do Canva (progresso, setas, zoom, degradê escuro)
+   é UI interna do iframe cross-origin: não sai com CSS/JS de fora e
+   escurecia a base da arte. O truque é recortar o iframe: ele fica mais
+   alto que a área da arte e deslocado para cima em metade do excesso,
+   então a faixa inferior onde o Canva desenha a toolbar cai FORA da
+   área visível (.phone-art tem overflow:hidden). Como o Canva centraliza
+   o design no viewport do iframe preservando a proporção (letterbox),
+   o excesso vira margem simétrica: o design continua inteiro, sem
+   distorção e sem corte no topo/base, em 3:4, 9:16, 4:3 e 16:9.
+   96px cobre controles + degradê (~64–88px) com folga. Nossos controles
+   (setas, bolinhas, selo, expandir) e a camada de captura ficam acima,
+   intactos. Limite: design com proporção bem mais alta que o formato do
+   post passa a preencher a largura e pode ter topo/base recortados —
+   o formato do post deve casar com o do design. */
+.phone-art{--canva-toolbar-crop:96px}
+.phone-art .art-embed{inset:auto;left:0;top:calc(-1 * var(--canva-toolbar-crop));
+  width:100%;height:calc(100% + 2 * var(--canva-toolbar-crop))}
