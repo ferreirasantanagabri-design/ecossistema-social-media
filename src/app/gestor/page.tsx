@@ -10,6 +10,11 @@ import {
   type WorkspaceData,
 } from '@/services/data';
 import PostPreview, { formatDate } from '@/components/PostPreview';
+import ImageUpload from '@/components/ImageUpload';
+import {
+  STORAGE_SETUP_SQL, analyzeCleanup, formatBytes, runCleanup,
+  type CleanupAnalysis, type CleanupLink, type CleanupSummary,
+} from '@/services/storage';
 import Icon from '@/components/icons';
 import { ColorControl, DateControl, MonthControl, SelectControl, TimeControl } from '@/components/controls';
 import {
@@ -18,7 +23,7 @@ import {
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
-type View = 'dashboard' | 'crm' | 'planejamento' | 'aprovacoes' | 'cofre' | 'metricas' | 'automacoes';
+type View = 'dashboard' | 'crm' | 'planejamento' | 'aprovacoes' | 'cofre' | 'metricas' | 'automacoes' | 'configuracoes';
 type PlanMode = 'calendario' | 'kanban' | 'lista';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['crm', 'users', 'CRM & Onboarding'],
@@ -185,9 +190,21 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
             onChange={(e) => set('cta', e.target.value)}
             placeholder="Ex.: Chame no WhatsApp" /></label>
         </div>
-        <label>Arte (URL da imagem)<input name="mediaUrl" type="url" value={draft.mediaUrl}
-          onChange={(e) => set('mediaUrl', e.target.value)}
-          placeholder="https://… (Drive, Canva exportado, etc.)" /></label>
+        <div className="form" style={{ gap: 8 }}>
+          <label>Arte do post
+            <input name="mediaUrl" type="url" value={draft.mediaUrl}
+              onChange={(e) => set('mediaUrl', e.target.value)}
+              placeholder="URL da imagem (Drive, Canva exportado, etc.)" />
+          </label>
+          <ImageUpload folder="posts" disabled={busy}
+            onUploaded={(url) => set('mediaUrl', url)} />
+          {draft.mediaUrl ? (
+            <button type="button" className="link-action violet" style={{ justifySelf: 'start' }}
+              onClick={() => set('mediaUrl', '')}>
+              Remover arte
+            </button>
+          ) : null}
+        </div>
         <label>Checklist de produção (um item por linha)
           <textarea name="checklist" rows={3} value={draft.checklist}
             onChange={(e) => set('checklist', e.target.value)}
@@ -230,12 +247,83 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
   );
 }
 
+interface CleanupRecord { at: string; summary?: CleanupSummary; error?: string }
+const CLEANUP_AUTO_KEY = 'ecossistema-cleanup-last-auto-v1';
+const CLEANUP_MANUAL_KEY = 'ecossistema-cleanup-last-manual-v1';
+function readCleanupRecord(key: string): CleanupRecord | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CleanupRecord;
+    return parsed && typeof parsed.at === 'string' ? parsed : null;
+  } catch { return null; }
+}
+function cleanupRecordText(record: CleanupRecord | null): string {
+  if (!record) return 'Ainda não executada neste navegador.';
+  const when = formatDate(record.at);
+  if (record.error) return `${when} · falhou sem travar o painel (${record.error})`;
+  const s = record.summary;
+  if (!s) return when;
+  return `${when} · ${s.filesRemoved} arquivo(s), ${s.tokensRemoved} link(s)`
+    + (s.bytesFreed ? `, ${formatBytes(s.bytesFreed)} liberados` : '');
+}
+
+
+function AssetEditor({ asset, clients, focusClient, busy, onClose, onSave }: {
+  asset?: Asset; clients: Client[]; focusClient: Client | null; busy: boolean;
+  onClose: () => void;
+  onSave: (values: { clientId: string; kind: string; title: string; content: string; url: string }) => void;
+}) {
+  const [clientId, setClientId] = useState(asset?.client_id ?? focusClient?.id ?? clients[0]?.id ?? '');
+  const [kind, setKind] = useState(asset?.kind ?? 'Prompt de IA');
+  const [title, setTitle] = useState(asset?.title ?? '');
+  const [content, setContent] = useState(asset?.content ?? '');
+  const [url, setUrl] = useState(asset?.url ?? '');
+  const [formError, setFormError] = useState('');
+  return (
+    <form className="form" onSubmit={(e) => {
+      e.preventDefault();
+      if (!clientId) { setFormError('Selecione o cliente do ativo.'); return; }
+      if (!title.trim()) { setFormError('Dê um título ao ativo.'); return; }
+      setFormError('');
+      onSave({ clientId, kind, title: title.trim(), content: content.trim(), url: url.trim() });
+    }}>
+      <div className="row">
+        <label>Cliente *<SelectControl ariaLabel="Cliente" required value={clientId}
+          onChange={setClientId}
+          options={[{ value: '', label: 'Selecione' },
+            ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
+        <label>Tipo<SelectControl ariaLabel="Tipo de ativo" value={kind} onChange={setKind}
+          options={['Prompt de IA', 'Brandbook', 'Logo', 'Referência', 'Arte', 'Documento', 'Roteiro'].map((k) => ({ value: k, label: k }))} /></label>
+      </div>
+      <label>Título *<input value={title} required onChange={(e) => setTitle(e.target.value)} /></label>
+      <label>Conteúdo / prompt<textarea rows={6} value={content}
+        onChange={(e) => setContent(e.target.value)}
+        placeholder="Cole o prompt, as regras da marca, o texto de referência…" /></label>
+      <div className="form" style={{ gap: 8 }}>
+        <label>URL do arquivo
+          <input type="url" value={url} onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://… ou envie a imagem abaixo" />
+        </label>
+        <ImageUpload folder="assets" disabled={busy} onUploaded={setUrl} />
+      </div>
+      {formError ? <p className="error" role="alert">{formError}</p> : null}
+      <div className="modal-actions">
+        <span className="spacer" />
+        <button type="button" className="button ghost" onClick={onClose}>Cancelar</button>
+        <button className="button" disabled={busy}>{busy ? 'Salvando…' : 'Salvar no cofre'}</button>
+      </div>
+    </form>
+  );
+}
+
 const EMPTY_DATA: WorkspaceData = { clients: [], posts: [], assets: [], metrics: [], automations: [], comments: [], activity: [] };
 
 export default function GestorPage() {
   const [ready, setReady] = useState(false);
   const [logged, setLogged] = useState(false);
   const [userEmail, setUserEmail] = useState('');
+  const [ownerIdState, setOwnerIdState] = useState('');
   const [data, setData] = useState<WorkspaceData>(EMPTY_DATA);
   const [links, setLinks] = useState<Array<Record<string, unknown>>>([]);
   const [view, setView] = useState<View>('dashboard');
@@ -261,6 +349,13 @@ export default function GestorPage() {
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
   const [deleteClientTarget, setDeleteClientTarget] = useState<Client | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [cleanupAnalysis, setCleanupAnalysis] = useState<CleanupAnalysis | null>(null);
+  const [cleanupChecking, setCleanupChecking] = useState(false);
+  const [cleanupPreviewOpen, setCleanupPreviewOpen] = useState(false);
+  const [cleanupSummary, setCleanupSummary] = useState<CleanupSummary | null>(null);
+  const [lastAutoCleanup, setLastAutoCleanup] = useState<CleanupRecord | null>(null);
+  const [lastManualCleanup, setLastManualCleanup] = useState<CleanupRecord | null>(null);
+  const autoCleanupCheckedRef = useRef(false);
   const activityRef = useRef<Activity[] | null>(null);
   const notifOpenRef = useRef(false);
   notifOpenRef.current = notifOpen;
@@ -287,6 +382,8 @@ export default function GestorPage() {
   }, []);
 
   useEffect(() => {
+    setLastAutoCleanup(readCleanupRecord(CLEANUP_AUTO_KEY));
+    setLastManualCleanup(readCleanupRecord(CLEANUP_MANUAL_KEY));
     try {
       const read = JSON.parse(window.localStorage.getItem('ecossistema-notifications-read-v1') ?? '[]');
       if (Array.isArray(read)) setReadNotifIds(read.filter((id) => typeof id === 'string'));
@@ -297,7 +394,7 @@ export default function GestorPage() {
     (async () => {
       try {
         const user = await currentUser();
-        setLogged(Boolean(user)); setUserEmail(user?.email ?? '');
+        setLogged(Boolean(user)); setUserEmail(user?.email ?? ''); setOwnerIdState(user?.id ?? '');
         if (user) await load();
       } catch (err) { setError(err instanceof Error ? err.message : 'Erro ao carregar.'); }
       finally { setReady(true); }
@@ -454,6 +551,91 @@ export default function GestorPage() {
       detail: item.detail ? `“${item.detail.length > 140 ? `${item.detail.slice(0, 140)}…` : item.detail}”` : 'Ajuste solicitado pelo cliente no Link Mágico.',
     };
   }
+
+  /* Gestão de espaço: análise do que pode limpar + limpeza manual com
+     prévia/confirmação e rotina automática silenciosa (1x a cada 24h). */
+  const refreshCleanupAnalysis = useCallback(async (): Promise<CleanupAnalysis | null> => {
+    if (!ownerIdState) return null;
+    setCleanupChecking(true);
+    try {
+      const analysis = await analyzeCleanup(posts, links as unknown as CleanupLink[], ownerIdState);
+      setCleanupAnalysis(analysis);
+      return analysis;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não consegui verificar o espaço.');
+      return null;
+    } finally { setCleanupChecking(false); }
+  }, [ownerIdState, posts, links]);
+
+  useEffect(() => {
+    if (view === 'configuracoes' && logged && ownerIdState) refreshCleanupAnalysis();
+    // Só ao abrir Configurações; o botão "Verificar agora" atualiza depois.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, logged, ownerIdState]);
+
+  async function openCleanupPreview() {
+    const analysis = await refreshCleanupAnalysis();
+    if (analysis) setCleanupPreviewOpen(true);
+  }
+  async function confirmCleanup() {
+    if (!cleanupAnalysis) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const summary = await runCleanup(cleanupAnalysis);
+      const record: CleanupRecord = { at: summary.at, summary };
+      try { window.localStorage.setItem(CLEANUP_MANUAL_KEY, JSON.stringify(record)); } catch { /* sem storage */ }
+      setLastManualCleanup(record);
+      setCleanupSummary(summary);
+      setCleanupPreviewOpen(false);
+      await load();
+      setMessage(`Limpeza concluída: ${summary.filesRemoved} arquivo(s) e ${summary.tokensRemoved} link(s) removidos.`);
+      refreshCleanupAnalysis();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'A limpeza falhou. Nada foi apagado além do já confirmado.');
+    } finally { setBusy(false); }
+  }
+
+  // Rotina silenciosa: ao abrir o painel, no máximo 1 vez a cada 24h
+  // (timestamp no navegador). Não bloqueia a UI; falha não quebra o app
+  // nem fica tentando em loop — a próxima tentativa é no dia seguinte.
+  useEffect(() => {
+    if (!ready || !logged || !ownerIdState || autoCleanupCheckedRef.current) return;
+    autoCleanupCheckedRef.current = true;
+    const last = readCleanupRecord(CLEANUP_AUTO_KEY);
+    if (last && Date.now() - new Date(last.at).getTime() < 24 * 60 * 60 * 1000) return;
+    const startedAt = new Date().toISOString();
+    try {
+      window.localStorage.setItem(CLEANUP_AUTO_KEY, JSON.stringify({ at: startedAt }));
+    } catch { /* sem storage: roda mesmo assim, uma vez por abertura */ }
+    (async () => {
+      try {
+        const analysis = await analyzeCleanup(posts, links as unknown as CleanupLink[], ownerIdState);
+        if (!analysis.media.length && !analysis.tokens.length) {
+          const record: CleanupRecord = {
+            at: startedAt,
+            summary: { filesRemoved: 0, postsCleaned: 0, tokensRemoved: 0, bytesFreed: 0, errors: [], at: startedAt },
+          };
+          try { window.localStorage.setItem(CLEANUP_AUTO_KEY, JSON.stringify(record)); } catch { /* idem */ }
+          setLastAutoCleanup(record);
+          return;
+        }
+        const summary = await runCleanup(analysis);
+        const record: CleanupRecord = { at: summary.at, summary };
+        try { window.localStorage.setItem(CLEANUP_AUTO_KEY, JSON.stringify(record)); } catch { /* idem */ }
+        setLastAutoCleanup(record);
+        if (summary.filesRemoved || summary.tokensRemoved || summary.postsCleaned) await load();
+      } catch (err) {
+        const record: CleanupRecord = {
+          at: startedAt,
+          error: err instanceof Error ? err.message : 'erro desconhecido',
+        };
+        try { window.localStorage.setItem(CLEANUP_AUTO_KEY, JSON.stringify(record)); } catch { /* idem */ }
+        setLastAutoCleanup(record);
+      }
+    })();
+    // Roda uma vez por abertura do painel, com os dados já carregados.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, logged, ownerIdState]);
 
   async function changePostStatus(post: Post, status: PostStatus, manual = false) {
     if (post.status === status) return;
@@ -715,8 +897,35 @@ export default function GestorPage() {
 
   /** Card de post na linha do interno: ponto do cliente, chip rede·formato,
    *  comentário do cliente, barra de checklist na cor da etapa. */
-  function PostCard({ post, showFoot = true }: { post: Post; showFoot?: boolean }) {
+  function PostCard({ post, showFoot = true, variant = 'full' }: {
+    post: Post; showFoot?: boolean; variant?: 'full' | 'kanban';
+  }) {
     const client = clientById(post.client_id);
+    if (variant === 'kanban') {
+      // Kanban despoluído: só o primordial. O resto vive na edição/preview.
+      return (
+        <button type="button" className="post-mini kanban-card"
+          onClick={(e) => { guardClick(e); if (Date.now() >= suppressClickRef.current) setPostModal({ post }); }}
+          onPointerDown={(e) => startDrag(e, 'post', post.id, post.title, post.format)}>
+          <span className="title-row">
+            <span className="title grow">{post.title}</span>
+            <span className="drag-handle" data-drag-handle aria-hidden="true" title="Arrastar para outra etapa">⠿</span>
+          </span>
+          <span className="meta">
+            {!focusClient && client ? (
+              <span className="kanban-client">
+                <span className="client-dot" style={{ background: client.color, marginTop: 0 }} />
+                {client.name}
+              </span>
+            ) : null}
+            {post.scheduled_at ? (
+              <span className={isLate(post) ? 'late' : undefined}>{formatDate(post.scheduled_at)}</span>
+            ) : null}
+            <span>{post.network} · {post.format}</span>
+          </span>
+        </button>
+      );
+    }
     const openComment = comments.find((c) => c.post_id === post.id && !c.resolved);
     const checklist = post.checklist ?? [];
     return (
@@ -817,6 +1026,10 @@ export default function GestorPage() {
         </nav>
         <div className="side-foot">
           <p className="side-hint">Atalho: tecla N cria um novo post.</p>
+          <button className={view === 'configuracoes' ? 'active' : ''}
+            title="Configurações" aria-label="Configurações"
+            onClick={() => setView('configuracoes')}>
+            <Icon name="settings" size={19} /><span>Configurações</span></button>
           <button onClick={() => setCollapsed(!collapsed)}>
             <Icon name="panel" size={19} /><span>{collapsed ? 'Expandir' : 'Recolher'}</span></button>
           <button onClick={() => run(async () => { await signOut(); setLogged(false); }, 'Você saiu.')}>
@@ -1308,7 +1521,7 @@ export default function GestorPage() {
 
               if (planMode === 'kanban') return (<>
                 <p className="muted small" style={{ margin: '0 0 12px' }}>
-                  Para mudar um post de etapa, arraste o card pela alça ⠿ (ou pressione e segure) — ou abra e edite o post.
+                  Arraste pela alça ⠿ para mudar de etapa · toque no card para editar.
                 </p>
                 <div className="stage-columns kanban">
                   {POST_STATUSES.map((status) => {
@@ -1318,12 +1531,9 @@ export default function GestorPage() {
                         className={`stage-col ${dragOver === `post:${status}` ? 'over' : ''}`}>
                         <header><StatusBadge status={status} /><span className="badge">{column.length}</span></header>
                         {column.length === 0
-                          ? <div className="stage-empty">Arraste posts para cá</div>
+                          ? <div className="stage-empty">Solte posts aqui</div>
                           : column.map((post) => (
-                            <div key={post.id}>
-                              <PostCard post={post} showFoot={false} />
-                              <p className="drag-hint">⠿ arraste ou edite o post para mudar de etapa</p>
-                            </div>
+                            <PostCard key={post.id} post={post} showFoot={false} variant="kanban" />
                           ))}
                       </section>
                     );
@@ -1707,7 +1917,7 @@ export default function GestorPage() {
               );
             })()}
             <p className="muted small" style={{ marginTop: 16 }}>
-              Artes e logos entram por URL neste momento. Upload direto para o Supabase Storage é a próxima evolução — sem precisar mudar o banco atual.
+              Artes podem ser enviadas do aparelho (comprimidas antes do upload para o Supabase Storage) ou entrar por URL. A limpeza de mídias antigas fica em Configurações → Gestão de Espaço.
             </p>
           </section>
         )}
@@ -1890,6 +2100,139 @@ export default function GestorPage() {
               </div>}
           </section>
         )}
+
+        {view === 'configuracoes' && (
+          <section className="reveal" key="configuracoes">
+            <div className="section-head">
+              <div><h1>Configurações</h1>
+                <p>Espaço, uploads e limpeza automática do seu Supabase.</p></div>
+              <button className="button ghost" disabled={cleanupChecking}
+                onClick={() => refreshCleanupAnalysis()}>
+                {cleanupChecking ? 'Verificando…' : 'Verificar agora'}
+              </button>
+            </div>
+
+            <article className="card" style={{ display: 'grid', gap: 16 }}>
+              <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                <span className="auto-icon"><Icon name="database" size={20} /></span>
+                <div className="grow">
+                  <h2>Gestão de Espaço e Limpeza Automática (Supabase)</h2>
+                  <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
+                    Artes enviadas do aparelho são comprimidas antes do upload
+                    (máx. 1440px, WebP/JPEG mirando menos de 300 KB) e guardadas
+                    no bucket <strong>media</strong> do Storage. A limpeza remove só
+                    o arquivo de posts <strong>Publicado há mais de 30 dias</strong>
+                    {' '}(pela data de publicação; sem data, pela última atualização) —
+                    texto, data e histórico do post ficam intactos. Links mágicos
+                    expirados ou revogados há mais de 15 dias também são apagados;
+                    link válido nunca é tocado. Arte por URL externa (Drive/Canva)
+                    nunca é apagada. A rotina automática roda em silêncio ao abrir
+                    o painel, no máximo 1 vez a cada 24 horas.
+                  </p>
+                </div>
+              </div>
+
+              {cleanupAnalysis && !cleanupAnalysis.bucket.ok ? (
+                <div className="approval-rule">
+                  <strong>Storage ainda não ativado</strong>
+                  <span className="muted">{cleanupAnalysis.bucket.message}</span>
+                  <span className="muted">
+                    Passo único: no Supabase, abra <strong>SQL Editor</strong>, cole o SQL
+                    abaixo e clique em <strong>Run</strong>. Ele cria o bucket “media” e as
+                    permissões (leitura pública da arte; envio/remoção só na sua pasta).
+                    Rodar de novo não apaga nada.
+                  </span>
+                  <div className="row">
+                    <button type="button" className="button small"
+                      onClick={() => copyText(STORAGE_SETUP_SQL, 'SQL do Storage copiado! Cole no SQL Editor do Supabase.')}>
+                      <Icon name="copy" size={14} /> Copiar SQL de ativação
+                    </button>
+                    <button type="button" className="button ghost small" disabled={cleanupChecking}
+                      onClick={() => refreshCleanupAnalysis()}>
+                      Já rodei — verificar de novo
+                    </button>
+                  </div>
+                  <details>
+                    <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 13 }}>
+                      Ver o SQL de ativação
+                    </summary>
+                    <pre className="prompt-box" style={{ marginTop: 10, maxHeight: 260, overflow: 'auto' }}>
+                      {STORAGE_SETUP_SQL}
+                    </pre>
+                  </details>
+                </div>
+              ) : null}
+
+              <div className="grid metrics">
+                <article className="kpi">
+                  <small>Arquivos elegíveis</small>
+                  <strong style={{ color: 'var(--accent2)' }}>
+                    {cleanupAnalysis ? cleanupAnalysis.media.length : '—'}
+                  </strong>
+                  <span className="hint">
+                    {cleanupAnalysis
+                      ? `artes de posts publicados há +30 dias${cleanupAnalysis.mediaBytes ? ` · ≈ ${formatBytes(cleanupAnalysis.mediaBytes)}` : ''}`
+                      : 'verificando…'}
+                  </span>
+                </article>
+                <article className="kpi">
+                  <small>Links elegíveis</small>
+                  <strong style={{ color: 'var(--pink)' }}>
+                    {cleanupAnalysis ? cleanupAnalysis.tokens.length : '—'}
+                  </strong>
+                  <span className="hint">expirados/revogados há +15 dias</span>
+                </article>
+                <article className="kpi">
+                  <small>Última limpeza automática</small>
+                  <strong style={{ fontSize: 15, lineHeight: 1.45, marginTop: 8 }}>
+                    {cleanupRecordText(lastAutoCleanup)}
+                  </strong>
+                  <span className="hint">silenciosa, 1x a cada 24h ao abrir o painel</span>
+                </article>
+                <article className="kpi">
+                  <small>Última limpeza manual</small>
+                  <strong style={{ fontSize: 15, lineHeight: 1.45, marginTop: 8 }}>
+                    {cleanupRecordText(lastManualCleanup)}
+                  </strong>
+                  <span className="hint">pelo botão abaixo, com prévia e confirmação</span>
+                </article>
+              </div>
+
+              {cleanupAnalysis?.externalMediaKept ? (
+                <p className="muted small" style={{ margin: 0 }}>
+                  {cleanupAnalysis.externalMediaKept} post(s) antigo(s) usam arte por URL externa
+                  (Drive/Canva) — esses arquivos não são nossos e nunca são apagados.
+                </p>
+              ) : null}
+
+              {cleanupSummary ? (
+                <div className={cleanupSummary.errors.length ? 'approval-rule' : 'success'} role="status">
+                  <strong>
+                    Resumo da última limpeza: {cleanupSummary.filesRemoved} arquivo(s) removido(s),{' '}
+                    {cleanupSummary.postsCleaned} post(s) sem arte,{' '}
+                    {cleanupSummary.tokensRemoved} link(s) apagado(s)
+                    {cleanupSummary.bytesFreed ? ` · ${formatBytes(cleanupSummary.bytesFreed)} liberados` : ''}.
+                  </strong>
+                  {cleanupSummary.errors.length ? (
+                    <span className="muted">
+                      Erros parciais (o restante foi limpo): {cleanupSummary.errors.join(' · ')}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="row">
+                <button type="button" className="button" disabled={busy || cleanupChecking}
+                  onClick={openCleanupPreview}>
+                  <Icon name="trash" size={16} /> Liberar Espaço Agora
+                </button>
+                <span className="muted small">
+                  Você vê a prévia do que será apagado e confirma antes de qualquer exclusão.
+                </span>
+              </div>
+            </article>
+          </section>
+        )}
         </div>
       </main>
 
@@ -1958,7 +2301,7 @@ export default function GestorPage() {
               {value === 'aprovacoes' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
             </button>
           ))}
-        <button className={['cofre', 'metricas', 'automacoes'].includes(view) ? 'active' : ''}
+        <button className={['cofre', 'metricas', 'automacoes', 'configuracoes'].includes(view) ? 'active' : ''}
           onClick={() => setMoreOpen(true)}>
           <Icon name="more" size={21} />Mais
         </button>
@@ -2020,6 +2363,9 @@ export default function GestorPage() {
                 <Icon name={icon} size={20} /> {label}
               </button>
             ))}
+            <button type="button" onClick={() => { setView('configuracoes'); setMoreOpen(false); }}>
+              <Icon name="settings" size={20} /> Configurações
+            </button>
             <button type="button" onClick={() => { toggleTheme(); setMoreOpen(false); }}>
               <Icon name={theme === 'light' ? 'moon' : 'sun'} size={20} />
               {theme === 'light' ? 'Modo escuro' : 'Modo claro'}
@@ -2080,6 +2426,63 @@ export default function GestorPage() {
           </Modal>
         );
       })()}
+
+      {cleanupPreviewOpen && cleanupAnalysis ? (
+        <Modal title="Liberar espaço agora?"
+          subtitle="Confira a prévia — nada é apagado até você confirmar."
+          onClose={() => setCleanupPreviewOpen(false)}>
+          <div className="form">
+            <div className="approval-rule">
+              <strong>
+                Serão removidos {cleanupAnalysis.media.length} arquivo(s) de arte
+                {cleanupAnalysis.mediaBytes ? ` (≈ ${formatBytes(cleanupAnalysis.mediaBytes)})` : ''}
+                {' '}e {cleanupAnalysis.tokens.length} link(s) mágico(s) expirado(s)/revogado(s).
+              </strong>
+              <span className="muted">
+                Só entram artes do nosso Storage de posts Publicado há mais de 30 dias e links
+                expirados/revogados há mais de 15 dias. Texto, data e histórico dos posts ficam;
+                a arte some do preview. URL externa e link válido nunca são tocados.
+              </span>
+            </div>
+            {cleanupAnalysis.media.length ? (
+              <div>
+                <strong style={{ fontSize: 14 }}>Posts que perderão o arquivo da arte</strong>
+                <ul className="cascade-list">
+                  {cleanupAnalysis.media.slice(0, 12).map((item) => (
+                    <li key={item.post.id}>
+                      “{item.post.title}” · publicado em {formatDate(item.referenceDate)}
+                      {item.bytes ? ` · ${formatBytes(item.bytes)}` : ''}
+                    </li>
+                  ))}
+                  {cleanupAnalysis.media.length > 12
+                    ? <li>…e mais {cleanupAnalysis.media.length - 12} post(s).</li> : null}
+                </ul>
+              </div>
+            ) : null}
+            {!cleanupAnalysis.media.length && !cleanupAnalysis.tokens.length ? (
+              <p className="success" role="status">
+                Nada para limpar agora — seu espaço já está em dia. 🎉
+              </p>
+            ) : null}
+            {!cleanupAnalysis.bucket.ok && cleanupAnalysis.media.length ? (
+              <p className="error" role="alert">
+                O bucket ainda não está ativo, então os arquivos não poderão ser removidos
+                nesta rodada. Os links elegíveis serão apagados normalmente.
+              </p>
+            ) : null}
+            <div className="modal-actions">
+              <span className="spacer" />
+              <button type="button" className="button ghost"
+                onClick={() => setCleanupPreviewOpen(false)}>Cancelar</button>
+              <button type="button" className="button danger-solid"
+                disabled={busy || (!cleanupAnalysis.media.length && !cleanupAnalysis.tokens.length)}
+                onClick={confirmCleanup}>
+                <Icon name="trash" size={15} /> {busy ? 'Limpando…' : 'Confirmar limpeza'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
 
       {message ? <div className="toast" role="status">{message}</div> : null}
       {error ? <div className="toast error-toast" role="alert">{error}</div> : null}
@@ -2206,41 +2609,23 @@ export default function GestorPage() {
         </Modal>
       )}
 
-      {assetModal && (() => {
-        const asset = assetModal.asset;
-        return (
-          <Modal title={asset ? 'Editar ativo' : 'Novo ativo / prompt'} onClose={() => setAssetModal(null)}>
-            <form className="form" onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              const get = (k: string) => String(f.get(k) ?? '').trim();
+      {assetModal && (
+        <Modal title={assetModal.asset ? 'Editar ativo' : 'Novo ativo / prompt'}
+          onClose={() => setAssetModal(null)}>
+          <AssetEditor
+            key={assetModal.asset?.id ?? 'novo-ativo'}
+            asset={assetModal.asset} clients={clients} focusClient={focusClient} busy={busy}
+            onClose={() => setAssetModal(null)}
+            onSave={(values) => {
+              const asset = assetModal.asset;
               run(async () => {
-                await saveAsset({ id: asset?.id, client_id: get('clientId'), kind: get('kind'),
-                  title: get('title'), content: get('content'), url: get('url') });
+                await saveAsset({ id: asset?.id, client_id: values.clientId, kind: values.kind,
+                  title: values.title, content: values.content, url: values.url });
                 return asset ? 'Ativo atualizado.' : 'Ativo salvo no cofre.';
               }).then(() => setAssetModal(null));
-            }}>
-              <div className="row">
-                <label>Cliente *<SelectControl name="clientId" ariaLabel="Cliente" required
-                  defaultValue={asset?.client_id ?? focusClient?.id ?? clients[0]?.id ?? ''}
-                  options={[{ value: '', label: 'Selecione' },
-                    ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
-                <label>Tipo<SelectControl name="kind" ariaLabel="Tipo de ativo" defaultValue={asset?.kind ?? 'Prompt de IA'}
-                  options={['Prompt de IA', 'Brandbook', 'Logo', 'Referência', 'Arte', 'Documento', 'Roteiro'].map((k) => ({ value: k, label: k }))} /></label>
-              </div>
-              <label>Título *<input name="title" required defaultValue={asset?.title ?? ''} /></label>
-              <label>Conteúdo / prompt<textarea name="content" rows={6} defaultValue={asset?.content ?? ''}
-                placeholder="Cole o prompt, as regras da marca, o texto de referência…" /></label>
-              <label>URL<input name="url" type="url" defaultValue={asset?.url ?? ''} placeholder="https://…" /></label>
-              <div className="modal-actions">
-                <span className="spacer" />
-                <button type="button" className="button ghost" onClick={() => setAssetModal(null)}>Cancelar</button>
-                <button className="button" disabled={busy}>{busy ? 'Salvando…' : 'Salvar no cofre'}</button>
-              </div>
-            </form>
-          </Modal>
-        );
-      })()}
+            }} />
+        </Modal>
+      )}
 
       {metricModal && (() => {
         const metric = metricModal.metric;

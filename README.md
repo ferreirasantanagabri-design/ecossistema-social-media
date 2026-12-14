@@ -40,14 +40,22 @@ leve e ao voltar para a aba). Cliente pode ser editado e excluído livremente
 — excluir pede digitar o nome e mostra o que cai em cascata (posts, ativos,
 métricas, links/comentários de aprovação e automações do cliente). Na
 Início, CRM & Onboarding e Kanban/Pipeline editorial são blocos gráficos
-separados e dinâmicos, respeitando o cliente em foco.
+separados e dinâmicos, respeitando o cliente em foco. O Kanban é despoluído
+(card só com o primordial: título, cliente, data e rede/formato; o resto vive
+na edição). Artes podem ser enviadas do aparelho com compressão automática
+antes do upload (máx. 1440px, WebP/JPEG mirando menos de 300 KB) para o
+bucket `media` do Supabase Storage, e Configurações → Gestão de Espaço traz
+limpeza manual com prévia/confirmação e rotina automática silenciosa
+(1x/24h) de mídias de posts publicados há +30 dias e links expirados há
++15 dias.
 
-> **Sem migração nova:** esta versão reaproveita integralmente as tabelas e
-> RPCs do SQL já executado. Briefing, brandbook, contato e checklist de
-> onboarding ficam em JSON versionado dentro de `clients.notes`; automações
-> usam `automations` + `activity`. Quem já rodou o SQL não precisa rodar nada
-> de novo. Artes e logos entram por URL; upload via Supabase Storage é a
-> próxima evolução.
+> **Banco:** esta versão reaproveita integralmente as tabelas e RPCs do SQL
+> já executado (briefing/brandbook/onboarding em JSON versionado dentro de
+> `clients.notes`; automações em `automations` + `activity`). A única ativação
+> nova é o **Storage**: rode `supabase/storage-setup.sql` uma vez no SQL
+> Editor do Supabase para criar o bucket `media` (leitura pública da arte;
+> envio/remoção só na pasta do próprio usuário). Sem ele, o sistema segue
+> funcionando com arte por URL e avisa em Configurações o que falta.
 
 ## Estrutura
 
@@ -63,10 +71,13 @@ src/
   components/icons.tsx       ícones outline (linha Lucide)
   lib/supabase/              clientes browser/server (só anon key)
   services/                  data (CRUD completo + automações + demo),
-                             approvals, auth e serviços por entidade
+                             approvals, storage (upload comprimido +
+                             limpeza de espaço), auth e serviços por entidade
+  components/ImageUpload.tsx envio de imagem com compressão no navegador
   types/domain.ts            tipos e status oficiais
 supabase/
   schema.sql                 SQL completo para colar no Supabase
+  storage-setup.sql          ativação do bucket media (rodar 1 vez)
   seed-demo-opcional.sql     exemplo opcional, separado do schema
 .env.example                 modelo das variáveis
 ```
@@ -235,14 +246,23 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   público, persona, tom de voz, briefing, brandbook e checklist de onboarding
   com progresso.
 - **Planejamento** — calendário mensal e semanal começando no domingo,
-  kanban com arrastar entre as 9 etapas, lista, busca e editor completo de
-  post (rede, formato, data/hora, legenda, hashtags, CTA, arte por URL e
-  checklist de produção).
+  kanban enxuto com arrastar entre as 9 etapas (card só com título, cliente,
+  data e rede/formato), lista, busca e editor completo de post (rede, formato,
+  data/hora, legenda, hashtags, CTA, arte por URL ou enviada do aparelho com
+  compressão automática e checklist de produção).
 - **Aprovações** — modal Gerar Link de Aprovação (WhatsApp) com copiar link,
   copiar mensagem pronta, copiar texto de aprovação, regenerar e revogar;
   comentários do cliente com ponto na arte e marcar como resolvido.
-- **Cofre & Prompts** — brandbook, logos, referências, artes por URL e
-  prompts de IA por cliente, com busca e copiar.
+- **Cofre & Prompts** — brandbook, logos, referências, artes por URL ou
+  enviadas do aparelho (comprimidas) e prompts de IA por cliente, com busca
+  e copiar.
+- **Configurações → Gestão de Espaço** — botão no rodapé do menu desktop
+  (no mobile, dentro de “Mais”): estimativa do que pode limpar, botão
+  “Liberar Espaço Agora” com prévia e confirmação (arquivos de posts
+  Publicado há +30 dias e links expirados/revogados há +15 dias, com resumo
+  do que foi removido) e limpeza automática silenciosa ao abrir o painel,
+  no máximo 1 vez a cada 24 horas. Texto/histórico dos posts e URLs
+  externas nunca são apagados.
 - **Métricas** — CRUD mensal, evolução do alcance em barras, resumo executivo
   copiável e imprimir/salvar PDF.
 - **Automações** — regras Se → Então por cliente ou para todos, com disparo
@@ -254,6 +274,6 @@ seletor global de cliente com Visão Agência.
 
 ## Próximos passos sugeridos
 
-1. Testar com um cliente real: gerar o Link Mágico e aprovar pelo celular.
-2. Upload de artes/logos direto para o Supabase Storage.
+1. Rodar `supabase/storage-setup.sql` uma vez e testar o upload de uma arte.
+2. Testar com um cliente real: gerar o Link Mágico e aprovar pelo celular.
 3. Notificações externas (e-mail/WhatsApp) além do sino no painel.

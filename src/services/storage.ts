@@ -1,0 +1,446 @@
+import { getSupabaseBrowser } from '@/lib/supabase/browser';
+import type { Post } from '@/types/domain';
+
+/** Bucket das artes enviadas pelo gestor. Leitura pública (o portal do
+ *  cliente exibe a arte sem login); escrita/remoção só do dono, na
+ *  própria pasta `<owner_id>/...` — ver supabase/storage-setup.sql. */
+export const MEDIA_BUCKET = 'media';
+export const MAX_IMAGE_WIDTH = 1440;
+export const TARGET_IMAGE_BYTES = 300 * 1024;
+
+export const STORAGE_SETUP_SQL = `-- Ecossistema Social Media — setup do Supabase Storage (rodar 1 vez)
+-- Cole no SQL Editor do Supabase e clique em Run. É idempotente:
+-- rodar de novo não apaga arquivos nem duplica policies.
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'media', 'media', true, 5242880,
+  array['image/webp', 'image/jpeg', 'image/png', 'image/gif']
+)
+on conflict (id) do update
+  set public = true,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Leitura pública: o portal do cliente (sem login) precisa exibir a arte.
+drop policy if exists "ecossistema media leitura publica" on storage.objects;
+create policy "ecossistema media leitura publica"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'media');
+
+-- Escrita/remoção: só autenticado, e só dentro da própria pasta
+-- (primeiro segmento do caminho = id do usuário).
+drop policy if exists "ecossistema media upload do dono" on storage.objects;
+create policy "ecossistema media upload do dono"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "ecossistema media atualiza do dono" on storage.objects;
+create policy "ecossistema media atualiza do dono"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "ecossistema media remove do dono" on storage.objects;
+create policy "ecossistema media remove do dono"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+`;
+
+export class StorageSetupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StorageSetupError';
+  }
+}
+
+export function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 KB';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+}
+
+async function ownerId(): Promise<string> {
+  const { data } = await getSupabaseBrowser().auth.getUser();
+  if (!data.user) throw new Error('Faça login para continuar.');
+  return data.user.id;
+}
+
+function isBucketMissing(error: { message?: string } | null | undefined): boolean {
+  const message = (error?.message ?? '').toLowerCase();
+  return message.includes('bucket not found')
+    || (message.includes('bucket') && message.includes('not found'));
+}
+
+function setupHint(): string {
+  return `O bucket “${MEDIA_BUCKET}” ainda não existe no seu Supabase Storage. `
+    + 'Abra Configurações → Gestão de Espaço e siga o passo único de ativação '
+    + '(colar o SQL no SQL Editor do Supabase). Depois disso o upload funciona.';
+}
+
+/* ------------------------------------------------------------------ */
+/* Compressão no navegador: largura máx. 1440px, WebP (fallback JPEG), */
+/* qualidade/escala iterativas mirando menos de 300 KB.                */
+/* ------------------------------------------------------------------ */
+
+export interface CompressedImage {
+  blob: Blob;
+  extension: 'webp' | 'jpg';
+  mimeType: string;
+  width: number;
+  height: number;
+  originalBytes: number;
+  bytes: number;
+}
+
+async function loadBitmap(file: File): Promise<{ source: CanvasImageSource; width: number; height: number; close?: () => void }> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
+    } catch { /* cai para <img> abaixo */ }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Não consegui ler essa imagem.'));
+      el.src = url;
+    });
+    return { source: img, width: img.naturalWidth, height: img.naturalHeight };
+  } finally {
+    // A URL pode ser revogada depois do desenho no canvas; quem chama
+    // desenha imediatamente, então revogar aqui é seguro no Safari/Chrome
+    // apenas após o load — mantemos um atraso curto por segurança.
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+export async function compressImage(file: File): Promise<CompressedImage> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Envie uma imagem (JPG, PNG, WebP ou GIF). Vídeo continua entrando por URL.');
+  }
+  const { source, width: srcW, height: srcH, close } = await loadBitmap(file);
+  try {
+    if (!srcW || !srcH) throw new Error('Não consegui ler as dimensões dessa imagem.');
+    let scale = Math.min(1, MAX_IMAGE_WIDTH / srcW);
+    let best: { blob: Blob; width: number; height: number; mimeType: string } | null = null;
+
+    // Reduz qualidade e, se ainda passar do alvo, a escala — sempre
+    // guardando o menor resultado válido.
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const width = Math.max(1, Math.round(srcW * scale));
+      const height = Math.max(1, Math.round(srcH * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Seu navegador não permitiu comprimir a imagem.');
+      ctx.drawImage(source, 0, 0, width, height);
+
+      const qualities = [0.82, 0.72, 0.62, 0.52, 0.42];
+      for (const quality of qualities) {
+        let blob = await canvasToBlob(canvas, 'image/webp', quality);
+        let mimeType = 'image/webp';
+        if (!blob || blob.type !== 'image/webp') {
+          blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+          mimeType = 'image/jpeg';
+        }
+        if (!blob) continue;
+        if (!best || blob.size < best.blob.size) best = { blob, width, height, mimeType };
+        if (blob.size <= TARGET_IMAGE_BYTES) {
+          return {
+            blob, width, height, mimeType,
+            extension: mimeType === 'image/webp' ? 'webp' : 'jpg',
+            originalBytes: file.size, bytes: blob.size,
+          };
+        }
+      }
+      scale *= 0.8;
+      if (Math.round(srcW * scale) < 320) break;
+    }
+    if (!best) throw new Error('Não consegui comprimir essa imagem.');
+    return {
+      blob: best.blob, width: best.width, height: best.height, mimeType: best.mimeType,
+      extension: best.mimeType === 'image/webp' ? 'webp' : 'jpg',
+      originalBytes: file.size, bytes: best.blob.size,
+    };
+  } finally {
+    close?.();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Upload                                                              */
+/* ------------------------------------------------------------------ */
+
+export interface UploadedImage {
+  url: string;
+  path: string;
+  originalBytes: number;
+  bytes: number;
+  width: number;
+  height: number;
+}
+
+export async function uploadImage(
+  file: File,
+  folder: 'posts' | 'assets',
+  onStage?: (stage: 'comprimindo' | 'enviando') => void,
+): Promise<UploadedImage> {
+  onStage?.('comprimindo');
+  const compressed = await compressImage(file);
+  const owner = await ownerId();
+  const path = `${owner}/${folder}/${crypto.randomUUID()}.${compressed.extension}`;
+  onStage?.('enviando');
+  const sb = getSupabaseBrowser();
+  const { error } = await sb.storage.from(MEDIA_BUCKET).upload(path, compressed.blob, {
+    contentType: compressed.mimeType,
+    cacheControl: '31536000',
+    upsert: false,
+  });
+  if (error) {
+    if (isBucketMissing(error)) throw new StorageSetupError(setupHint());
+    throw new Error(`Não consegui enviar a imagem: ${error.message}`);
+  }
+  const { data } = sb.storage.from(MEDIA_BUCKET).getPublicUrl(path);
+  return {
+    url: data.publicUrl, path,
+    originalBytes: compressed.originalBytes, bytes: compressed.bytes,
+    width: compressed.width, height: compressed.height,
+  };
+}
+
+/** Extrai o caminho interno se a URL for do nosso bucket e da pasta do
+ *  usuário. URL externa (Drive/Canva/etc.) retorna null — nunca é apagada. */
+export function parseOwnStoragePath(url: string | null | undefined, owner: string): string | null {
+  if (!url || !owner) return null;
+  try {
+    const parsed = new URL(url);
+    const marker = `/storage/v1/object/public/${MEDIA_BUCKET}/`;
+    const signedMarker = `/storage/v1/object/sign/${MEDIA_BUCKET}/`;
+    const index = parsed.pathname.indexOf(marker);
+    const signedIndex = parsed.pathname.indexOf(signedMarker);
+    let raw: string | null = null;
+    if (index >= 0) raw = parsed.pathname.slice(index + marker.length);
+    else if (signedIndex >= 0) raw = parsed.pathname.slice(signedIndex + signedMarker.length);
+    if (!raw) return null;
+    const path = decodeURIComponent(raw);
+    if (!path.startsWith(`${owner}/`)) return null;
+    return path;
+  } catch {
+    return null;
+  }
+}
+
+export interface BucketStatus { ok: boolean; missing: boolean; message: string }
+
+export async function checkBucket(owner: string): Promise<BucketStatus> {
+  try {
+    const { error } = await getSupabaseBrowser().storage
+      .from(MEDIA_BUCKET).list(owner, { limit: 1 });
+    if (!error) return { ok: true, missing: false, message: `Bucket “${MEDIA_BUCKET}” ativo.` };
+    if (isBucketMissing(error)) return { ok: false, missing: true, message: setupHint() };
+    return { ok: false, missing: false, message: `Storage respondeu com erro: ${error.message}` };
+  } catch (err) {
+    return {
+      ok: false, missing: false,
+      message: err instanceof Error ? err.message : 'Não consegui verificar o Storage.',
+    };
+  }
+}
+
+/** Tamanhos (bytes) dos arquivos do usuário, por caminho completo. */
+async function listOwnFileSizes(owner: string): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>();
+  const sb = getSupabaseBrowser();
+  for (const folder of ['posts', 'assets']) {
+    const { data, error } = await sb.storage.from(MEDIA_BUCKET)
+      .list(`${owner}/${folder}`, { limit: 1000 });
+    if (error) continue;
+    for (const item of data ?? []) {
+      const size = Number((item.metadata as { size?: number } | null)?.size ?? 0);
+      if (size > 0) sizes.set(`${owner}/${folder}/${item.name}`, size);
+    }
+  }
+  return sizes;
+}
+
+/* ------------------------------------------------------------------ */
+/* Gestão de espaço / limpeza                                          */
+/* ------------------------------------------------------------------ */
+
+export interface CleanupLink {
+  id: string;
+  client_id: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface EligibleMedia {
+  post: Post;
+  path: string;
+  bytes: number;
+  referenceDate: string;
+}
+
+export interface CleanupAnalysis {
+  media: EligibleMedia[];
+  mediaBytes: number;
+  tokens: CleanupLink[];
+  bucket: BucketStatus;
+  externalMediaKept: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function postReferenceDate(post: Post): string {
+  return post.scheduled_at ?? post.updated_at ?? post.created_at;
+}
+
+export function isTokenEligible(link: CleanupLink, now = Date.now()): boolean {
+  const cutoff = now - 15 * DAY_MS;
+  const expiredLongAgo = Boolean(link.expires_at && new Date(link.expires_at).getTime() < cutoff);
+  const revokedLongAgo = Boolean(link.revoked_at && new Date(link.revoked_at).getTime() < cutoff);
+  return expiredLongAgo || revokedLongAgo;
+}
+
+export async function analyzeCleanup(
+  posts: Post[], links: CleanupLink[], owner: string,
+): Promise<CleanupAnalysis> {
+  const now = Date.now();
+  const cutoff = now - 30 * DAY_MS;
+  const bucket = await checkBucket(owner);
+  const sizes = bucket.ok ? await listOwnFileSizes(owner) : new Map<string, number>();
+  const media: EligibleMedia[] = [];
+  let externalMediaKept = 0;
+  for (const post of posts) {
+    if (post.status !== 'Publicado' || !post.media_url) continue;
+    const referenceDate = postReferenceDate(post);
+    if (new Date(referenceDate).getTime() >= cutoff) continue;
+    const path = parseOwnStoragePath(post.media_url, owner);
+    if (!path) { externalMediaKept += 1; continue; }
+    media.push({ post, path, bytes: sizes.get(path) ?? 0, referenceDate });
+  }
+  return {
+    media,
+    mediaBytes: media.reduce((sum, item) => sum + item.bytes, 0),
+    tokens: links.filter((link) => isTokenEligible(link, now)),
+    bucket,
+    externalMediaKept,
+  };
+}
+
+export interface CleanupSummary {
+  filesRemoved: number;
+  postsCleaned: number;
+  tokensRemoved: number;
+  bytesFreed: number;
+  errors: string[];
+  at: string;
+}
+
+export async function runCleanup(analysis: CleanupAnalysis): Promise<CleanupSummary> {
+  const sb = getSupabaseBrowser();
+  const errors: string[] = [];
+  let filesRemoved = 0;
+  let postsCleaned = 0;
+  let bytesFreed = 0;
+  let tokensRemoved = 0;
+
+  // 1) Arquivos do Storage (em lotes), depois limpa media_url dos posts.
+  const paths = analysis.media.map((item) => item.path);
+  const confirmedRemoved = new Set<string>();
+  const clearPaths = new Set<string>();
+  if (paths.length && analysis.bucket.ok) {
+    for (let i = 0; i < paths.length; i += 100) {
+      const batch = paths.slice(i, i + 100);
+      const { data, error } = await sb.storage.from(MEDIA_BUCKET).remove(batch);
+      if (error) {
+        errors.push(`Storage: ${error.message}`);
+        continue;
+      }
+      const returned = new Set((data ?? []).map((item) => item.name));
+      for (const path of batch) {
+        // A API pode devolver o caminho completo ou só o nome do arquivo.
+        if (returned.has(path) || returned.has(path.split('/').pop() ?? '')) {
+          confirmedRemoved.add(path);
+        }
+        // Sem erro no lote: o que não voltou já não existia — pode limpar
+        // a referência do post do mesmo jeito (sem contar como removido).
+        clearPaths.add(path);
+      }
+    }
+  } else if (paths.length && !analysis.bucket.ok) {
+    errors.push(analysis.bucket.message);
+  }
+
+  const sizeByPath = new Map(analysis.media.map((item) => [item.path, item.bytes]));
+  filesRemoved = analysis.media.filter((item) => confirmedRemoved.has(item.path)).length;
+  bytesFreed = analysis.media
+    .filter((item) => confirmedRemoved.has(item.path))
+    .reduce((sum, item) => sum + (sizeByPath.get(item.path) ?? 0), 0);
+
+  const postsToClear = analysis.media.filter((item) => clearPaths.has(item.path));
+  const updates = await Promise.allSettled(postsToClear.map((item) => (
+    sb.from('posts').update({ media_url: null }).eq('id', item.post.id)
+  )));
+  updates.forEach((result, index) => {
+    if (result.status === 'fulfilled' && !result.value.error) postsCleaned += 1;
+    else {
+      const reason = result.status === 'rejected'
+        ? (result.reason instanceof Error ? result.reason.message : 'erro desconhecido')
+        : result.value.error?.message;
+      errors.push(`Post “${postsToClear[index].post.title}”: ${reason}`);
+    }
+  });
+
+  // 2) Tokens expirados/revogados há mais de 15 dias.
+  const tokenIds = analysis.tokens.map((link) => link.id);
+  for (let i = 0; i < tokenIds.length; i += 100) {
+    const batch = tokenIds.slice(i, i + 100);
+    const { data, error } = await sb.from('approval_links')
+      .delete().in('id', batch).select('id');
+    if (error) errors.push(`Links de aprovação: ${error.message}`);
+    else tokensRemoved += data?.length ?? batch.length;
+  }
+
+  const summary: CleanupSummary = {
+    filesRemoved, postsCleaned, tokensRemoved, bytesFreed, errors,
+    at: new Date().toISOString(),
+  };
+
+  // Registro no histórico (não bloqueia a limpeza se falhar).
+  try {
+    const owner = await ownerId();
+    await sb.from('activity').insert({
+      owner_id: owner, event: 'storage_cleanup',
+      detail: `Limpeza de espaço: ${filesRemoved} arquivo(s) removido(s), `
+        + `${tokensRemoved} link(s) expirado(s) apagado(s)`
+        + (bytesFreed ? `, ${formatBytes(bytesFreed)} liberados` : '') + '.',
+    });
+  } catch { /* histórico é acessório */ }
+
+  return summary;
+}
