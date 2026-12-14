@@ -280,6 +280,17 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   real nos eventos do fluxo (post criado, mudança de etapa, aprovação, ajuste,
   cliente criado, métricas salvas) e histórico de disparos.
 
+- **Preview dinâmico por rede** — no editor e no Portal de Aprovação, um post
+  pode ter várias redes marcadas (chips no editor, mínimo 1; gravado na coluna
+  `network` como lista separada por vírgula, sem SQL novo). O preview alterna o
+  layout a cada 4 segundos entre Instagram, TikTok, LinkedIn, YouTube
+  (Shorts 9:16 ou player 16:9), Facebook e Threads, com pílulas no topo para
+  fixar uma rede; hover, toque, carrossel e pin pausam a rotação (retoma após
+  alguns segundos sem interação) e `prefers-reduced-motion` desliga a rotação.
+  URL direta de vídeo (.mp4/.mov/.webm) toca de verdade no mockup (mudo, em
+  loop, com botão de som); Canva/link externo em formato de vídeo ganha
+  overlay de player. Sem números inventados de curtidas/seguidores.
+
 Sidebar retrátil no desktop, navegação inferior no mobile, modo claro/escuro e
 seletor global de cliente com Visão Agência.
 

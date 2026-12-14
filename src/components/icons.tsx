@@ -38,6 +38,22 @@ const PATHS: Record<string, React.ReactNode> = {
   upload: (<><path d="M12 16V4M6.5 9.5L12 4l5.5 5.5" /><path d="M4 20h16" /></>),
   database: (<><ellipse cx="12" cy="5.5" rx="8" ry="3" /><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13" /><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" /></>),
   image: (<><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.8" /><path d="M21 16l-5-5-9 9" /></>),
+  /* marcas das redes, desenhadas na mesma linha outline (sem assets externos) */
+  instagram: (<><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" stroke="none" /></>),
+  tiktok: (<><path d="M14 4v10.5a4 4 0 1 1-3.2-3.9" /><path d="M14 4c.4 2.6 2.2 4.4 5 4.8" /></>),
+  linkedin: (<><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M8 11v5M8 8v.01M12 16v-3a2.5 2.5 0 0 1 5 0v3" /></>),
+  youtube: (<><rect x="2.5" y="6" width="19" height="12" rx="3.5" /><path d="M10.5 9.8v4.4l4-2.2z" fill="currentColor" stroke="none" /></>),
+  facebook: (<path d="M14.5 21v-7h2.6l.5-3.2h-3.1V8.6c0-.9.4-1.6 1.7-1.6h1.6V4.2c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4v2.7H8.7V14h2.7v7" />),
+  threads: (<><circle cx="12" cy="12" r="4" /><path d="M16 8.5c2 .8 3.2 2.4 3.2 4.6 0 3.4-3 5.9-7.2 5.9A7 7 0 1 1 19 12" /></>),
+  globe: (<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>),
+  bookmark: (<path d="M6 3.5h12V21l-6-4.2L6 21z" />),
+  share: (<><circle cx="6" cy="12" r="2.6" /><circle cx="17.5" cy="5.5" r="2.6" /><circle cx="17.5" cy="18.5" r="2.6" /><path d="M8.3 10.8l6.9-4M8.3 13.2l6.9 4" /></>),
+  thumbsUp: (<path d="M7 21H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3m0 10V11l4.2-7.2c1.6 0 2.8 1.2 2.8 2.8L13.4 10H20a2 2 0 0 1 2 2.4l-1.2 6.4A2 2 0 0 1 18.8 20H7" />),
+  thumbsDown: (<path d="M17 3h3a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-3m0-10v10l-4.2 7.2c-1.6 0-2.8-1.2-2.8-2.8L10.6 14H4a2 2 0 0 1-2-2.4l1.2-6.4A2 2 0 0 1 5.2 4H17" />),
+  play: (<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none" />),
+  volume: (<><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" /><path d="M15.5 9a4.4 4.4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /></>),
+  volumeX: (<><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></>),
+  music: (<><path d="M9 18V6l10-2v11" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="15" r="2.5" /></>),
 };
 
 export default function Icon({ name, size = 20 }: { name: string; size?: number }) {

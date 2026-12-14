@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Post } from '@/types/domain';
 import {
-  canvaEmbedUrl, isCarouselFormat, resolvePostMedia, visibleChecklist,
+  canvaEmbedUrl, isCarouselFormat, isVideoFormat, isVideoUrl, resolvePostMedia, visibleChecklist,
 } from '@/lib/media';
+import { networkIcon, parseNetworks } from '@/lib/networks';
 import Icon from './icons';
 
 export function formatDate(value: string | null): string {
@@ -26,13 +27,30 @@ export function formatDay(value: string | null): string {
 }
 
 const CANVA_HINT = 'Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.';
+const ROTATE_MS = 4000;
+const PAUSE_INTERACTION_MS = 8000;
+const PAUSE_MANUAL_MS = 12000;
+
+type Layout = 'instagram' | 'tiktok' | 'linkedin' | 'facebook' | 'shorts' | 'youtube';
+
+function layoutFor(network: string, format: string): Layout {
+  if (network === 'TikTok') return 'tiktok';
+  if (network === 'LinkedIn') return 'linkedin';
+  if (network === 'Facebook') return 'facebook';
+  if (network === 'YouTube') {
+    return format === 'Reels' || format === 'Stories' ? 'shorts' : 'youtube';
+  }
+  return 'instagram'; // Instagram, Threads e qualquer outra: modelo atual
+}
 
 /**
- * Preview em moldura de celular, unificado entre editor, gestor e portal:
- * - Feed/Carrossel em 1080×1440 (3:4); Reels/Stories em 9:16.
- * - Sem arte: cartão navy simulado (título, legenda, CTA dentro da arte).
- * - Com arte real (Canva via embed ou imagens): a arte preenche a área e
- *   os textos simulados somem; ficam cabeçalho, ações e legenda real.
+ * Preview unificado (editor, gestor e portal):
+ * - Arte real Canva/imagens/vídeo ou cartão navy simulado sem arte.
+ * - Feed/Carrossel 1080×1440 (3:4); Reels/Stories/TikTok/Shorts 9:16;
+ *   YouTube horizontal 16:9.
+ * - Várias redes: alterna o layout do mockup a cada 4s (fade/slide),
+ *   com pílulas no topo; hover, toque, carrossel, pin ou clique numa
+ *   rede pausam a rotação para não atrapalhar a leitura.
  * - Carrossel (>1 página): dots, setas, swipe e selo “Carrossel • 1/5”.
  * - Pin de ajuste: toque parado marca o ponto; arrastar troca de página.
  */
@@ -49,26 +67,108 @@ export default function PostPreview({
   variant?: 'editor' | 'manager' | 'portal';
   pagesOverride?: number;
 }) {
-  const vertical = post.format === 'Reels' || post.format === 'Stories';
+  const networks = parseNetworks(post.network);
+  const networksKey = networks.join('|');
   const media = resolvePostMedia(post.media_url, post.checklist, pagesOverride);
   const total = media.totalPages;
   const [page, setPage] = useState(1);
   const [broken, setBroken] = useState<Record<number, boolean>>({});
   const [dragX, setDragX] = useState(0);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [hover, setHover] = useState(false);
+  const [pauseUntil, setPauseUntil] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [captionOpen, setCaptionOpen] = useState(false);
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  const artRef = useRef<HTMLDivElement>(null);
 
-  // Trocar de post/arte/formato volta para a primeira página.
-  useEffect(() => { setPage(1); setBroken({}); setDragX(0); },
-    [post.id, post.media_url, post.format]);
-  useEffect(() => { setPage((p) => Math.min(Math.max(1, p), total)); }, [total]);
-
-  const goTo = (next: number) => setPage(Math.min(total, Math.max(1, next)));
+  const activeNetwork = networks[Math.min(activeIdx, networks.length - 1)] ?? 'Instagram';
+  const layout = layoutFor(activeNetwork, post.format);
+  const verticalFormat = post.format === 'Reels' || post.format === 'Stories';
+  const ratioClass = layout === 'tiktok' || layout === 'shorts' || verticalFormat
+    ? 'vertical'
+    : layout === 'youtube'
+      ? 'wide'
+      : layout === 'linkedin' && post.format === 'Vídeo'
+        ? 'ratio-43'
+        : '';
+  const isVideoPost = isVideoFormat(post.format) || media.kind === 'video'
+    || media.urls.some((url) => isVideoUrl(url));
+  const hasRealVideo = media.kind === 'video'
+    || (media.kind === 'images' && media.urls.some((url) => isVideoUrl(url)));
+  const showVideoOverlay = isVideoPost && !hasRealVideo && media.kind !== 'invalid';
+  const hasRealArt = media.kind === 'canva' || media.kind === 'images' || media.kind === 'video';
+  const showBadge = total > 1 || isCarouselFormat(post.format);
   const allPins = pins ?? (pin ? [{ ...pin }] : []);
   const checklist = visibleChecklist(post.checklist);
-  const showBadge = total > 1 || isCarouselFormat(post.format);
-  const hasRealArt = media.kind === 'canva' || media.kind === 'images';
+  const displayHandle = handle || clientName;
+  const atHandle = displayHandle.startsWith('@') ? displayHandle : `@${displayHandle.replace(/\s+/g, '').toLowerCase()}`;
+
+  const pauseRotation = useCallback((ms: number) => {
+    setPauseUntil((current) => Math.max(current, Date.now() + ms));
+  }, []);
+
+  // Trocar de post/arte/formato volta para a primeira página.
+  useEffect(() => { setPage(1); setBroken({}); setDragX(0); setVideoProgress(0); },
+    [post.id, post.media_url, post.format]);
+  useEffect(() => { setPage((p) => Math.min(Math.max(1, p), total)); }, [total]);
+  // Redes mudaram (editor): mantém a ativa se ela continuar selecionada.
+  useEffect(() => {
+    setActiveIdx((idx) => Math.min(idx, networks.length - 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [networksKey]);
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(query.matches);
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
+  // Rotação automática entre redes a cada 4s, pausada por hover/interação.
+  useEffect(() => {
+    if (networks.length <= 1 || reducedMotion || hover) return undefined;
+    const delay = Math.max(ROTATE_MS, pauseUntil - Date.now());
+    const timer = window.setTimeout(() => {
+      setActiveIdx((idx) => (idx + 1) % networks.length);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion]);
+
+  // Vídeo: só o slide ativo toca; pausa fora da tela ou com aba oculta.
+  useEffect(() => {
+    const root = artRef.current;
+    if (!root) return undefined;
+    const sync = () => {
+      root.querySelectorAll<HTMLVideoElement>('video[data-slide]').forEach((video) => {
+        const isActive = Number(video.dataset.slide) === page - 1;
+        video.muted = muted;
+        if (isActive && !document.hidden) video.play().catch(() => { /* autoplay bloqueado */ });
+        else video.pause();
+      });
+    };
+    sync();
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) {
+          root.querySelectorAll('video').forEach((v) => v.pause());
+        } else sync();
+      });
+    }, { threshold: 0.25 });
+    observer.observe(root);
+    document.addEventListener('visibilitychange', sync);
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', sync); };
+  }, [page, muted, media.kind, post.media_url]);
+
+  const goTo = (next: number) => {
+    pauseRotation(PAUSE_INTERACTION_MS);
+    setPage(Math.min(total, Math.max(1, next)));
+  };
 
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    pauseRotation(PAUSE_INTERACTION_MS);
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   }
   function onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
@@ -88,13 +188,12 @@ export default function PostPreview({
     if (!g || g.id !== event.pointerId || cancelled) return;
     const dx = event.clientX - g.x;
     const dy = event.clientY - g.y;
-    // Arrastar para o lado = trocar de página (não marca pin).
     if (total > 1 && Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
       goTo(page + (dx < 0 ? 1 : -1));
       return;
     }
-    // Toque parado = pin de ajuste (portal).
     if (onPin && !g.moved && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+      pauseRotation(PAUSE_INTERACTION_MS);
       const rect = event.currentTarget.getBoundingClientRect();
       onPin({
         x: Math.round(((event.clientX - rect.left) / rect.width) * 100),
@@ -103,22 +202,90 @@ export default function PostPreview({
     }
   }
 
+  const avatar = (className = 'avatar') => (
+    <span className={className} style={{ background: color }}>
+      {avatarUrl ? <img src={avatarUrl} alt="" /> : clientName.slice(0, 1).toUpperCase()}
+    </span>
+  );
+  const captionText = [post.caption, post.hashtags].filter(Boolean).join('\n');
+  const longCaption = captionText.length > 140;
+  const textAbove = (
+    <div className="net-text-above">
+      <p style={{ margin: 0 }}>
+        {captionOpen || !longCaption ? captionText : `${captionText.slice(0, 140).trimEnd()}…`}
+        {longCaption ? (
+          <button type="button" className="net-more"
+            onClick={() => { pauseRotation(PAUSE_INTERACTION_MS); setCaptionOpen((v) => !v); }}>
+            {captionOpen ? ' ver menos' : ' …ver mais'}
+          </button>
+        ) : null}
+      </p>
+    </div>
+  );
+
   return (
-    <article className="phone" aria-label={`Preview de ${post.title}`}>
+    <article className="phone" aria-label={`Preview de ${post.title} no ${activeNetwork}`}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => { setHover(false); pauseRotation(2000); }}
+      onTouchStart={() => pauseRotation(PAUSE_INTERACTION_MS)}>
       <div className="phone-inner">
-        <header className="phone-head">
-          <span className="avatar" style={{ background: color }}>
-            {avatarUrl ? <img src={avatarUrl} alt="" /> : clientName.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="grow">
-            <strong>{handle || clientName}</strong>
-            <small>{post.network} · {post.format}</small>
+        {networks.length > 1 ? (
+          <div className="net-pills" role="tablist" aria-label="Redes sociais deste post">
+            {networks.map((network, i) => (
+              <button key={network} type="button" role="tab"
+                aria-selected={i === activeIdx}
+                className={i === activeIdx ? 'active' : ''}
+                title={`Ver como fica no ${network}`}
+                onClick={() => { setActiveIdx(i); pauseRotation(PAUSE_MANUAL_MS); }}>
+                <Icon name={networkIcon(network)} size={13} />{network}
+              </button>
+            ))}
           </div>
-          <Icon name="more" size={20} />
-        </header>
+        ) : null}
+
+        {/* Cabeçalho por rede (TikTok/Shorts/YouTube vivem sobre a arte) */}
+        {layout === 'instagram' ? (
+          <header className="phone-head net-chrome" key="ig">
+            {avatar()}
+            <div className="grow">
+              <strong>{displayHandle}</strong>
+              <small>{activeNetwork} · {post.format}</small>
+            </div>
+            <Icon name="more" size={20} />
+          </header>
+        ) : null}
+        {layout === 'linkedin' ? (
+          <div key="li">
+            <header className="phone-head net-chrome">
+              {avatar('avatar square')}
+              <div className="grow">
+                <strong>{clientName}</strong>
+                <small>Seguidores • Orgânico</small>
+              </div>
+              <span className="net-follow">+ Seguir</span>
+            </header>
+            {captionText ? textAbove : null}
+          </div>
+        ) : null}
+        {layout === 'facebook' ? (
+          <div key="fb">
+            <header className="phone-head net-chrome">
+              {avatar('avatar round')}
+              <div className="grow">
+                <strong>{clientName}</strong>
+                <small className="net-sub-globe">
+                  {dateLabel ?? formatDate(post.scheduled_at)} · <Icon name="globe" size={11} /> Público
+                </small>
+              </div>
+              <Icon name="more" size={20} />
+            </header>
+            {captionText ? textAbove : null}
+          </div>
+        ) : null}
 
         <div
-          className={`phone-art${vertical ? ' vertical' : ''}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''}`}
+          ref={artRef}
+          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}`}
           style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={total > 1 ? 0 : undefined}
@@ -148,7 +315,7 @@ export default function PostPreview({
             />
           ) : null}
 
-          {media.kind === 'images' ? (
+          {media.kind === 'images' || media.kind === 'video' ? (
             <div
               className="art-track"
               style={{
@@ -161,11 +328,19 @@ export default function PostPreview({
                   {broken[i] ? (
                     <span className="art-broken">
                       <Icon name="image" size={30} />
-                      Não consegui carregar esta imagem.
+                      Não consegui carregar esta {isVideoUrl(url) ? 'mídia' : 'imagem'}.
                       {variant === 'editor' ? ' Confira o link da arte.' : ''}
                     </span>
+                  ) : isVideoUrl(url) ? (
+                    <video data-slide={i} className="art-video" src={url}
+                      autoPlay muted={muted} loop playsInline preload="metadata"
+                      aria-label={`${post.title} — vídeo ${i + 1} de ${total}`}
+                      onTimeUpdate={(e) => {
+                        const v = e.currentTarget;
+                        if (i === page - 1 && v.duration) setVideoProgress(v.currentTime / v.duration);
+                      }}
+                      onError={() => setBroken((b) => ({ ...b, [i]: true }))} />
                   ) : (
-                    // URL cadastrada pelo gestor; sem next/image para aceitar qualquer domínio.
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={url} alt={`${post.title} — página ${i + 1} de ${total}`}
                       draggable={false}
@@ -181,12 +356,11 @@ export default function PostPreview({
               <Icon name="image" size={30} />
               Não consegui carregar esta arte.
               {variant === 'editor'
-                ? ' Confira o link: Canva, imagem direta ou várias URLs separadas por vírgula.'
+                ? ' Confira o link: Canva, imagem/vídeo direto ou várias URLs separadas por vírgula.'
                 : ' Avise a equipe para conferir o link da arte.'}
             </span>
           ) : null}
 
-          {/* Camada de toque: captura swipe/pin também sobre o iframe do Canva. */}
           {hasRealArt ? <span className="art-touch" aria-hidden="true" /> : null}
 
           {media.kind === 'none' ? (
@@ -194,11 +368,77 @@ export default function PostPreview({
               <span className="art-client">{clientName}</span>
               <span>
                 <span className="art-title" style={{ display: 'block' }}>{post.title}</span>
-                {post.caption ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 8 }}>{post.caption}</span> : null}
-                {post.cta ? <span className="art-cta" style={{ display: 'inline-block', marginTop: 14, color }}>{post.cta}</span> : null}
+                {post.caption && layout !== 'tiktok' && layout !== 'shorts'
+                  ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 8 }}>{post.caption}</span> : null}
+                {post.cta && layout !== 'tiktok' && layout !== 'shorts' && layout !== 'youtube'
+                  ? <span className="art-cta" style={{ display: 'inline-block', marginTop: 14, color }}>{post.cta}</span> : null}
               </span>
-              <span className="art-foot">{dateLabel ?? formatDate(post.scheduled_at)} · {post.network}</span>
+              <span className="art-foot">{dateLabel ?? formatDate(post.scheduled_at)} · {activeNetwork}</span>
             </>
+          ) : null}
+
+          {/* Overlay de player quando é vídeo sem arquivo direto (Canva/capa) */}
+          {showVideoOverlay ? (
+            <span className="video-overlay" aria-hidden="true">
+              <span className="video-play"><Icon name="play" size={26} /></span>
+              <span className="video-bar"><i style={{ width: '32%' }} /></span>
+              <span className="video-audio"><Icon name="volume" size={15} /></span>
+            </span>
+          ) : null}
+          {hasRealVideo ? (
+            <>
+              <button type="button" className="video-mute"
+                aria-label={muted ? 'Ativar som do vídeo' : 'Mutar vídeo'}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); pauseRotation(PAUSE_INTERACTION_MS); setMuted((m) => !m); }}>
+                <Icon name={muted ? 'volumeX' : 'volume'} size={16} />
+              </button>
+              {layout === 'youtube' ? (
+                <span className="video-bar wide" aria-hidden="true">
+                  <i style={{ width: `${Math.round(videoProgress * 100)}%` }} />
+                </span>
+              ) : null}
+            </>
+          ) : null}
+
+          {/* Chrome sobreposto TikTok */}
+          {layout === 'tiktok' ? (
+            <div className="net-overlay net-chrome" key="tt" aria-hidden="true">
+              <div className="net-rail">
+                <span className="rail-avatar">{avatar('avatar round')}<i>+</i></span>
+                <span className="rail-item"><Icon name="heart" size={27} /></span>
+                <span className="rail-item"><Icon name="message" size={26} /></span>
+                <span className="rail-item"><Icon name="bookmark" size={24} /></span>
+                <span className="rail-item"><Icon name="share" size={25} /></span>
+                <span className="rail-disc"><Icon name="music" size={15} /></span>
+              </div>
+              <div className="net-bottom">
+                <strong>{atHandle}</strong>
+                {post.caption ? <p>{post.caption}</p> : null}
+                <span className="net-audio"><Icon name="music" size={13} /> áudio original · {atHandle}</span>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Chrome sobreposto YouTube Shorts */}
+          {layout === 'shorts' ? (
+            <div className="net-overlay net-chrome" key="sh" aria-hidden="true">
+              <div className="net-rail">
+                <span className="rail-item round"><Icon name="thumbsUp" size={22} /></span>
+                <span className="rail-item round"><Icon name="thumbsDown" size={22} /></span>
+                <span className="rail-item round"><Icon name="message" size={22} /></span>
+                <span className="rail-item round"><Icon name="share" size={21} /></span>
+              </div>
+              <div className="net-bottom">
+                <span className="net-channel-row">
+                  {avatar('avatar round')}
+                  <strong>{atHandle}</strong>
+                  <span className="yt-subscribe">Inscrever-se</span>
+                </span>
+                <p>{post.title}</p>
+              </div>
+            </div>
           ) : null}
 
           {post.status ? (
@@ -253,15 +493,51 @@ export default function PostPreview({
             </p>
           ) : null}
           {media.kind === 'canva' ? <p className="art-canva-hint">{CANVA_HINT}</p> : null}
-          <div className="phone-actions">
-            <Icon name="heart" size={22} /><Icon name="message" size={22} /><Icon name="send" size={22} />
-          </div>
-          {post.caption ? (
-            <p className="phone-caption" style={{ margin: 0 }}>
-              <span className="handle">{handle || clientName}</span> {post.caption}
-            </p>
+
+          {layout === 'instagram' ? (
+            <div className="net-chrome" key="ig-base" style={{ display: 'grid', gap: 8 }}>
+              <div className="phone-actions">
+                <Icon name="heart" size={22} /><Icon name="message" size={22} /><Icon name="send" size={22} />
+              </div>
+              {post.caption ? (
+                <p className="phone-caption" style={{ margin: 0 }}>
+                  <span className="handle">{displayHandle}</span> {post.caption}
+                </p>
+              ) : null}
+              {post.hashtags ? <p className="phone-tags" style={{ margin: 0 }}>{post.hashtags}</p> : null}
+            </div>
           ) : null}
-          {post.hashtags ? <p className="phone-tags" style={{ margin: 0 }}>{post.hashtags}</p> : null}
+
+          {layout === 'linkedin' ? (
+            <div className="net-actionbar net-chrome" key="li-base" aria-hidden="true">
+              <span><Icon name="thumbsUp" size={17} /> Gostei</span>
+              <span><Icon name="message" size={17} /> Comentar</span>
+              <span><Icon name="share" size={16} /> Compartilhar</span>
+              <span><Icon name="send" size={16} /> Enviar</span>
+            </div>
+          ) : null}
+
+          {layout === 'facebook' ? (
+            <div className="net-actionbar net-chrome" key="fb-base" aria-hidden="true">
+              <span><Icon name="thumbsUp" size={17} /> Curtir</span>
+              <span><Icon name="message" size={17} /> Comentar</span>
+              <span><Icon name="share" size={16} /> Compartilhar</span>
+            </div>
+          ) : null}
+
+          {layout === 'youtube' ? (
+            <div className="net-yt-base net-chrome" key="yt-base">
+              <strong>{post.title}</strong>
+              <span className="net-channel-row dark">
+                {avatar('avatar round')}
+                <span className="grow"><b>{clientName}</b><small>{atHandle}</small></span>
+                <span className="yt-subscribe">Inscrever-se</span>
+              </span>
+              {post.caption ? <p className="phone-caption" style={{ margin: 0 }}>{post.caption}</p> : null}
+              {post.hashtags ? <p className="phone-tags" style={{ margin: 0 }}>{post.hashtags}</p> : null}
+            </div>
+          ) : null}
+
           {checklist.length ? (
             <div className="phone-checks">{checklist.map((item) => <span key={item}>✓ {item}</span>)}</div>
           ) : null}

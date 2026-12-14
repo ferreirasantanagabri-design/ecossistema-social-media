@@ -20,6 +20,7 @@ import {
   MAX_PAGES, clampPages, mediaTextLines, resolvePostMedia, visibleChecklist, withPostPages,
 } from '@/lib/media';
 import { ColorControl, DateControl, MonthControl, SelectControl, TimeControl } from '@/components/controls';
+import { joinNetworks, networkIcon, networkLabel, parseNetworks } from '@/lib/networks';
 import {
   AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, CLIENT_STAGES, DEFAULT_ONBOARDING, FORMATS, NETWORKS,
   POST_STATUSES, parseClientMeta, serializeClientMeta,
@@ -186,10 +187,29 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
             onChange={(v) => set('status', v as PostStatus)}
             options={POST_STATUSES.map((status) => ({ value: status, label: status, color: STATUS_COLOR[status] }))} /></label>
         </div>
+        <div className="form" style={{ gap: 7 }}>
+          <span className="field-label">Redes sociais <span className="muted" style={{ fontWeight: 600, textTransform: 'none', letterSpacing: 0 }}>(pode marcar várias — o preview alterna entre elas)</span></span>
+          <div className="network-chips" role="group" aria-label="Redes sociais do post">
+            {NETWORKS.map((n) => {
+              const selected = parseNetworks(draft.network);
+              const active = selected.includes(n);
+              return (
+                <button key={n} type="button" aria-pressed={active}
+                  className={active ? 'active' : ''}
+                  onClick={() => {
+                    const next = active
+                      ? selected.filter((x) => x !== n)
+                      : [...selected, n];
+                    if (next.length) set('network', joinNetworks(next));
+                  }}>
+                  <Icon name={networkIcon(n)} size={15} />{n}
+                  {active ? <span className="chip-check" aria-hidden="true">✓</span> : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className="row">
-          <label>Rede<SelectControl ariaLabel="Rede" value={draft.network}
-            onChange={(v) => set('network', v)}
-            options={NETWORKS.map((n) => ({ value: n, label: n }))} /></label>
           <label>Formato<SelectControl ariaLabel="Formato" value={draft.format}
             onChange={(v) => set('format', v)}
             options={FORMATS.map((n) => ({ value: n, label: n }))} /></label>
@@ -239,7 +259,7 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
               : draftMedia.kind === 'images' && draftMedia.urls.length > 1
                 ? `${draftMedia.urls.length} imagens detectadas — o carrossel segue essa quantidade.`
                 : draftMedia.kind === 'invalid'
-                  ? 'Não reconheci esse link. Use um link do Canva, imagem direta (.jpg, .png, .webp) ou várias URLs separadas por vírgula/linha.'
+                  ? 'Não reconheci esse link. Use um link do Canva, imagem/vídeo direto (.jpg, .png, .webp, .mp4) ou várias URLs separadas por vírgula/linha.'
                   : 'Feed e Carrossel em 1080×1440 (3:4); Reels/Stories em 9:16. Sem arte, o preview mostra o cartão simulado.'}
           </p>
           <ImageUpload folder="posts" disabled={busy}
@@ -937,7 +957,7 @@ export default function GestorPage() {
     if (!pending.length) return `Olá, ${client.name}! No momento não há posts aguardando aprovação.`;
     const blocks = pending.map((p, i) => [
       `${i + 1}. ${p.title}`,
-      `📅 ${formatDate(p.scheduled_at)} · ${p.network} · ${p.format}`,
+      `📅 ${formatDate(p.scheduled_at)} · ${networkLabel(p.network)} · ${p.format}`,
       p.caption ? `Legenda: ${p.caption}` : '',
       p.hashtags ? `Hashtags: ${p.hashtags}` : '',
       p.cta ? `CTA: ${p.cta}` : '',
@@ -972,7 +992,7 @@ export default function GestorPage() {
             {post.scheduled_at ? (
               <span className={isLate(post) ? 'late' : undefined}>{formatDate(post.scheduled_at)}</span>
             ) : null}
-            <span>{post.network} · {post.format}</span>
+            <span>{networkLabel(post.network)} · {post.format}</span>
           </span>
         </button>
       );
@@ -983,14 +1003,14 @@ export default function GestorPage() {
       <div>
         <button type="button" className="post-mini"
           onClick={(e) => { guardClick(e); if (Date.now() >= suppressClickRef.current) setPostModal({ post }); }}
-          onPointerDown={(e) => startDrag(e, 'post', post.id, post.title, `${post.network} · ${post.format}`)}>
+          onPointerDown={(e) => startDrag(e, 'post', post.id, post.title, `${networkLabel(post.network)} · ${post.format}`)}>
           <span className="title-row">
             <span className="client-dot" style={{ background: client?.color ?? '#11114e' }} />
             <span className="title grow">{post.title}</span>
             <span className="drag-handle" data-drag-handle aria-hidden="true" title="Arrastar para outra etapa">⠿</span>
           </span>
           <span className="meta">
-            <span className="net-chip">{post.network} · {post.format}</span>
+            <span className="net-chip">{networkLabel(post.network)} · {post.format}</span>
             <span className={isLate(post) ? 'late' : undefined}>
               {formatDate(post.scheduled_at)}{isLate(post) ? ' · atrasado' : ''}
             </span>
@@ -1561,7 +1581,7 @@ export default function GestorPage() {
               ) : null}
             </div>
             {(() => {
-              const visible = scopedPosts.filter((p) => `${p.title} ${p.caption ?? ''} ${clientById(p.client_id)?.name ?? ''}`
+              const visible = scopedPosts.filter((p) => `${p.title} ${p.caption ?? ''} ${p.network} ${p.format} ${clientById(p.client_id)?.name ?? ''}`
                 .toLowerCase().includes(search.toLowerCase()));
               if (clients.length === 0) return <Empty title="Cadastre um cliente primeiro"
                 text="O planejamento nasce vinculado a um cliente."
@@ -1608,7 +1628,7 @@ export default function GestorPage() {
                         <span className="client-dot" style={{ background: clientById(post.client_id)?.color ?? '#11114e', marginTop: 0 }} />
                         {clientById(post.client_id)?.name}
                       </span>
-                      <span style={{ fontSize: 14 }}>{post.network}<small>{post.format}</small></span>
+                      <span style={{ fontSize: 14 }}>{networkLabel(post.network)}<small>{post.format}</small></span>
                       <span style={{ fontSize: 14 }} className={isLate(post) ? 'late' : undefined}>
                         {formatDate(post.scheduled_at)}{isLate(post) ? ' · atrasado' : ''}</span>
                       <StatusBadge status={post.status} />
@@ -1765,7 +1785,7 @@ export default function GestorPage() {
                             {initials(client?.name ?? 'C')}
                           </span>
                           <span className="grow"><strong style={{ fontSize: 14 }}>{post.title}</strong>
-                            <small>{client?.name} · {post.network} · {post.format}</small></span>
+                            <small>{client?.name} · {networkLabel(post.network)} · {post.format}</small></span>
                         </span>
                         <small style={{ margin: 0 }}>Publicação {formatDate(post.scheduled_at)}</small>
                         <span className="row">

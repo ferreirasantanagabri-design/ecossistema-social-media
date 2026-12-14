@@ -876,3 +876,89 @@ body.drag-active *{cursor:grabbing!important}
 }
 .phone-art.pin-mode .art-carousel-badge{top:42px}
 .phone-art.pin-mode .art-stage{top:42px}
+
+/* ---------- preview dinâmico por rede social ---------- */
+.net-pills{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px 2px;background:#fff}
+.net-pills button{display:inline-flex;align-items:center;gap:5px;border:1px solid #ddddef;
+  background:#f4f4fa;color:#5d5d7a;border-radius:999px;padding:5px 10px;font-size:11px;
+  font-weight:800;cursor:pointer;transition:all .2s ease}
+.net-pills button.active{background:#11114e;border-color:#11114e;color:#fff}
+@keyframes netChromeIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+.net-chrome{animation:netChromeIn .38s ease both}
+.phone-art{transition:aspect-ratio .38s ease}
+.phone-art.wide{aspect-ratio:16/9}
+.phone-art.ratio-43{aspect-ratio:4/3}
+.avatar.square{border-radius:6px}
+.avatar.round{border-radius:50%}
+.avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.net-follow{color:#0a66c2;font-size:12.5px;font-weight:800;flex:none}
+.net-sub-globe{display:inline-flex;align-items:center;gap:4px}
+.net-text-above{padding:2px 13px 10px;font-size:13px;line-height:1.55;white-space:pre-wrap;color:#17172e}
+.net-more{border:0;background:none;padding:0;color:#5d5d7a;font-weight:700;cursor:pointer;font-size:13px}
+.net-actionbar{display:flex;justify-content:space-between;gap:6px;border-top:1px solid #ececf6;
+  padding-top:9px;color:#5d5d7a;font-size:12px;font-weight:700}
+.net-actionbar span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.net-overlay{position:absolute;inset:0;z-index:3;pointer-events:none;color:#fff}
+.net-rail{position:absolute;right:9px;bottom:86px;display:grid;justify-items:center;gap:15px;
+  filter:drop-shadow(0 2px 8px rgba(0,0,0,.45))}
+.rail-item{display:grid;place-items:center;color:#fff}
+.rail-item.round{width:42px;height:42px;border-radius:50%;background:rgba(17,17,30,.55);
+  backdrop-filter:blur(3px)}
+.rail-avatar{position:relative;display:grid;place-items:center}
+.rail-avatar .avatar{width:44px;height:44px;border:2px solid #fff;font-size:15px}
+.rail-avatar i{position:absolute;bottom:-8px;width:18px;height:18px;border-radius:50%;
+  background:#fe2c55;color:#fff;font-style:normal;font-size:14px;font-weight:800;
+  display:grid;place-items:center;line-height:1}
+@keyframes discSpin{to{transform:rotate(360deg)}}
+.rail-disc{width:36px;height:36px;border-radius:50%;background:rgba(17,17,30,.75);
+  border:2px solid rgba(255,255,255,.35);display:grid;place-items:center;
+  animation:discSpin 3.2s linear infinite}
+.net-bottom{position:absolute;left:13px;right:70px;bottom:14px;display:grid;gap:5px;
+  text-shadow:0 2px 10px rgba(0,0,0,.55)}
+.net-bottom strong{font-size:14.5px;font-weight:800}
+.net-bottom p{margin:0;font-size:12.5px;line-height:1.45;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.net-audio{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.net-channel-row{display:flex;align-items:center;gap:8px}
+.net-channel-row .avatar{width:30px;height:30px;font-size:12px;flex:none}
+.net-channel-row strong{font-size:13px}
+.yt-subscribe{background:#e62117;color:#fff;border-radius:999px;padding:6px 12px;
+  font-size:12px;font-weight:800;flex:none}
+.net-yt-base{display:grid;gap:9px}
+.net-yt-base>strong{font-size:15px;line-height:1.35}
+.net-channel-row.dark b{display:block;font-size:13px}
+.net-channel-row.dark small{color:#6b6b82;font-size:11.5px}
+.phone-art.layout-tiktok .art-arrow.next,.phone-art.layout-shorts .art-arrow.next{right:58px}
+.art-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.video-overlay{position:absolute;inset:0;z-index:3;pointer-events:none;display:grid;place-items:center}
+.video-play{width:58px;height:58px;border-radius:50%;background:rgba(17,17,30,.55);
+  border:1.5px solid rgba(255,255,255,.65);color:#fff;display:grid;place-items:center;
+  padding-left:3px;backdrop-filter:blur(3px)}
+.video-bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.35)}
+.video-bar i{display:block;height:100%;background:#e62117;border-radius:0 4px 4px 0}
+.video-audio{position:absolute;right:12px;bottom:14px;width:30px;height:30px;border-radius:50%;
+  background:rgba(17,17,30,.55);color:#fff;display:grid;place-items:center}
+.video-mute{position:absolute;right:12px;bottom:14px;z-index:6;width:34px;height:34px;
+  border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(17,17,30,.6);
+  color:#fff;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(3px)}
+.phone-art.layout-tiktok .video-mute,.phone-art.layout-shorts .video-mute{bottom:auto;top:48px}
+@media(prefers-reduced-motion:reduce){
+  .net-chrome{animation:none}
+  .rail-disc{animation:none}
+  .phone-art{transition:none}
+}
+
+/* seletor múltiplo de redes no editor */
+.network-chips{display:flex;flex-wrap:wrap;gap:7px}
+.network-chips button{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--border);
+  background:var(--surface2);color:var(--dim);border-radius:999px;padding:8px 13px;
+  font-size:13px;font-weight:800;cursor:pointer;transition:all .18s ease}
+.network-chips button:hover{border-color:var(--accent2);color:var(--accent2)}
+.network-chips button.active{background:#11114e;border-color:#11114e;color:#fff}
+.network-chips button .chip-check{font-size:11px}
+@media(max-width:767px){.network-chips button{min-height:44px;padding:9px 14px}}
+.field-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.net-actionbar{gap:4px;font-size:11.5px}
+.net-actionbar span{gap:4px}
+.phone-art .art-stage{max-width:47%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

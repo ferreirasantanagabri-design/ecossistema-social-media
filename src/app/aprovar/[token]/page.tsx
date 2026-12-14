@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import PostPreview, { formatDateFull } from '@/components/PostPreview';
 import Icon from '@/components/icons';
+import { networkLabel } from '@/lib/networks';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
 import type { ApprovalBundle } from '@/types/domain';
 
@@ -141,7 +142,7 @@ export default function ApprovalPage() {
                 <section key={post.id} className="approval-card">
                   <div>
                     <h2 style={{ fontSize: 17 }}>{post.title}</h2>
-                    <small>{post.network} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
+                    <small>{networkLabel(post.network)} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
                     <span className="badge pink" style={{ marginTop: 8 }}><i />Aguardando Aprovação</span>
                   </div>
                   <PostPreview post={post} clientName={client.name} handle={client.handle}
@@ -237,7 +238,7 @@ export default function ApprovalPage() {
                 </span>
                 <div className="grow">
                   <strong style={{ fontSize: 15 }}>{post.title}</strong>
-                  <small>{post.network} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
+                  <small>{networkLabel(post.network)} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
                   {post.caption ? <p className="muted clamp2" style={{ margin: '6px 0 0', fontSize: 13 }}>{post.caption}</p> : null}
                 </div>
                 <span className="badge" style={{ background: `${color}22`, color }}><i />{post.status}</span>

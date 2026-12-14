@@ -80,7 +80,18 @@ export function canvaViewUrl(designId: string): string {
   return `https://www.canva.com/design/${designId}/view`;
 }
 
-export type PostMediaKind = 'none' | 'canva' | 'images' | 'invalid';
+/** Arquivo de vídeo direto (.mp4/.mov/.webm, com ou sem query). */
+export function isVideoUrl(value: string): boolean {
+  const url = parseUrl(value.trim());
+  return Boolean(url && /\.(mp4|mov|webm)$/i.test(url.pathname));
+}
+
+/** Formato que é vídeo em movimento, mesmo com capa/embed. */
+export function isVideoFormat(format: string): boolean {
+  return format === 'Vídeo' || format === 'Reels' || format === 'Stories' || format === 'Live';
+}
+
+export type PostMediaKind = 'none' | 'canva' | 'images' | 'video' | 'invalid';
 export interface PostMedia {
   kind: PostMediaKind;
   /** URLs de imagem válidas (kind === 'images'). */
@@ -121,6 +132,9 @@ export function resolvePostMedia(
   if (!urls.length) {
     return { kind: 'invalid', urls: [], canvaId: null, totalPages: 1, invalidParts };
   }
+  if (urls.length === 1 && isVideoUrl(urls[0])) {
+    return { kind: 'video', urls, canvaId: null, totalPages: 1, invalidParts };
+  }
   return {
     kind: 'images',
     urls,
@@ -145,6 +159,7 @@ export function mediaTextLines(post: Pick<Post, 'media_url' | 'checklist' | 'for
     const pages = media.totalPages > 1 ? ` (carrossel com ${media.totalPages} páginas)` : '';
     return [`Arte (Canva)${pages}: ${canvaViewUrl(media.canvaId)}`];
   }
+  if (media.kind === 'video') return [`Vídeo: ${media.urls[0]}`];
   if (media.kind === 'images') {
     if (media.urls.length === 1) return [`Arte: ${media.urls[0]}`];
     return [
