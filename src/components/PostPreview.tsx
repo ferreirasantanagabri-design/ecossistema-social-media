@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import type { Post } from '@/types/domain';
 import Icon from './icons';
 
@@ -23,21 +26,27 @@ export function formatDay(value: string | null): string {
  *  arte em gradiente cor-do-cliente → navy, CTA em pill branca,
  *  pin rosa numerado e base estilo rede social. */
 export default function PostPreview({
-  post, clientName, handle, color, pin, pins, pinMode, onPin,
+  post, clientName, handle, color, pin, pins, pinMode, onPin, dateLabel, avatarUrl,
 }: {
   post: Post; clientName: string; handle?: string | null; color: string;
+  dateLabel?: string; avatarUrl?: string | null;
   pin?: { x: number; y: number } | null;
   pins?: Array<{ x: number; y: number; resolved?: boolean }>;
   pinMode?: boolean;
   onPin?: (pin: { x: number; y: number }) => void;
 }) {
-  const vertical = ['Reels', 'Stories', 'Vídeo', 'Live'].includes(post.format);
+  const aspect = ['Reels', 'Stories', 'Live'].includes(post.format) ? 'vertical'
+    : post.format === 'Post' ? 'square' : 'portrait';
+  const [imageBroken, setImageBroken] = useState(false);
+  useEffect(() => { setImageBroken(false); }, [post.media_url]);
   const allPins = pins ?? (pin ? [{ ...pin }] : []);
   return (
     <article className="phone" aria-label={`Preview de ${post.title}`}>
       <div className="phone-inner">
         <header className="phone-head">
-          <span className="avatar" style={{ background: color }}>{clientName.slice(0, 1).toUpperCase()}</span>
+          <span className="avatar" style={{ background: color }}>
+            {avatarUrl ? <img src={avatarUrl} alt="" /> : clientName.slice(0, 1).toUpperCase()}
+          </span>
           <div className="grow">
             <strong>{handle || clientName}</strong>
             <small>{post.network} · {post.format}</small>
@@ -46,7 +55,7 @@ export default function PostPreview({
         </header>
         <button
           type="button"
-          className={`phone-art${vertical ? ' vertical' : ''}${pinMode ? ' pin-mode' : ''}`}
+          className={`phone-art ${aspect}${pinMode ? ' pin-mode' : ''}`}
           style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           onClick={(event) => {
             if (!onPin) return;
@@ -58,11 +67,12 @@ export default function PostPreview({
           }}
           aria-label={onPin ? 'Toque na arte para marcar o ponto do ajuste' : post.title}
         >
-          {post.media_url ? (
+          {post.media_url && !imageBroken ? (
             // URL cadastrada pelo gestor; sem next/image para aceitar qualquer domínio.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={post.media_url} alt={post.title} />
+            <img src={post.media_url} alt={post.title} onError={() => setImageBroken(true)} />
           ) : null}
+          {post.status ? <span className="art-stage">{post.status}</span> : null}
           {pinMode ? <span className="pin-strip">Toque no ponto exato do ajuste</span> : null}
           <span className="art-client">{clientName}</span>
           <span>
@@ -70,7 +80,7 @@ export default function PostPreview({
             {post.caption ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 8 }}>{post.caption}</span> : null}
             {post.cta ? <span className="art-cta" style={{ display: 'inline-block', marginTop: 14, color }}>{post.cta}</span> : null}
           </span>
-          <span className="art-foot">{formatDate(post.scheduled_at)} · {post.network}</span>
+          <span className="art-foot">{dateLabel ?? formatDate(post.scheduled_at)} · {post.network}</span>
           {allPins.map((p, i) => (
             <i key={i} className={`pin${p.resolved ? ' resolved' : ''}`} style={{ left: `${p.x}%`, top: `${p.y}%` }}>{i + 1}</i>
           ))}

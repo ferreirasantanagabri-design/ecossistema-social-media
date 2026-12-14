@@ -11,6 +11,7 @@ import {
 } from '@/services/data';
 import PostPreview, { formatDate } from '@/components/PostPreview';
 import Icon from '@/components/icons';
+import { ColorControl, DateControl, MonthControl, SelectControl, TimeControl } from '@/components/controls';
 import {
   AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, CLIENT_STAGES, DEFAULT_ONBOARDING, FORMATS, NETWORKS,
   POST_STATUSES, parseClientMeta, serializeClientMeta,
@@ -82,6 +83,139 @@ function toLocalInput(iso: string | null): string {
   const d = new Date(iso); const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+export interface PostDraft {
+  clientId: string; title: string; status: PostStatus; network: string; format: string;
+  date: string; time: string; caption: string; hashtags: string; cta: string;
+  mediaUrl: string; checklist: string;
+}
+
+function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, onDelete, onSave }: {
+  post?: Post; initialDate?: string; clients: Client[]; focusClient: Client | null; busy: boolean;
+  onClose: () => void; onDelete?: () => void; onSave: (draft: PostDraft) => void;
+}) {
+  const initialLocal = post ? toLocalInput(post.scheduled_at) : initialDate ?? '';
+  const [draft, setDraft] = useState<PostDraft>({
+    clientId: post?.client_id ?? focusClient?.id ?? clients[0]?.id ?? '',
+    title: post?.title ?? '', status: post?.status ?? 'Ideia',
+    network: post?.network ?? 'Instagram', format: post?.format ?? 'Carrossel',
+    date: initialLocal.slice(0, 10), time: initialLocal.slice(11, 16),
+    caption: post?.caption ?? '', hashtags: post?.hashtags ?? '', cta: post?.cta ?? '',
+    mediaUrl: post?.media_url ?? '', checklist: (post?.checklist ?? []).join('\n'),
+  });
+  const [formError, setFormError] = useState('');
+  const set = <K extends keyof PostDraft>(key: K, value: PostDraft[K]) =>
+    setDraft((d) => ({ ...d, [key]: value }));
+
+  const previewClient = clients.find((c) => c.id === draft.clientId) ?? null;
+  const previewColor = previewClient?.color ?? '#11114e';
+  const previewLogo = previewClient ? parseClientMeta(previewClient.notes).logoUrl : undefined;
+  let previewMedia: string | null = null;
+  try {
+    const url = new URL(draft.mediaUrl.trim());
+    if (url.protocol === 'http:' || url.protocol === 'https:') previewMedia = url.toString();
+  } catch { previewMedia = null; }
+  const previewScheduled = draft.date
+    ? new Date(`${draft.date}T${draft.time || '00:00'}:00`).toISOString() : null;
+  const previewDateLabel = draft.date && draft.time
+    ? formatDate(previewScheduled)
+    : draft.date
+      ? `${new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(`${draft.date}T12:00:00`)).replace('.', '')} · sem hora`
+      : draft.time ? `Sem data · ${draft.time}` : 'Sem data definida';
+
+  return (
+    <div className="editor-grid">
+      <form className="form" onSubmit={(e) => {
+        e.preventDefault();
+        if (!draft.clientId) { setFormError('Selecione o cliente do post.'); return; }
+        if (!draft.title.trim()) { setFormError('Dê um título ao post.'); return; }
+        if (draft.date && !draft.time) { setFormError('Escolha também a hora — ou limpe a data para deixar o post sem agendamento.'); return; }
+        if (!draft.date && draft.time) { setFormError('Escolha também a data — ou limpe a hora para deixar o post sem agendamento.'); return; }
+        setFormError('');
+        onSave(draft);
+      }}>
+        <label>Título *<input name="title" required value={draft.title}
+          onChange={(e) => set('title', e.target.value)}
+          placeholder="Ex.: Carrossel — 5 erros que travam seu alcance" /></label>
+        <div className="row">
+          <label>Cliente *<SelectControl ariaLabel="Cliente" required value={draft.clientId}
+            onChange={(v) => set('clientId', v)}
+            options={[{ value: '', label: 'Selecione' },
+              ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
+          <label>Etapa<SelectControl ariaLabel="Etapa" value={draft.status}
+            onChange={(v) => set('status', v as PostStatus)}
+            options={POST_STATUSES.map((status) => ({ value: status, label: status, color: STATUS_COLOR[status] }))} /></label>
+        </div>
+        <div className="row">
+          <label>Rede<SelectControl ariaLabel="Rede" value={draft.network}
+            onChange={(v) => set('network', v)}
+            options={NETWORKS.map((n) => ({ value: n, label: n }))} /></label>
+          <label>Formato<SelectControl ariaLabel="Formato" value={draft.format}
+            onChange={(v) => set('format', v)}
+            options={FORMATS.map((n) => ({ value: n, label: n }))} /></label>
+        </div>
+        <div className="row">
+          <label>Data<DateControl ariaLabel="Data do post" value={draft.date}
+            onChange={(v) => setDraft((d) => ({ ...d, date: v, time: v && !d.time ? '09:00' : d.time }))} /></label>
+          <label>Hora<TimeControl ariaLabel="Hora do post" value={draft.time}
+            onChange={(v) => set('time', v)} /></label>
+        </div>
+        <label>Legenda / roteiro<textarea name="caption" rows={4} value={draft.caption}
+          onChange={(e) => set('caption', e.target.value)}
+          placeholder="Texto completo que o cliente vai aprovar…" /></label>
+        <div className="row">
+          <label>Hashtags<input name="hashtags" value={draft.hashtags}
+            onChange={(e) => set('hashtags', e.target.value)}
+            placeholder="#marketing #conteudo" /></label>
+          <label>CTA<input name="cta" value={draft.cta}
+            onChange={(e) => set('cta', e.target.value)}
+            placeholder="Ex.: Chame no WhatsApp" /></label>
+        </div>
+        <label>Arte (URL da imagem)<input name="mediaUrl" type="url" value={draft.mediaUrl}
+          onChange={(e) => set('mediaUrl', e.target.value)}
+          placeholder="https://… (Drive, Canva exportado, etc.)" /></label>
+        <label>Checklist de produção (um item por linha)
+          <textarea name="checklist" rows={3} value={draft.checklist}
+            onChange={(e) => set('checklist', e.target.value)}
+            placeholder={'Arte revisada\nLegenda revisada\nLink testado'} /></label>
+        {formError ? <p className="error" role="alert">{formError}</p> : null}
+        <div className="modal-actions">
+          {post && onDelete ? (
+            <button type="button" className="button danger" onClick={onDelete}>Excluir</button>
+          ) : null}
+          <span className="spacer" />
+          <button type="button" className="button ghost" onClick={onClose}>Cancelar</button>
+          <button className="button" disabled={busy}>{busy ? 'Salvando…' : post ? 'Salvar post' : 'Criar post'}</button>
+        </div>
+      </form>
+      <div className="editor-preview">
+        <p className="eyebrow">Preview ao vivo</p>
+        <PostPreview
+          post={{
+            id: post?.id ?? 'novo', owner_id: post?.owner_id ?? '', client_id: draft.clientId,
+            title: draft.title.trim() || 'Título do novo post',
+            network: draft.network, format: draft.format, status: draft.status,
+            scheduled_at: previewScheduled,
+            caption: draft.caption.trim() || 'A legenda que o cliente vai aprovar aparece aqui.',
+            hashtags: draft.hashtags.trim() || '#socialmedia',
+            cta: draft.cta.trim() || 'Chame no WhatsApp',
+            media_url: previewMedia,
+            checklist: draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
+            created_at: post?.created_at ?? '', updated_at: post?.updated_at ?? '',
+          }}
+          dateLabel={previewDateLabel}
+          clientName={previewClient?.name ?? 'Cliente'}
+          handle={previewClient?.handle}
+          color={previewColor}
+          avatarUrl={previewLogo} />
+        <p className="muted small" style={{ textAlign: 'center', margin: 0 }}>
+          Atualiza conforme você digita — sem precisar salvar.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 const EMPTY_DATA: WorkspaceData = { clients: [], posts: [], assets: [], metrics: [], automations: [], comments: [], activity: [] };
 
 export default function GestorPage() {
@@ -1386,9 +1520,9 @@ export default function GestorPage() {
                 </div>
                 <div className="row">
                   <label>Nicho<input name="niche" defaultValue={client?.niche ?? ''} placeholder="Ex.: Estética" /></label>
-                  <label>Etapa do CRM<select name="stage" defaultValue={client?.stage ?? 'Lead'}>
-                    {CLIENT_STAGES.map((s) => <option key={s}>{s}</option>)}</select></label>
-                  <label style={{ flex: '0 0 110px' }}>Cor<input name="color" type="color" defaultValue={client?.color ?? '#11114e'} /></label>
+                  <label>Etapa do CRM<SelectControl name="stage" ariaLabel="Etapa do CRM" defaultValue={client?.stage ?? 'Lead'}
+                    options={CLIENT_STAGES.map((stage) => ({ value: stage, label: stage, color: STAGE_COLOR[stage] }))} /></label>
+                  <label style={{ flex: '0 0 150px' }}>Cor<ColorControl name="color" ariaLabel="Cor do cliente" defaultValue={client?.color ?? '#11114e'} /></label>
                 </div>
                 <div className="row">
                   <label>Contato<input name="contact" defaultValue={meta.contact ?? ''} placeholder="Nome de quem aprova" /></label>
@@ -1433,95 +1567,42 @@ export default function GestorPage() {
         );
       })()}
 
-      {postModal && (() => {
-        const post = postModal.post;
-        const previewClient = clientById(post?.client_id ?? focusClient?.id ?? clients[0]?.id ?? '');
-        return (
-          <Modal wide title={post ? 'Editar post' : 'Novo post'}
-            subtitle="Editor completo: formato, rede, data, legenda, hashtags, CTA e arte."
-            onClose={() => setPostModal(null)}>
-            <div className="editor-grid">
-              <form className="form" onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                const get = (k: string) => String(f.get(k) ?? '').trim();
-                run(async () => {
-                  const scheduled = get('scheduledAt');
-                  const saved = await savePost({
-                    id: post?.id, client_id: get('clientId'), title: get('title'),
-                    network: get('network'), format: get('format'),
-                    status: get('status') as PostStatus,
-                    scheduled_at: scheduled ? new Date(scheduled).toISOString() : null,
-                    caption: get('caption'), hashtags: get('hashtags'), cta: get('cta'),
-                    media_url: get('mediaUrl'),
-                    checklist: get('checklist').split('\n').map((s) => s.trim()).filter(Boolean),
-                  });
-                  if (!post) {
-                    await logActivity('post_created', `Post “${saved.title}” criado`, saved.client_id, saved.id);
-                    const fired = await runAutomations(automations, 'post_created',
-                      { clientId: saved.client_id, post: saved, detail: `Post “${saved.title}” criado` });
-                    if (fired.length) return `Post criado. Automação: ${fired.join(', ')}.`;
-                  }
-                  return post ? 'Post atualizado.' : 'Post criado.';
-                }).then(() => setPostModal(null));
-              }}>
-                <label>Título *<input name="title" required defaultValue={post?.title ?? ''} placeholder="Ex.: Carrossel — 5 erros que travam seu alcance" /></label>
-                <div className="row">
-                  <label>Cliente *<select name="clientId" required defaultValue={post?.client_id ?? focusClient?.id ?? clients[0]?.id ?? ''}>
-                    <option value="">Selecione</option>
-                    {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-                  <label>Etapa<select name="status" defaultValue={post?.status ?? 'Ideia'}>
-                    {POST_STATUSES.map((s) => <option key={s}>{s}</option>)}</select></label>
-                </div>
-                <div className="row">
-                  <label>Rede<select name="network" defaultValue={post?.network ?? 'Instagram'}>
-                    {NETWORKS.map((n) => <option key={n}>{n}</option>)}</select></label>
-                  <label>Formato<select name="format" defaultValue={post?.format ?? 'Carrossel'}>
-                    {FORMATS.map((n) => <option key={n}>{n}</option>)}</select></label>
-                  <label>Data e hora<input name="scheduledAt" type="datetime-local"
-                    defaultValue={post ? toLocalInput(post.scheduled_at) : postModal.date ?? ''} /></label>
-                </div>
-                <label>Legenda / roteiro<textarea name="caption" rows={4} defaultValue={post?.caption ?? ''}
-                  placeholder="Texto completo que o cliente vai aprovar…" /></label>
-                <div className="row">
-                  <label>Hashtags<input name="hashtags" defaultValue={post?.hashtags ?? ''} placeholder="#marketing #conteudo" /></label>
-                  <label>CTA<input name="cta" defaultValue={post?.cta ?? ''} placeholder="Ex.: Chame no WhatsApp" /></label>
-                </div>
-                <label>Arte (URL da imagem)<input name="mediaUrl" type="url" defaultValue={post?.media_url ?? ''}
-                  placeholder="https://… (Drive, Canva exportado, etc.)" /></label>
-                <label>Checklist de produção (um item por linha)
-                  <textarea name="checklist" rows={3} defaultValue={(post?.checklist ?? []).join('\n')}
-                    placeholder={'Arte revisada\nLegenda revisada\nLink testado'} /></label>
-                <div className="modal-actions">
-                  {post ? (
-                    <button type="button" className="button danger" onClick={() => {
-                      setPostModal(null); remove('posts', post.id, `o post ${post.title}`);
-                    }}>Excluir</button>
-                  ) : null}
-                  <span className="spacer" />
-                  <button type="button" className="button ghost" onClick={() => setPostModal(null)}>Cancelar</button>
-                  <button className="button" disabled={busy}>{busy ? 'Salvando…' : post ? 'Salvar post' : 'Criar post'}</button>
-                </div>
-              </form>
-              <div className="only-desktop-block">
-                <p className="eyebrow" style={{ marginBottom: 12 }}>Preview ao vivo</p>
-                {previewClient ? (
-                  <PostPreview
-                    post={post ?? {
-                      id: 'novo', owner_id: '', client_id: previewClient.id,
-                      title: 'Título do novo post', network: 'Instagram', format: 'Carrossel',
-                      status: 'Ideia', scheduled_at: postModal.date ? new Date(postModal.date).toISOString() : null,
-                      caption: 'A legenda que o cliente vai aprovar aparece aqui.',
-                      hashtags: '#socialmedia', cta: 'Chame no WhatsApp', media_url: null,
-                      checklist: [], created_at: '', updated_at: '',
-                    }}
-                    clientName={previewClient.name} handle={previewClient.handle} color={previewClient.color} />
-                ) : <p className="muted">Cadastre um cliente para ver o preview.</p>}
-              </div>
-            </div>
-          </Modal>
-        );
-      })()}
+      {postModal && (
+        <Modal wide title={postModal.post ? 'Editar post' : 'Novo post'}
+          subtitle="Editor completo: formato, rede, data, legenda, hashtags, CTA e arte."
+          onClose={() => setPostModal(null)}>
+          <PostEditor
+            key={postModal.post?.id ?? `novo-${postModal.date ?? ''}`}
+            post={postModal.post} initialDate={postModal.date}
+            clients={clients} focusClient={focusClient} busy={busy}
+            onClose={() => setPostModal(null)}
+            onDelete={postModal.post ? () => {
+              const target = postModal.post!;
+              setPostModal(null); remove('posts', target.id, `o post ${target.title}`);
+            } : undefined}
+            onSave={(draft) => {
+              const post = postModal.post;
+              run(async () => {
+                const saved = await savePost({
+                  id: post?.id, client_id: draft.clientId, title: draft.title.trim(),
+                  network: draft.network, format: draft.format, status: draft.status,
+                  scheduled_at: draft.date
+                    ? new Date(`${draft.date}T${draft.time}:00`).toISOString() : null,
+                  caption: draft.caption.trim(), hashtags: draft.hashtags.trim(),
+                  cta: draft.cta.trim(), media_url: draft.mediaUrl.trim(),
+                  checklist: draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
+                });
+                if (!post) {
+                  await logActivity('post_created', `Post “${saved.title}” criado`, saved.client_id, saved.id);
+                  const fired = await runAutomations(automations, 'post_created',
+                    { clientId: saved.client_id, post: saved, detail: `Post “${saved.title}” criado` });
+                  if (fired.length) return `Post criado. Automação: ${fired.join(', ')}.`;
+                }
+                return post ? 'Post atualizado.' : 'Post criado.';
+              }).then(() => setPostModal(null));
+            }} />
+        </Modal>
+      )}
 
       {assetModal && (() => {
         const asset = assetModal.asset;
@@ -1538,12 +1619,12 @@ export default function GestorPage() {
               }).then(() => setAssetModal(null));
             }}>
               <div className="row">
-                <label>Cliente *<select name="clientId" required defaultValue={asset?.client_id ?? focusClient?.id ?? clients[0]?.id ?? ''}>
-                  <option value="">Selecione</option>
-                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-                <label>Tipo<select name="kind" defaultValue={asset?.kind ?? 'Prompt de IA'}>
-                  {['Prompt de IA', 'Brandbook', 'Logo', 'Referência', 'Arte', 'Documento', 'Roteiro'].map((k) => <option key={k}>{k}</option>)}
-                </select></label>
+                <label>Cliente *<SelectControl name="clientId" ariaLabel="Cliente" required
+                  defaultValue={asset?.client_id ?? focusClient?.id ?? clients[0]?.id ?? ''}
+                  options={[{ value: '', label: 'Selecione' },
+                    ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
+                <label>Tipo<SelectControl name="kind" ariaLabel="Tipo de ativo" defaultValue={asset?.kind ?? 'Prompt de IA'}
+                  options={['Prompt de IA', 'Brandbook', 'Logo', 'Referência', 'Arte', 'Documento', 'Roteiro'].map((k) => ({ value: k, label: k }))} /></label>
               </div>
               <label>Título *<input name="title" required defaultValue={asset?.title ?? ''} /></label>
               <label>Conteúdo / prompt<textarea name="content" rows={6} defaultValue={asset?.content ?? ''}
@@ -1586,10 +1667,11 @@ export default function GestorPage() {
               }).then(() => setMetricModal(null));
             }}>
               <div className="row">
-                <label>Cliente *<select name="clientId" required defaultValue={metric?.client_id ?? focusClient?.id ?? clients[0]?.id ?? ''}>
-                  <option value="">Selecione</option>
-                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-                <label>Mês *<input name="month" type="month" required defaultValue={defaultMonth} /></label>
+                <label>Cliente *<SelectControl name="clientId" ariaLabel="Cliente" required
+                  defaultValue={metric?.client_id ?? focusClient?.id ?? clients[0]?.id ?? ''}
+                  options={[{ value: '', label: 'Selecione' },
+                    ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
+                <label>Mês *<MonthControl name="month" ariaLabel="Mês das métricas" required defaultValue={defaultMonth} /></label>
               </div>
               <div className="row">
                 {([['reach', 'Alcance'], ['engagement', 'Engajamento'], ['followers', 'Seguidores']] as const).map(([name, label]) => (
@@ -1630,13 +1712,13 @@ export default function GestorPage() {
             }}>
               <label>Nome da regra *<input name="name" required defaultValue={auto?.name ?? ''}
                 placeholder="Ex.: Aprovado vira agendado" /></label>
-              <label>SE acontecer…<select name="trigger" defaultValue={auto?.trigger_event ?? 'post_approved'}>
-                {AUTOMATION_TRIGGERS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
-              <label>ENTÃO faça…<select name="action" defaultValue={auto?.action ?? 'schedule_approved'}>
-                {AUTOMATION_ACTIONS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select></label>
-              <label>Vale para<select name="clientId" defaultValue={auto?.client_id ?? ''}>
-                <option value="">Todos os clientes</option>
-                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+              <label>SE acontecer…<SelectControl name="trigger" ariaLabel="Gatilho da automação" defaultValue={auto?.trigger_event ?? 'post_approved'}
+                options={AUTOMATION_TRIGGERS.map((t) => ({ value: t.value, label: t.label }))} /></label>
+              <label>ENTÃO faça…<SelectControl name="action" ariaLabel="Ação da automação" defaultValue={auto?.action ?? 'schedule_approved'}
+                options={AUTOMATION_ACTIONS.map((a) => ({ value: a.value, label: a.label }))} /></label>
+              <label>Vale para<SelectControl name="clientId" ariaLabel="Cliente da automação" defaultValue={auto?.client_id ?? ''}
+                options={[{ value: '', label: 'Todos os clientes' },
+                  ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
               <label className="checkline">
                 <input name="enabled" type="checkbox" defaultChecked={auto?.enabled ?? true} />
                 <span>Automação ativa</span>

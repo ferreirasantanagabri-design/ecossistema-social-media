@@ -14,7 +14,12 @@ navy `#11114e` sobre fundo lavanda `#f4f4fa`, Manrope, cards brancos muito
 arredondados e praticamente sem sombra, sidebar navy com item ativo branco,
 pill “Cliente em foco”, verde `#16a34a` para Link Mágico/aprovar, rosa
 `#db2777` para aprovação pendente/ajuste, cor dinâmica por cliente, bottom
-nav mobile de 5 itens e preview em moldura de celular.
+nav mobile de 5 itens e preview em moldura de celular. O editor de post
+atualiza o preview em tempo real conforme digita (título, legenda, hashtags,
+CTA, cliente, etapa, rede, formato, data, hora e arte por URL); todos os
+seletores são próprios do sistema (sem dropdown nativo), com calendariozinho
+visual para a data, seleção de hora com digitação manual discreta e barras
+de rolagem finas na paleta navy/violeta.
 
 > **Sem migração nova:** esta versão reaproveita integralmente as tabelas e
 > RPCs do SQL já executado. Briefing, brandbook, contato e checklist de
@@ -33,6 +38,7 @@ src/
     gestor/page.tsx          ecossistema completo do gestor (7 módulos)
     aprovar/[token]/page.tsx portal público do cliente (sem login)
   components/PostPreview.tsx preview em moldura de celular
+  components/controls.tsx    seletores próprios (lista/data/hora/mês/cor)
   components/icons.tsx       ícones outline (linha Lucide)
   lib/supabase/              clientes browser/server (só anon key)
   services/                  data (CRUD completo + automações + demo),
