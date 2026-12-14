@@ -307,12 +307,24 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   Canva não expõe a quantidade de páginas, um design sem "Qtd. de
   páginas/slides" informada continua navegável pelas setas/swipe; informar a
   quantidade libera as bolinhas e o selo "Carrossel • 1/5 páginas". O botão
-  de expandir no canto da arte abre o design em tela cheia (bolinhas, setas,
-  swipe, pin no modo ajuste, Aprovar/Solicitar Ajuste no rodapé do portal,
-  fechar no X/Esc). Os controles sobre a arte (selo de página, setas,
-  expandir e bolinhas) são extremamente discretos e translúcidos — vidro
-  fosco leve e círculo visual pequeno, com alvo de toque de 44px mantido;
-  ganham um pouco de presença ao passar o mouse/focar a arte.
+  de expandir no canto da arte abre o design em tela cheia de verdade
+  (Fullscreen API quando o navegador permite; overlay 100dvw/100dvh sem
+  margens/raios, fundo preto e design no maior tamanho da tela; no iPhone o
+  Safari não libera fullscreen de elemento, então o overlay cobre a tela
+  inteira com scroll travado — limite do iOS). Bolinhas, setas, swipe, pin
+  no modo ajuste e Aprovar/Solicitar Ajuste flutuam transparentes sobre a
+  imagem; fechar no X/Esc sai também do fullscreen nativo. Os controles
+  sobre a arte (selo de página, setas, expandir e bolinhas) são
+  transparentes — só ícone/texto com sombra leve, sem fundo/círculo visível
+  (alpha <= 0,10), com alvo de toque de 44px mantido; ganham um pouco de
+  presença ao passar o mouse/focar a arte.
+- **Qualidade da arte do Canva (supersampling 2x)** — o embed renderiza na
+  resolução do viewport do iframe, então no mockup pequeno a arte vinha
+  macia/pixelada. O iframe agora tem o dobro da largura/altura CSS da área
+  da arte e é reduzido com `transform: scale(.5)`: o Canva desenha em alta
+  e o navegador reduz com nitidez, mantendo o recorte da toolbar, a
+  proporção e o design inteiro sem corte/distorsão. Imagens diretas entram
+  sem compressão nossa no preview.
 - **Toolbar do Canva recortada** — a barra de controles interna do embed
   (progresso, setas, zoom e o degradê escuro sobre a base da arte) é UI do
   iframe cross-origin e não pode ser removida por CSS/JS externo. O iframe é

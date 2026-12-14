@@ -1101,3 +1101,71 @@ body.drag-active *{cursor:grabbing!important}
   .art-carousel-badge,.art-arrow,.art-expand,
   .art-arrow::before,.art-expand::before{transition:none}
 }
+
+/* ---------- controles TRANSPARENTES + tela cheia real + qualidade Canva ---------- */
+/* Gabriel (iPhone): o vidro fosco ainda pesava sobre a arte. Agora setas,
+   expandir, selo e fechar são só ícone/texto, SEM fundo/círculo visível
+   (alpha <= .10), com sombra leve para leitura sobre arte clara ou escura.
+   O alvo de toque continua 44px. Hover/foco revela só um pouco. */
+.art-carousel-badge{background:rgba(17,17,78,.10);border-color:transparent;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+  text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 2px rgba(0,0,0,.45)}
+.art-arrow::before,.art-expand::before{background:rgba(17,17,78,.08);
+  border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+.art-arrow svg,.art-expand svg{filter:drop-shadow(0 1px 3px rgba(0,0,0,.65))}
+.phone-art:hover .art-carousel-badge,.phone-art:focus-within .art-carousel-badge{
+  background:rgba(17,17,78,.22)}
+.phone-art:hover .art-arrow::before,.phone-art:hover .art-expand::before,
+.phone-art:focus-within .art-arrow::before,.phone-art:focus-within .art-expand::before{
+  background:rgba(17,17,78,.22)}
+.art-arrow:hover:not(:disabled)::before,.art-expand:hover::before{
+  background:rgba(17,17,78,.34)}
+.art-arrow:disabled::before{background:rgba(17,17,78,.05)}
+.art-fullscreen-close{background:transparent;border-color:transparent;
+  filter:drop-shadow(0 1px 3px rgba(0,0,0,.65))}
+.art-fullscreen-close:hover{background:rgba(255,255,255,.10)}
+@media(hover:none){
+  .art-carousel-badge{background:rgba(17,17,78,.10)}
+  .art-arrow::before,.art-expand::before{background:rgba(17,17,78,.10)}
+}
+
+/* Qualidade da arte do Canva (supersampling 2x): o embed renderiza na
+   resolução do viewport do iframe; no mockup pequeno ele entregava arte
+   macia/pixelada, ainda mais em tela retina. O iframe passa a ter o DOBRO
+   da largura/altura CSS do wrapper e é reduzido com transform:scale(.5),
+   então o Canva desenha em alta e o navegador reduz com nitidez.
+   Geometria (wrapper W×H, recorte C=96px): iframe 2W × (2H+4C), top=-C,
+   origem no canto superior esquerdo; visual = W × (H+2C) começando em -C,
+   igual ao recorte anterior — toolbar continua fora da área visível e o
+   design (letterbox centrado) continua inteiro, sem corte nem distorção. */
+.phone-art .art-embed{left:0;top:calc(-1 * var(--canva-toolbar-crop));
+  width:200%;height:calc(200% + 4 * var(--canva-toolbar-crop));
+  transform:scale(.5);transform-origin:top left}
+
+/* Tela cheia de verdade: overlay sem margens nem raios, 100dvw/100dvh,
+   fundo preto e design no maior tamanho que a tela permite (proporção
+   preservada). Cabeçalho, bolinhas, dica e ações flutuam transparentes
+   sobre a imagem, sem roubar área dela. No iPhone (Safari sem fullscreen
+   de elemento), 100dvh + safe-area + scroll travado é o teto do iOS. */
+.art-fullscreen{width:100dvw;height:100vh;height:100dvh;padding:0;gap:0;
+  background:#000;justify-content:center}
+.art-fullscreen:fullscreen{width:100%;height:100%}
+.art-fullscreen:-webkit-full-screen{width:100%;height:100%}
+.art-fullscreen-head{position:absolute;z-index:9;max-width:none;
+  top:calc(env(safe-area-inset-top) + 6px);left:14px;right:8px;
+  text-shadow:0 1px 4px rgba(0,0,0,.7);pointer-events:none}
+.art-fullscreen-head .art-fullscreen-close{pointer-events:auto}
+.art-fullscreen-art{width:min(100dvw,75dvh);max-height:100dvh;border-radius:0}
+.art-fullscreen-art.vertical{width:min(100dvw,56.25dvh)}
+.art-fullscreen-art.wide{width:min(100dvw,177.78dvh)}
+.art-fullscreen-art.ratio-43{width:min(100dvw,133.33dvh)}
+.art-fullscreen .art-dots{position:absolute;z-index:9;left:50%;
+  transform:translateX(-50%);max-width:420px;width:min(92dvw,420px);
+  bottom:calc(env(safe-area-inset-bottom) + 64px)}
+.art-fullscreen-hint{position:absolute;z-index:9;left:16px;right:16px;
+  bottom:calc(env(safe-area-inset-bottom) + 112px);
+  text-shadow:0 1px 4px rgba(0,0,0,.75)}
+.art-fullscreen-actions{position:absolute;z-index:9;left:50%;
+  transform:translateX(-50%);width:min(94dvw,560px);max-width:560px;
+  bottom:calc(env(safe-area-inset-bottom) + 12px)}
+.art-fullscreen-actions .button{box-shadow:0 6px 22px rgba(0,0,0,.45)}

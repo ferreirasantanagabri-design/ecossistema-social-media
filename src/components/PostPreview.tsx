@@ -118,6 +118,18 @@ export default function PostPreview({
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const artRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
+  const fullscreenRef = useRef<HTMLDivElement>(null);
+  const enteredNativeFullscreen = useRef(false);
+
+  const closeFullscreen = useCallback(() => {
+    setFullscreen(false);
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    if (doc.fullscreenElement) void doc.exitFullscreen().catch(() => { /* já saiu */ });
+    else if (doc.webkitFullscreenElement) void doc.webkitExitFullscreen?.();
+  }, []);
 
   const activeNetwork = networks[Math.min(activeIdx, networks.length - 1)] ?? 'Instagram';
   const layout = layoutFor(activeNetwork);
@@ -213,23 +225,58 @@ export default function PostPreview({
     strip.scrollTo({ left: Math.max(0, left), behavior: reducedMotion ? 'auto' : 'smooth' });
   }, [activeIdx, networksKey, reducedMotion]);
 
-  // Tela cheia: Esc fecha e a página atrás não rola.
+  // Tela cheia DE VERDADE: Fullscreen API no overlay quando o navegador
+  // permite (desktop/Android). No iPhone, o Safari não libera fullscreen
+  // de elemento comum; aí o overlay cobre 100dvw/100dvh com scroll travado
+  // (ver CSS .art-fullscreen) — é o máximo que o iOS permite numa página.
   useEffect(() => {
     if (!fullscreen) return undefined;
+    enteredNativeFullscreen.current = false;
+    const el = fullscreenRef.current as (HTMLDivElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    }) | null;
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    const request = el?.requestFullscreen?.bind(el) ?? el?.webkitRequestFullscreen?.bind(el);
+    let cancelRaf: (() => void) | undefined;
+    if (el && request && !doc.fullscreenElement && !doc.webkitFullscreenElement) {
+      // No próximo frame o portal já está no DOM; a ativação do toque
+      // ainda vale para o navegador aceitar o pedido.
+      const raf = window.requestAnimationFrame(() => {
+        try {
+          const result = request() as Promise<void> | undefined;
+          result?.catch(() => { /* sem permissão: fica o overlay 100dvh */ });
+        } catch { /* idem */ }
+      });
+      cancelRaf = () => window.cancelAnimationFrame(raf);
+    }
+    const onFullscreenChange = () => {
+      const active = document.fullscreenElement ?? doc.webkitFullscreenElement;
+      if (active) enteredNativeFullscreen.current = true;
+      // Esc nativo saiu do fullscreen: fecha o overlay junto.
+      else if (enteredNativeFullscreen.current) setFullscreen(false);
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFullscreen(false);
+      if (e.key === 'Escape') closeFullscreen();
       if (e.key === 'ArrowRight') goTo(page + 1);
       if (e.key === 'ArrowLeft') goTo(page - 1);
     };
     document.addEventListener('keydown', onKey);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
     const previousOverflow = document.body.style.overflow;
+    const previousOverscroll = document.body.style.overscrollBehavior;
     document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
     return () => {
+      cancelRaf?.();
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
       document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscroll;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fullscreen, page, maxPage]);
+  }, [fullscreen, page, maxPage, closeFullscreen]);
 
   // Vídeo: só o slide ativo toca; pausa fora da tela ou com aba oculta.
   useEffect(() => {
@@ -677,9 +724,9 @@ export default function PostPreview({
       </div>
 
       {fullscreen ? createPortal(
-        <div className="art-fullscreen" role="dialog" aria-modal="true"
+        <div ref={fullscreenRef} className="art-fullscreen" role="dialog" aria-modal="true"
           aria-label={`Design em tela cheia — ${post.title}`}
-          onClick={(e) => { if (e.target === e.currentTarget) setFullscreen(false); }}>
+          onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>
           <div className="art-fullscreen-head">
             <span className="grow">
               <strong>{post.title}</strong>
@@ -688,7 +735,7 @@ export default function PostPreview({
                 : canExploreCanva && page > 1 ? `Página ${page}` : activeNetwork}</small>
             </span>
             <button type="button" className="art-fullscreen-close" aria-label="Fechar tela cheia"
-              onClick={() => setFullscreen(false)}>
+              onClick={closeFullscreen}>
               <Icon name="x" size={20} />
             </button>
           </div>
@@ -723,7 +770,7 @@ export default function PostPreview({
           ) : null}
           {fullscreenActions ? (
             <div className="art-fullscreen-actions">
-              {fullscreenActions(() => setFullscreen(false))}
+              {fullscreenActions(closeFullscreen)}
             </div>
           ) : null}
         </div>, document.body) : null}
