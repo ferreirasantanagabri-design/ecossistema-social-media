@@ -155,7 +155,21 @@ export default function ApprovalPage() {
                     onPin={(pin) => {
                       setPins({ ...pins, [post.id]: pin });
                       setAdjustOpen({ ...adjustOpen, [post.id]: true });
-                    }} />
+                    }}
+                    fullscreenActions={(close) => adjusting ? (
+                      <button type="button" className="button pink" onClick={close}>
+                        Voltar e escrever o ajuste
+                      </button>
+                    ) : (<>
+                      <button type="button" className="button green" disabled={busy === post.id}
+                        onClick={() => { close(); act(post.id, 'approve'); }}>
+                        <Icon name="check" size={18} /> Aprovar Post
+                      </button>
+                      <button type="button" className="button pink" disabled={busy === post.id}
+                        onClick={() => { setAdjustOpen({ ...adjustOpen, [post.id]: true }); close(); }}>
+                        <Icon name="pencil" size={16} /> Solicitar Ajuste
+                      </button>
+                    </>)} />
                   {postComments.length ? (
                     <div className="grid" style={{ gap: 10 }}>
                       {postComments.map((c, i) => (

@@ -298,6 +298,18 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   URL direta de vídeo (.mp4/.mov/.webm) toca de verdade no mockup (mudo, em
   loop, com botão de som); Canva/link externo em formato de vídeo ganha
   overlay de player. Sem números inventados de curtidas/seguidores.
+- **Arte limpa, carrossel clicável e tela cheia** — nenhum selo de etapa nem
+  faixa de instrução sobre o design: a etapa fica fora da arte e a instrução
+  do pin aparece abaixo do mockup, só no modo ajuste (o pin só marca depois
+  de clicar em "Solicitar Ajuste"). O iframe do Canva é apenas visual
+  (`pointer-events: none`); toque, swipe, setas e bolinhas são tratados pela
+  nossa camada de captura acima dele, com alvos de toque de 44px. Como o
+  Canva não expõe a quantidade de páginas, um design sem "Qtd. de
+  páginas/slides" informada continua navegável pelas setas/swipe; informar a
+  quantidade libera as bolinhas e o selo "Carrossel • 1/5 páginas". O botão
+  de expandir no canto da arte abre o design em tela cheia (bolinhas, setas,
+  swipe, pin no modo ajuste, Aprovar/Solicitar Ajuste no rodapé do portal,
+  fechar no X/Esc).
 
 Sidebar retrátil no desktop, navegação inferior no mobile, modo claro/escuro e
 seletor global de cliente com Visão Agência.

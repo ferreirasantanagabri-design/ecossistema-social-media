@@ -53,6 +53,7 @@ const PATHS: Record<string, React.ReactNode> = {
   play: (<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none" />),
   volume: (<><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" /><path d="M15.5 9a4.4 4.4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /></>),
   volumeX: (<><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></>),
+  expand: (<><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></>),
   music: (<><path d="M9 18V6l10-2v11" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="15" r="2.5" /></>),
 };
 

@@ -242,7 +242,7 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
           </div>
           <p className="muted small" style={{ margin: 0 }}>
             {draftMedia.kind === 'canva'
-              ? `Link do Canva reconhecido${draftMedia.canvaNeedsResolve ? ' (link curto canva.link)' : ''} — o preview usa a incorporação limpa (view?embed) com ${effectivePages} página(s). Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.`
+              ? `Link do Canva reconhecido${draftMedia.canvaNeedsResolve ? ' (link curto canva.link)' : ''} — o preview usa a incorporação limpa (view?embed) com ${effectivePages} página(s)${effectivePages <= 1 ? ' — se o design tiver mais páginas, aumente a Qtd. ao lado para mostrar as bolinhas no preview e no portal' : ''}. Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.`
               : draftMedia.kind === 'images' && draftMedia.urls.length > 1
                 ? `${draftMedia.urls.length} imagens detectadas — o carrossel segue essa quantidade.`
                 : draftMedia.kind === 'invalid'

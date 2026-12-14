@@ -971,3 +971,57 @@ body.drag-active *{cursor:grabbing!important}
 .net-actionbar{gap:4px;font-size:11.5px}
 .net-actionbar span{gap:4px}
 .phone-art .art-stage{max-width:47%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- arte limpa + carrossel clicável + tela cheia ---------- */
+/* O iframe do Canva é só visual: quem recebe toque/swipe/clique é a nossa
+   camada de captura (.art-touch) e os controles acima dela. Sem isso o
+   gesto cai dentro do Canva e as setas/bolinhas parecem mortas. */
+.art-embed{pointer-events:none}
+.phone-art{touch-action:pan-y}
+.phone-art .art-touch{z-index:2}
+.phone-art.pin-mode{outline:none;cursor:crosshair}
+.art-carousel-badge{top:10px;right:10px;padding:4px 9px;font-size:10.5px;
+  background:rgba(17,17,78,.55);border-color:rgba(255,255,255,.28)}
+.art-arrow{z-index:7;width:44px;height:44px;background:rgba(17,17,78,.55)}
+.art-arrow.prev{left:8px}.art-arrow.next{right:8px}
+.art-expand{position:absolute;right:10px;bottom:10px;z-index:7;width:44px;height:44px;
+  border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(17,17,78,.55);
+  color:#fff;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(4px)}
+.art-expand:hover{background:rgba(17,17,78,.85)}
+.phone-art.layout-tiktok .art-expand,.phone-art.layout-shorts .art-expand{bottom:118px}
+.video-mute{width:44px;height:44px;right:10px;bottom:62px;z-index:7}
+.phone-art .pin{pointer-events:none}
+.art-dots{gap:2px;padding:2px 10px}
+.art-dots button{flex:1 1 0;max-width:40px;height:40px;width:auto;background:none;
+  display:grid;place-items:center;border-radius:999px}
+.art-dots button span{width:7px;height:7px;border-radius:999px;background:#c9c9de;transition:all .2s ease}
+.art-dots button.active{background:none}
+.art-dots button.active span{width:20px;background:var(--accent2)}
+.art-dots.dark{background:transparent}
+.art-dots.dark button span{background:rgba(255,255,255,.4)}
+.art-dots.dark button.active span{background:#fff}
+.art-pin-note{display:flex;align-items:center;gap:6px;margin:0;font-size:12.5px;
+  font-weight:700;color:var(--pink);line-height:1.45}
+.art-fullscreen{position:fixed;inset:0;z-index:200;background:rgba(8,8,24,.985);
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  padding:14px 14px calc(14px + env(safe-area-inset-bottom));overflow:hidden}
+.art-fullscreen-head{display:flex;align-items:center;gap:12px;width:100%;max-width:720px;color:#fff}
+.art-fullscreen-head strong{display:block;font-size:15px;line-height:1.3}
+.art-fullscreen-head small{color:rgba(255,255,255,.65);font-weight:700;font-size:12px}
+.art-fullscreen-close{flex:none;width:44px;height:44px;border-radius:50%;cursor:pointer;
+  border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;
+  display:grid;place-items:center}
+.art-fullscreen-art{flex:none;width:min(100%,720px,calc((100dvh - 210px)*.75));
+  aspect-ratio:3/4;border-radius:18px;overflow:hidden;position:relative}
+.art-fullscreen-art.vertical{aspect-ratio:9/16;width:min(100%,480px,calc((100dvh - 210px)*.5625))}
+.art-fullscreen-art.wide{aspect-ratio:16/9;width:min(100%,860px)}
+.art-fullscreen-art.ratio-43{aspect-ratio:4/3;width:min(100%,760px,calc((100dvh - 210px)*1.333))}
+.art-fullscreen .art-dots{width:100%;max-width:420px}
+.art-fullscreen-hint{margin:0;color:rgba(255,255,255,.8);font-size:12.5px;font-weight:700;
+  text-align:center;line-height:1.45}
+.art-fullscreen-actions{display:flex;gap:10px;width:100%;max-width:560px}
+.art-fullscreen-actions .button{flex:1;min-height:52px}
+@media(max-width:767px){
+  .art-arrow{width:44px;height:44px}
+  .art-dots button{height:40px}
+}

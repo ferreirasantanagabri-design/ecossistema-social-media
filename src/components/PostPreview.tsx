@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Post } from '@/types/domain';
 import {
   canvaEmbedUrl, isCarouselFormat, isVideoFormat, isVideoUrl, resolvePostMedia, visibleChecklist,
@@ -85,7 +86,7 @@ function layoutFor(network: string): Layout {
  */
 export default function PostPreview({
   post, clientName, handle, color, pin, pins, pinMode, onPin, dateLabel, avatarUrl,
-  variant = 'manager', pagesOverride,
+  variant = 'manager', pagesOverride, fullscreenActions,
 }: {
   post: Post; clientName: string; handle?: string | null; color: string;
   dateLabel?: string; avatarUrl?: string | null;
@@ -95,6 +96,8 @@ export default function PostPreview({
   onPin?: (pin: { x: number; y: number }) => void;
   variant?: 'editor' | 'manager' | 'portal';
   pagesOverride?: number;
+  /** Ações (aprovar/ajustar) exibidas no rodapé da tela cheia do portal. */
+  fullscreenActions?: (close: () => void) => React.ReactNode;
 }) {
   const networks = parseNetworks(post.network);
   const networksKey = networks.join('|');
@@ -110,6 +113,7 @@ export default function PostPreview({
   const [muted, setMuted] = useState(true);
   const [videoProgress, setVideoProgress] = useState(0);
   const [captionOpen, setCaptionOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [canvaResolution, setCanvaResolution] = useState<CanvaResolution>({ status: 'loading' });
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const artRef = useRef<HTMLDivElement>(null);
@@ -131,6 +135,13 @@ export default function PostPreview({
     || (media.kind === 'images' && media.urls.some((url) => isVideoUrl(url)));
   const showVideoOverlay = isVideoPost && !hasRealVideo && media.kind !== 'invalid';
   const hasRealArt = media.kind === 'canva' || media.kind === 'images' || media.kind === 'video';
+  // O Canva não expõe a quantidade de páginas do design. Se o gestor não
+  // informou (total=1), as setas/swipe continuam liberados para navegar
+  // pelas páginas do embed (#2, #3…) em vez de travar num beco sem saída:
+  // era isso que fazia o cliente "não conseguir mexer" no preview.
+  const canExploreCanva = media.kind === 'canva' && total <= 1;
+  const maxPage = total > 1 ? total : canExploreCanva ? 20 : 1;
+  const showArrows = maxPage > 1;
   const showBadge = total > 1 || isCarouselFormat(post.format);
   const allPins = pins ?? (pin ? [{ ...pin }] : []);
   const checklist = visibleChecklist(post.checklist);
@@ -169,7 +180,7 @@ export default function PostPreview({
   // Trocar de post/arte/formato volta para a primeira página.
   useEffect(() => { setPage(1); setBroken({}); setDragX(0); setVideoProgress(0); },
     [post.id, post.media_url, post.format]);
-  useEffect(() => { setPage((p) => Math.min(Math.max(1, p), total)); }, [total]);
+  useEffect(() => { setPage((p) => Math.min(Math.max(1, p), maxPage)); }, [maxPage]);
   // Redes mudaram (editor): mantém a ativa se ela continuar selecionada.
   useEffect(() => {
     setActiveIdx((idx) => Math.min(idx, networks.length - 1));
@@ -202,6 +213,24 @@ export default function PostPreview({
     strip.scrollTo({ left: Math.max(0, left), behavior: reducedMotion ? 'auto' : 'smooth' });
   }, [activeIdx, networksKey, reducedMotion]);
 
+  // Tela cheia: Esc fecha e a página atrás não rola.
+  useEffect(() => {
+    if (!fullscreen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullscreen(false);
+      if (e.key === 'ArrowRight') goTo(page + 1);
+      if (e.key === 'ArrowLeft') goTo(page - 1);
+    };
+    document.addEventListener('keydown', onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullscreen, page, maxPage]);
+
   // Vídeo: só o slide ativo toca; pausa fora da tela ou com aba oculta.
   useEffect(() => {
     const root = artRef.current;
@@ -229,11 +258,14 @@ export default function PostPreview({
 
   const goTo = (next: number) => {
     pauseRotation(PAUSE_INTERACTION_MS);
-    setPage(Math.min(total, Math.max(1, next)));
+    setPage(Math.min(maxPage, Math.max(1, next)));
   };
 
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
     pauseRotation(PAUSE_INTERACTION_MS);
+    // Captura o ponteiro na nossa camada: o gesto nunca cai dentro do
+    // iframe do Canva (que tem controles próprios e engolia o swipe).
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* sem captura */ }
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   }
   function onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
@@ -243,7 +275,7 @@ export default function PostPreview({
     const dy = event.clientY - g.y;
     if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
       g.moved = true;
-      if (total > 1) setDragX(dx);
+      if (maxPage > 1) setDragX(dx);
     }
   }
   function endGesture(event: React.PointerEvent<HTMLDivElement>, cancelled = false) {
@@ -253,11 +285,11 @@ export default function PostPreview({
     if (!g || g.id !== event.pointerId || cancelled) return;
     const dx = event.clientX - g.x;
     const dy = event.clientY - g.y;
-    if (total > 1 && Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (maxPage > 1 && Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
       goTo(page + (dx < 0 ? 1 : -1));
       return;
     }
-    if (onPin && !g.moved && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+    if (pinMode && onPin && !g.moved && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
       pauseRotation(PAUSE_INTERACTION_MS);
       const rect = event.currentTarget.getBoundingClientRect();
       onPin({
@@ -286,6 +318,199 @@ export default function PostPreview({
         ) : null}
       </p>
     </div>
+  );
+
+  const artSurface = (inFullscreen: boolean) => (
+    <>
+        {media.kind === 'canva' && canvaEmbed ? (
+          <iframe
+            key={`${canvaEmbed.split('#')[0]}-${page}`}
+            className="art-embed"
+            src={canvaEmbed}
+            title={`Arte do Canva — página ${page} de ${total}`}
+            loading="lazy"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+          />
+        ) : null}
+
+        {media.kind === 'canva' && !canvaEmbed ? (
+          <span className="art-broken" role="status">
+            <Icon name="image" size={30} />
+            {canvaResolution.status === 'error'
+              ? 'Não consegui abrir este link do Canva. Confira se o compartilhamento está como ‘Qualquer pessoa com o link’ e cole o link de novo.'
+              : 'Carregando arte do Canva…'}
+          </span>
+        ) : null}
+
+        {media.kind === 'images' || media.kind === 'video' ? (
+          <div
+            className="art-track"
+            style={{
+              transform: `translateX(calc(${-(page - 1) * 100}% + ${dragX}px))`,
+              transition: dragX ? 'none' : undefined,
+            }}
+          >
+            {media.urls.map((url, i) => (
+              <div className="art-slide" key={`${url}-${i}`}>
+                {broken[i] ? (
+                  <span className="art-broken">
+                    <Icon name="image" size={30} />
+                    Não consegui carregar esta {isVideoUrl(url) ? 'mídia' : 'imagem'}.
+                    {variant === 'editor' ? ' Confira o link da arte.' : ''}
+                  </span>
+                ) : isVideoUrl(url) ? (
+                  <video data-slide={i} className="art-video" src={url}
+                    autoPlay muted={muted} loop playsInline preload="metadata"
+                    aria-label={`${post.title} — vídeo ${i + 1} de ${total}`}
+                    onTimeUpdate={(e) => {
+                      const v = e.currentTarget;
+                      if (i === page - 1 && v.duration) setVideoProgress(v.currentTime / v.duration);
+                    }}
+                    onError={() => setBroken((b) => ({ ...b, [i]: true }))} />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={url} alt={`${post.title} — página ${i + 1} de ${total}`}
+                    draggable={false}
+                    onError={() => setBroken((b) => ({ ...b, [i]: true }))} />
+                )}
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {media.kind === 'invalid' ? (
+          <span className="art-broken">
+            <Icon name="image" size={30} />
+            Não consegui carregar esta arte.
+            {variant === 'editor'
+              ? ' Confira o link: Canva, imagem/vídeo direto ou várias URLs separadas por vírgula.'
+              : ' Avise a equipe para conferir o link da arte.'}
+          </span>
+        ) : null}
+
+        {hasRealArt ? <span className="art-touch" aria-hidden="true" /> : null}
+
+        {media.kind === 'none' ? (
+          <>
+            <span className="art-client">{clientName}</span>
+            <span>
+              <span className="art-title" style={{ display: 'block' }}>{post.title}</span>
+              {post.caption && layout !== 'tiktok' && layout !== 'shorts'
+                ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 8 }}>{post.caption}</span> : null}
+              {post.cta && layout !== 'tiktok' && layout !== 'shorts' && layout !== 'youtube'
+                ? <span className="art-cta" style={{ display: 'inline-block', marginTop: 14, color }}>{post.cta}</span> : null}
+            </span>
+            <span className="art-foot">{dateLabel ?? formatDate(post.scheduled_at)} · {activeNetwork}</span>
+          </>
+        ) : null}
+
+        {/* Overlay de player quando é vídeo sem arquivo direto (Canva/capa) */}
+        {showVideoOverlay ? (
+          <span className="video-overlay" aria-hidden="true">
+            <span className="video-play"><Icon name="play" size={26} /></span>
+            <span className="video-bar"><i style={{ width: '32%' }} /></span>
+            <span className="video-audio"><Icon name="volume" size={15} /></span>
+          </span>
+        ) : null}
+        {hasRealVideo ? (
+          <>
+            <button type="button" className="video-mute"
+              aria-label={muted ? 'Ativar som do vídeo' : 'Mutar vídeo'}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); pauseRotation(PAUSE_INTERACTION_MS); setMuted((m) => !m); }}>
+              <Icon name={muted ? 'volumeX' : 'volume'} size={16} />
+            </button>
+            {layout === 'youtube' ? (
+              <span className="video-bar wide" aria-hidden="true">
+                <i style={{ width: `${Math.round(videoProgress * 100)}%` }} />
+              </span>
+            ) : null}
+          </>
+        ) : null}
+
+        {/* Chrome sobreposto TikTok */}
+        {!inFullscreen && layout === 'tiktok' ? (
+          <div className="net-overlay net-chrome" key="tt" aria-hidden="true">
+            <div className="net-rail">
+              <span className="rail-avatar">{avatar('avatar round')}<i>+</i></span>
+              <span className="rail-item"><Icon name="heart" size={27} /></span>
+              <span className="rail-item"><Icon name="message" size={26} /></span>
+              <span className="rail-item"><Icon name="bookmark" size={24} /></span>
+              <span className="rail-item"><Icon name="share" size={25} /></span>
+              <span className="rail-disc"><Icon name="music" size={15} /></span>
+            </div>
+            <div className="net-bottom">
+              <strong>{atHandle}</strong>
+              {post.caption ? <p>{post.caption}</p> : null}
+              <span className="net-audio"><Icon name="music" size={13} /> áudio original · {atHandle}</span>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Chrome sobreposto YouTube Shorts */}
+        {!inFullscreen && layout === 'shorts' ? (
+          <div className="net-overlay net-chrome" key="sh" aria-hidden="true">
+            <div className="net-rail">
+              <span className="rail-item round"><Icon name="thumbsUp" size={22} /></span>
+              <span className="rail-item round"><Icon name="thumbsDown" size={22} /></span>
+              <span className="rail-item round"><Icon name="message" size={22} /></span>
+              <span className="rail-item round"><Icon name="share" size={21} /></span>
+            </div>
+            <div className="net-bottom">
+              <span className="net-channel-row">
+                {avatar('avatar round')}
+                <strong>{atHandle}</strong>
+                <span className="yt-subscribe">Inscrever-se</span>
+              </span>
+              <p>{post.title}</p>
+            </div>
+          </div>
+        ) : null}
+
+        {showBadge ? (
+          <span className="art-carousel-badge">
+            Carrossel • {page}/{total} página{total === 1 ? '' : 's'}
+          </span>
+        ) : canExploreCanva && page > 1 ? (
+          <span className="art-carousel-badge">Página {page}</span>
+        ) : null}
+
+        {showArrows ? (
+          <>
+            <button type="button" className="art-arrow prev" aria-label="Página anterior"
+              disabled={page <= 1}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); goTo(page - 1); }}>
+              <Icon name="chevronLeft" size={20} />
+            </button>
+            <button type="button" className="art-arrow next" aria-label="Próxima página"
+              disabled={page >= maxPage}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); goTo(page + 1); }}>
+              <Icon name="chevronRight" size={20} />
+            </button>
+          </>
+        ) : null}
+
+        {!inFullscreen && hasRealArt ? (
+          <button type="button" className="art-expand" aria-label="Ver design em tela cheia"
+            title="Ver em tela cheia"
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); pauseRotation(PAUSE_INTERACTION_MS); setFullscreen(true); }}>
+            <Icon name="expand" size={17} />
+          </button>
+        ) : null}
+
+        {allPins.map((p, i) => (
+          <i key={i} className={`pin${p.resolved ? ' resolved' : ''}`} style={{ left: `${p.x}%`, top: `${p.y}%` }}>{i + 1}</i>
+        ))}
+    </>
   );
 
   return (
@@ -353,12 +578,12 @@ export default function PostPreview({
           className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}`}
           style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
-          tabIndex={total > 1 ? 0 : undefined}
-          aria-label={onPin
+          tabIndex={maxPage > 1 ? 0 : undefined}
+          aria-label={pinMode && onPin
             ? 'Arte do post. Toque para marcar o ponto do ajuste; deslize para ver as páginas.'
-            : `Arte do post ${post.title}`}
+            : `Arte do post ${post.title}. Deslize ou use as setas para ver as páginas.`}
           onKeyDown={(event) => {
-            if (total <= 1) return;
+            if (maxPage <= 1) return;
             if (event.key === 'ArrowRight') { event.preventDefault(); goTo(page + 1); }
             if (event.key === 'ArrowLeft') { event.preventDefault(); goTo(page - 1); }
           }}
@@ -367,186 +592,7 @@ export default function PostPreview({
           onPointerUp={(e) => endGesture(e)}
           onPointerCancel={(e) => endGesture(e, true)}
         >
-          {media.kind === 'canva' && canvaEmbed ? (
-            <iframe
-              key={`${canvaEmbed.split('#')[0]}-${page}`}
-              className="art-embed"
-              src={canvaEmbed}
-              title={`Arte do Canva — página ${page} de ${total}`}
-              loading="lazy"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
-              sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
-            />
-          ) : null}
-
-          {media.kind === 'canva' && !canvaEmbed ? (
-            <span className="art-broken" role="status">
-              <Icon name="image" size={30} />
-              {canvaResolution.status === 'error'
-                ? 'Não consegui abrir este link do Canva. Confira se o compartilhamento está como ‘Qualquer pessoa com o link’ e cole o link de novo.'
-                : 'Carregando arte do Canva…'}
-            </span>
-          ) : null}
-
-          {media.kind === 'images' || media.kind === 'video' ? (
-            <div
-              className="art-track"
-              style={{
-                transform: `translateX(calc(${-(page - 1) * 100}% + ${dragX}px))`,
-                transition: dragX ? 'none' : undefined,
-              }}
-            >
-              {media.urls.map((url, i) => (
-                <div className="art-slide" key={`${url}-${i}`}>
-                  {broken[i] ? (
-                    <span className="art-broken">
-                      <Icon name="image" size={30} />
-                      Não consegui carregar esta {isVideoUrl(url) ? 'mídia' : 'imagem'}.
-                      {variant === 'editor' ? ' Confira o link da arte.' : ''}
-                    </span>
-                  ) : isVideoUrl(url) ? (
-                    <video data-slide={i} className="art-video" src={url}
-                      autoPlay muted={muted} loop playsInline preload="metadata"
-                      aria-label={`${post.title} — vídeo ${i + 1} de ${total}`}
-                      onTimeUpdate={(e) => {
-                        const v = e.currentTarget;
-                        if (i === page - 1 && v.duration) setVideoProgress(v.currentTime / v.duration);
-                      }}
-                      onError={() => setBroken((b) => ({ ...b, [i]: true }))} />
-                  ) : (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={url} alt={`${post.title} — página ${i + 1} de ${total}`}
-                      draggable={false}
-                      onError={() => setBroken((b) => ({ ...b, [i]: true }))} />
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          {media.kind === 'invalid' ? (
-            <span className="art-broken">
-              <Icon name="image" size={30} />
-              Não consegui carregar esta arte.
-              {variant === 'editor'
-                ? ' Confira o link: Canva, imagem/vídeo direto ou várias URLs separadas por vírgula.'
-                : ' Avise a equipe para conferir o link da arte.'}
-            </span>
-          ) : null}
-
-          {hasRealArt ? <span className="art-touch" aria-hidden="true" /> : null}
-
-          {media.kind === 'none' ? (
-            <>
-              <span className="art-client">{clientName}</span>
-              <span>
-                <span className="art-title" style={{ display: 'block' }}>{post.title}</span>
-                {post.caption && layout !== 'tiktok' && layout !== 'shorts'
-                  ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 8 }}>{post.caption}</span> : null}
-                {post.cta && layout !== 'tiktok' && layout !== 'shorts' && layout !== 'youtube'
-                  ? <span className="art-cta" style={{ display: 'inline-block', marginTop: 14, color }}>{post.cta}</span> : null}
-              </span>
-              <span className="art-foot">{dateLabel ?? formatDate(post.scheduled_at)} · {activeNetwork}</span>
-            </>
-          ) : null}
-
-          {/* Overlay de player quando é vídeo sem arquivo direto (Canva/capa) */}
-          {showVideoOverlay ? (
-            <span className="video-overlay" aria-hidden="true">
-              <span className="video-play"><Icon name="play" size={26} /></span>
-              <span className="video-bar"><i style={{ width: '32%' }} /></span>
-              <span className="video-audio"><Icon name="volume" size={15} /></span>
-            </span>
-          ) : null}
-          {hasRealVideo ? (
-            <>
-              <button type="button" className="video-mute"
-                aria-label={muted ? 'Ativar som do vídeo' : 'Mutar vídeo'}
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => e.stopPropagation()}
-                onClick={(e) => { e.stopPropagation(); pauseRotation(PAUSE_INTERACTION_MS); setMuted((m) => !m); }}>
-                <Icon name={muted ? 'volumeX' : 'volume'} size={16} />
-              </button>
-              {layout === 'youtube' ? (
-                <span className="video-bar wide" aria-hidden="true">
-                  <i style={{ width: `${Math.round(videoProgress * 100)}%` }} />
-                </span>
-              ) : null}
-            </>
-          ) : null}
-
-          {/* Chrome sobreposto TikTok */}
-          {layout === 'tiktok' ? (
-            <div className="net-overlay net-chrome" key="tt" aria-hidden="true">
-              <div className="net-rail">
-                <span className="rail-avatar">{avatar('avatar round')}<i>+</i></span>
-                <span className="rail-item"><Icon name="heart" size={27} /></span>
-                <span className="rail-item"><Icon name="message" size={26} /></span>
-                <span className="rail-item"><Icon name="bookmark" size={24} /></span>
-                <span className="rail-item"><Icon name="share" size={25} /></span>
-                <span className="rail-disc"><Icon name="music" size={15} /></span>
-              </div>
-              <div className="net-bottom">
-                <strong>{atHandle}</strong>
-                {post.caption ? <p>{post.caption}</p> : null}
-                <span className="net-audio"><Icon name="music" size={13} /> áudio original · {atHandle}</span>
-              </div>
-            </div>
-          ) : null}
-
-          {/* Chrome sobreposto YouTube Shorts */}
-          {layout === 'shorts' ? (
-            <div className="net-overlay net-chrome" key="sh" aria-hidden="true">
-              <div className="net-rail">
-                <span className="rail-item round"><Icon name="thumbsUp" size={22} /></span>
-                <span className="rail-item round"><Icon name="thumbsDown" size={22} /></span>
-                <span className="rail-item round"><Icon name="message" size={22} /></span>
-                <span className="rail-item round"><Icon name="share" size={21} /></span>
-              </div>
-              <div className="net-bottom">
-                <span className="net-channel-row">
-                  {avatar('avatar round')}
-                  <strong>{atHandle}</strong>
-                  <span className="yt-subscribe">Inscrever-se</span>
-                </span>
-                <p>{post.title}</p>
-              </div>
-            </div>
-          ) : null}
-
-          {post.status ? (
-            <span className={`art-stage${showBadge ? ' left' : ''}`}>{post.status}</span>
-          ) : null}
-          {showBadge ? (
-            <span className="art-carousel-badge">
-              Carrossel • {page}/{total} página{total === 1 ? '' : 's'}
-            </span>
-          ) : null}
-          {pinMode ? <span className="pin-strip">Toque no ponto exato do ajuste</span> : null}
-
-          {total > 1 ? (
-            <>
-              <button type="button" className="art-arrow prev" aria-label="Página anterior"
-                disabled={page <= 1}
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => e.stopPropagation()}
-                onClick={(e) => { e.stopPropagation(); goTo(page - 1); }}>
-                <Icon name="chevronLeft" size={18} />
-              </button>
-              <button type="button" className="art-arrow next" aria-label="Próxima página"
-                disabled={page >= total}
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => e.stopPropagation()}
-                onClick={(e) => { e.stopPropagation(); goTo(page + 1); }}>
-                <Icon name="chevronRight" size={18} />
-              </button>
-            </>
-          ) : null}
-
-          {allPins.map((p, i) => (
-            <i key={i} className={`pin${p.resolved ? ' resolved' : ''}`} style={{ left: `${p.x}%`, top: `${p.y}%` }}>{i + 1}</i>
-          ))}
+          {artSurface(false)}
         </div>
 
         {total > 1 ? (
@@ -555,7 +601,7 @@ export default function PostPreview({
               <button key={i} type="button" role="tab" aria-selected={page === i + 1}
                 className={page === i + 1 ? 'active' : ''}
                 aria-label={`Ir para a página ${i + 1} de ${total}`}
-                onClick={() => goTo(i + 1)} />
+                onClick={() => goTo(i + 1)}><span /></button>
             ))}
           </div>
         ) : null}
@@ -564,6 +610,18 @@ export default function PostPreview({
           {variant === 'portal' && total > 1 ? (
             <p className="art-multi-note">
               Este post tem {total} páginas — deslize ou use as setas para ver todas antes de aprovar.
+            </p>
+          ) : null}
+          {pinMode && onPin ? (
+            <p className="art-pin-note">
+              <Icon name="pin" size={13} /> Toque na arte para marcar o ponto exato do ajuste.
+              Deslizar troca de página.
+            </p>
+          ) : null}
+          {variant === 'editor' && canExploreCanva ? (
+            <p className="art-multi-note">
+              Design do Canva com mais de uma página? Informe em “Qtd. de páginas/slides”
+              para mostrar as bolinhas — as setas já permitem navegar pelas páginas.
             </p>
           ) : null}
           {media.kind === 'canva' ? <p className="art-canva-hint">{CANVA_HINT}</p> : null}
@@ -617,6 +675,58 @@ export default function PostPreview({
           ) : null}
         </div>
       </div>
+
+      {fullscreen ? createPortal(
+        <div className="art-fullscreen" role="dialog" aria-modal="true"
+          aria-label={`Design em tela cheia — ${post.title}`}
+          onClick={(e) => { if (e.target === e.currentTarget) setFullscreen(false); }}>
+          <div className="art-fullscreen-head">
+            <span className="grow">
+              <strong>{post.title}</strong>
+              <small>{total > 1
+                ? `Página ${page} de ${total}`
+                : canExploreCanva && page > 1 ? `Página ${page}` : activeNetwork}</small>
+            </span>
+            <button type="button" className="art-fullscreen-close" aria-label="Fechar tela cheia"
+              onClick={() => setFullscreen(false)}>
+              <Icon name="x" size={20} />
+            </button>
+          </div>
+          <div
+            className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}`}
+            style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            role="group" tabIndex={0}
+            aria-label={pinMode && onPin
+              ? 'Design em tela cheia. Toque para marcar o ponto do ajuste; deslize para ver as páginas.'
+              : 'Design em tela cheia. Deslize ou use as setas para ver as páginas.'}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={(e) => endGesture(e)}
+            onPointerCancel={(e) => endGesture(e, true)}
+          >
+            {artSurface(true)}
+          </div>
+          {total > 1 ? (
+            <div className="art-dots dark" role="tablist" aria-label="Páginas do carrossel">
+              {Array.from({ length: total }, (_, i) => (
+                <button key={i} type="button" role="tab" aria-selected={page === i + 1}
+                  className={page === i + 1 ? 'active' : ''}
+                  aria-label={`Ir para a página ${i + 1} de ${total}`}
+                  onClick={() => goTo(i + 1)}><span /></button>
+              ))}
+            </div>
+          ) : null}
+          {pinMode && onPin ? (
+            <p className="art-fullscreen-hint">
+              Toque no design para marcar o ponto do ajuste — depois feche e escreva o comentário.
+            </p>
+          ) : null}
+          {fullscreenActions ? (
+            <div className="art-fullscreen-actions">
+              {fullscreenActions(() => setFullscreen(false))}
+            </div>
+          ) : null}
+        </div>, document.body) : null}
     </article>
   );
 }
