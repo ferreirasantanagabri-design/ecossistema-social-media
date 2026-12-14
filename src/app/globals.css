@@ -1169,3 +1169,100 @@ body.drag-active *{cursor:grabbing!important}
   transform:translateX(-50%);width:min(94dvw,560px);max-width:560px;
   bottom:calc(env(safe-area-inset-bottom) + 12px)}
 .art-fullscreen-actions .button{box-shadow:0 6px 22px rgba(0,0,0,.45)}
+
+/* ---------- controles sobre a arte: ZERO borda/fundo/halo ---------- */
+/* Gabriel (print iPhone): nada de círculo/pílula/mancha translúcida ao
+   redor de seta, selo de página e tela cheia. Só o glifo/texto branco
+   com drop-shadow sutil no próprio ícone. Sem pseudo-elemento, sem
+   backdrop, sem anel de foco sobre a arte (foco de teclado só reforça
+   o ícone). Alvo de toque invisível de 44px mantido. */
+.art-arrow,.art-expand,.art-fullscreen-close,.video-mute{
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  outline:none;-webkit-tap-highlight-color:transparent;color:#fff}
+.art-arrow::before,.art-expand::before,.art-fullscreen-close::before,
+.video-mute::before{content:none!important;display:none!important}
+.art-arrow:hover,.art-arrow:active,.art-expand:hover,.art-expand:active,
+.art-fullscreen-close:hover,.art-fullscreen-close:active,
+.video-mute:hover,.video-mute:active{
+  background:transparent!important;border:0!important;box-shadow:none!important}
+.art-arrow svg,.art-expand svg,.art-fullscreen-close svg,.video-mute svg{
+  opacity:.92;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55));
+  transition:opacity .2s ease,transform .2s ease}
+.art-arrow:hover:not(:disabled) svg,.art-expand:hover svg,
+.art-fullscreen-close:hover svg,.video-mute:hover svg{opacity:1;transform:scale(1.12)}
+.art-arrow:disabled{opacity:.4}
+.art-arrow:focus-visible,.art-expand:focus-visible,
+.art-fullscreen-close:focus-visible,.video-mute:focus-visible{outline:none}
+.art-arrow:focus-visible svg,.art-expand:focus-visible svg,
+.art-fullscreen-close:focus-visible svg,.video-mute:focus-visible svg{
+  opacity:1;transform:scale(1.18);
+  filter:drop-shadow(0 0 3px rgba(0,0,0,.9)) drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.art-carousel-badge{background:transparent!important;border:0!important;
+  box-shadow:none!important;backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;padding:2px 4px;color:#fff;
+  text-shadow:0 1px 3px rgba(0,0,0,.65),0 0 2px rgba(0,0,0,.5)}
+.phone-art:hover .art-carousel-badge,.phone-art:focus-within .art-carousel-badge{
+  background:transparent!important}
+.art-dots button{background:transparent!important;border:0!important;
+  box-shadow:none!important;outline:none;-webkit-tap-highlight-color:transparent}
+.art-dots button:focus-visible span{box-shadow:0 0 0 2px var(--accent2)}
+.art-dots.dark button:focus-visible span{box-shadow:0 0 0 2px #fff}
+
+/* ---------- barras de navegação mobile casando com a UI ---------- */
+/* Header e bottom nav no mesmo sistema visual: navy #11114e, violeta
+   #6c5cff, Manrope, raio 16, alturas uniformes de 46px no header e
+   itens de 56px na bottom nav com ativo em pílula violeta suave. */
+@media(max-width:767px){
+  .topbar{padding:10px 12px;background:color-mix(in srgb,var(--bg) 94%,transparent)}
+  .topbar-row{gap:8px;align-items:stretch}
+  .focus-wrap{flex:1 1 auto;min-width:0;display:flex}
+  .focus-pill{flex:1;min-width:0;height:46px;min-height:46px;border-radius:16px;
+    padding:6px 12px 6px 7px;gap:8px}
+  .focus-pill .focus-avatar{width:32px;height:32px;border-radius:11px}
+  .focus-pill .name{max-width:none;font-size:13.5px}
+  .focus-pill>svg{flex:none;opacity:.75}
+  .link-cta{height:46px;min-height:46px;border-radius:16px;padding:0 13px;
+    font-size:13px;gap:6px}
+  .topbar .icon-btn.bell-btn{width:46px;height:46px;min-height:46px;flex:none;
+    border-radius:16px;background:var(--surface)}
+  .bell-badge{top:-5px;right:-5px;box-shadow:0 0 0 2px var(--bg)}
+  .post-cta{width:46px;height:46px;min-height:46px;flex:none;border-radius:16px;
+    padding:0;background:#6c5cff;color:#fff}
+  .search-pill{order:5;flex:1 1 100%}
+  .search-pill input{height:46px;min-height:46px;border-radius:16px;
+    background:var(--surface);padding-left:40px}
+  .search-pill svg{left:14px}
+  .bottom-nav{gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+    background:color-mix(in srgb,var(--surface) 96%,transparent);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+  .bottom-nav button{min-height:56px;border-radius:16px;padding:6px 2px;gap:3px;
+    font-size:11px;font-weight:700;color:var(--dim);
+    -webkit-tap-highlight-color:transparent;transition:background .18s ease,color .18s ease}
+  .bottom-nav button svg{width:21px;height:21px}
+  .bottom-nav button.active{color:#6c5cff;background:rgba(108,92,255,.14)}
+  [data-theme='dark'] .bottom-nav button.active{color:#a79bff;background:rgba(143,143,255,.18)}
+  .bottom-nav .count{top:3px;right:calc(50% - 23px);line-height:16px;
+    box-shadow:0 0 0 2px var(--surface)}
+  .main{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+}
+@media(max-width:380px){
+  .topbar-row{gap:6px}
+  .link-cta{padding:0 10px;font-size:12.5px}
+  .focus-pill{padding-right:9px;gap:6px}
+}
+@media(max-width:767px){
+  /* header mobile numa linha só: seletor encolhe, ações fixas */
+  .focus-wrap{flex:1 1 0;min-width:0}
+  .focus-pill .name{min-width:0}
+  .link-cta,.topbar .icon-btn.bell-btn,.post-cta{flex:none}
+}
+@media(max-width:767px){
+  .focus-pill>span:nth-child(2){min-width:0;overflow:hidden}
+  .focus-pill .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-width:767px){
+  .focus-pill{gap:6px;padding:6px 9px 6px 6px}
+  .focus-pill .focus-avatar{width:28px;height:28px;border-radius:10px}
+  .focus-pill .name{font-size:12.5px}
+}

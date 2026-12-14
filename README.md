@@ -314,10 +314,11 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   inteira com scroll travado — limite do iOS). Bolinhas, setas, swipe, pin
   no modo ajuste e Aprovar/Solicitar Ajuste flutuam transparentes sobre a
   imagem; fechar no X/Esc sai também do fullscreen nativo. Os controles
-  sobre a arte (selo de página, setas, expandir e bolinhas) são
-  transparentes — só ícone/texto com sombra leve, sem fundo/círculo visível
-  (alpha <= 0,10), com alvo de toque de 44px mantido; ganham um pouco de
-  presença ao passar o mouse/focar a arte.
+  sobre a arte (selo de página, setas, expandir, fechar e bolinhas) têm
+  ZERO borda/fundo/halo — sem círculo, pílula, mancha translúcida,
+  pseudo-elemento, backdrop ou anel de foco sobre o design; só o
+  glifo/texto branco com drop-shadow sutil no próprio ícone, alvo de
+  toque invisível de 44px mantido e hover apenas reforçando o ícone.
 - **Qualidade da arte do Canva (supersampling 2x)** — o embed renderiza na
   resolução do viewport do iframe, então no mockup pequeno a arte vinha
   macia/pixelada. O iframe agora tem o dobro da largura/altura CSS da área
@@ -335,6 +336,13 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   gestor, portal e tela cheia. Limite: design com proporção bem mais alta que
   o formato do post pode ter topo/base recortados — o formato deve casar com
   o do design.
+
+- **Barras de navegação mobile na UI do sistema** — header numa linha só
+  (seletor Cliente em foco navy, Gerar Link verde, sino com badge e + violeta,
+  todos com 46px de altura e raio 16, busca integrada abaixo no mesmo raio) e
+  bottom nav (Início/CRM/Planejar/Aprovar/Mais) com itens de 56px, ativo em
+  pílula violeta suave, badges alinhados e safe-area inferior; claro e escuro
+  coerentes, sem corte/overflow em 360/390px. Desktop intacto.
 
 Sidebar retrátil no desktop, navegação inferior no mobile, modo claro/escuro e
 seletor global de cliente com Visão Agência.
