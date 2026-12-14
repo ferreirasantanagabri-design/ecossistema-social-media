@@ -1129,18 +1129,28 @@ body.drag-active *{cursor:grabbing!important}
   .art-arrow::before,.art-expand::before{background:rgba(17,17,78,.10)}
 }
 
-/* Qualidade da arte do Canva (supersampling 2x): o embed renderiza na
-   resolução do viewport do iframe; no mockup pequeno ele entregava arte
-   macia/pixelada, ainda mais em tela retina. O iframe passa a ter o DOBRO
-   da largura/altura CSS do wrapper e é reduzido com transform:scale(.5),
-   então o Canva desenha em alta e o navegador reduz com nitidez.
-   Geometria (wrapper W×H, recorte C=96px): iframe 2W × (2H+4C), top=-C,
-   origem no canto superior esquerdo; visual = W × (H+2C) começando em -C,
-   igual ao recorte anterior — toolbar continua fora da área visível e o
-   design (letterbox centrado) continua inteiro, sem corte nem distorção. */
+/* Qualidade da arte do Canva (supersampling ADAPTATIVO ao DPR): o player
+   do Canva renderiza via WebGL com devicePixelRatio forçado em 1
+   (verificado no bundle do embed: env:{devicePixelRatio:1}), ou seja,
+   ele desenha 1 pixel por pixel CSS do iframe e IGNORA a tela retina.
+   Com fator fixo 2x, num iPhone (DPR 3) a prévia de ~350px CSS
+   (1050px físicos) recebia canvas de ~700px: upscale de 1,5x, texto
+   macio — foi o que o Gabriel viu. O fator agora acompanha o DPR da
+   tela (mínimo 2x de folga), então o canvas do Canva nasce com pelo
+   menos a largura física da arte e o navegador só reduz, com nitidez.
+   Geometria (wrapper W×H, recorte C=96px, fator S): iframe
+   (S·W) × (S·H + 2·S·C), top=-C, scale(1/S), origem no canto superior
+   esquerdo; visual = W × (H+2C) começando em -C, igual ao recorte
+   anterior — toolbar continua fora da área visível (com folga maior,
+   pois o excesso em px do iframe cresce com S) e o design (letterbox
+   centrado) continua inteiro, sem corte nem distorção. */
+.phone-art{--canva-ss:2;--canva-scale:.5}
+@media(min-resolution:2.01dppx){.phone-art{--canva-ss:3;--canva-scale:.333333}}
+@media(min-resolution:3.01dppx){.phone-art{--canva-ss:4;--canva-scale:.25}}
 .phone-art .art-embed{left:0;top:calc(-1 * var(--canva-toolbar-crop));
-  width:200%;height:calc(200% + 4 * var(--canva-toolbar-crop));
-  transform:scale(.5);transform-origin:top left}
+  width:calc(var(--canva-ss) * 100%);
+  height:calc(var(--canva-ss) * 100% + 2 * var(--canva-ss) * var(--canva-toolbar-crop));
+  transform:scale(var(--canva-scale));transform-origin:top left}
 
 /* Tela cheia de verdade: overlay sem margens nem raios, 100dvw/100dvh,
    fundo preto e design no maior tamanho que a tela permite (proporção

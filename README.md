@@ -319,12 +319,18 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   pseudo-elemento, backdrop ou anel de foco sobre o design; só o
   glifo/texto branco com drop-shadow sutil no próprio ícone, alvo de
   toque invisível de 44px mantido e hover apenas reforçando o ícone.
-- **Qualidade da arte do Canva (supersampling 2x)** — o embed renderiza na
-  resolução do viewport do iframe, então no mockup pequeno a arte vinha
-  macia/pixelada. O iframe agora tem o dobro da largura/altura CSS da área
-  da arte e é reduzido com `transform: scale(.5)`: o Canva desenha em alta
-  e o navegador reduz com nitidez, mantendo o recorte da toolbar, a
-  proporção e o design inteiro sem corte/distorsão. Imagens diretas entram
+- **Qualidade da arte do Canva (supersampling adaptativo ao DPR)** — o
+  player do Canva renderiza via WebGL com `devicePixelRatio` forçado em 1
+  (verificado no bundle do embed), ou seja, desenha 1 pixel por pixel CSS
+  do iframe e ignora a tela retina. Com fator fixo 2x, num iPhone (DPR 3)
+  a prévia de ~350px CSS (1050px físicos) recebia canvas de ~700px:
+  upscale de 1,5x e texto macio. O fator agora acompanha o DPR da tela
+  (2x no mínimo, 3x em DPR 3, 4x acima disso) via media queries de
+  resolução, então o canvas nasce com pelo menos a largura física da arte
+  e o navegador só reduz, com nitidez — mantendo recorte da toolbar,
+  proporção e design inteiro. Teto da fonte: o design nativo tem 1080px
+  de largura, então a prévia fica ~1:1 com a fonte e a tela cheia do
+  iPhone (1170px físicos) fica a ~8% acima dela. Imagens diretas entram
   sem compressão nossa no preview.
 - **Toolbar do Canva recortada** — a barra de controles interna do embed
   (progresso, setas, zoom e o degradê escuro sobre a base da arte) é UI do
