@@ -9,6 +9,13 @@ com resumo executivo e automações Se → Então que disparam no fluxo. O porta
 público em `/aprovar/[token]` funciona sem senha para o cliente e sem expor
 dados de outros clientes.
 
+A linha de UI/UX segue a do Ecossistema Social Media interno criado no Muse:
+navy `#11114e` sobre fundo lavanda `#f4f4fa`, Manrope, cards brancos muito
+arredondados e praticamente sem sombra, sidebar navy com item ativo branco,
+pill “Cliente em foco”, verde `#16a34a` para Link Mágico/aprovar, rosa
+`#db2777` para aprovação pendente/ajuste, cor dinâmica por cliente, bottom
+nav mobile de 5 itens e preview em moldura de celular.
+
 > **Sem migração nova:** esta versão reaproveita integralmente as tabelas e
 > RPCs do SQL já executado. Briefing, brandbook, contato e checklist de
 > onboarding ficam em JSON versionado dentro de `clients.notes`; automações
@@ -25,7 +32,8 @@ src/
     login/page.tsx           login do gestor (Supabase Auth)
     gestor/page.tsx          ecossistema completo do gestor (7 módulos)
     aprovar/[token]/page.tsx portal público do cliente (sem login)
-  components/PostPreview.tsx preview do post
+  components/PostPreview.tsx preview em moldura de celular
+  components/icons.tsx       ícones outline (linha Lucide)
   lib/supabase/              clientes browser/server (só anon key)
   services/                  data (CRUD completo + automações + demo),
                              approvals, auth e serviços por entidade

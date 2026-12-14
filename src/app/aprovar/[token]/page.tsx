@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import PostPreview, { formatDate, formatDay } from '@/components/PostPreview';
+import PostPreview, { formatDateFull } from '@/components/PostPreview';
+import Icon from '@/components/icons';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
 import type { ApprovalBundle } from '@/types/domain';
 
@@ -16,6 +17,9 @@ function friendlyError(message: string): string {
   return 'Não foi possível carregar agora. Tente de novo em instantes.';
 }
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
+const STATUS_COLOR: Record<string, string> = {
+  'Aguardando Aprovação': '#db2777', Aprovado: '#16a34a', Agendado: '#2563eb', Publicado: '#0d9488',
+};
 
 export default function ApprovalPage() {
   const params = useParams<{ token: string }>();
@@ -43,178 +47,259 @@ export default function ApprovalPage() {
     try {
       if (kind === 'approve') {
         await approvePostByToken(token, postId);
-        setNotice('✅ Post aprovado! A equipe já foi avisada no painel.');
+        setNotice('Post aprovado! A equipe já foi avisada no painel.');
       } else {
         await requestAdjustmentByToken(token, postId, comments[postId].trim(), pins[postId] ?? null);
-        setNotice('✏️ Ajuste solicitado! Seu comentário já chegou para a equipe.');
+        setNotice('Ajuste solicitado! Seu comentário já chegou para a equipe.');
       }
       await load();
     } catch (err) { setError(friendlyError(err instanceof Error ? err.message : '')); }
     finally { setBusy(''); }
   }
 
-  const approvedByDay = useMemo(() => {
-    const map = new Map<string, NonNullable<ApprovalBundle>['approved']>();
-    (bundle?.approved ?? []).forEach((post) => {
-      const key = formatDay(post.scheduled_at);
-      map.set(key, [...(map.get(key) ?? []), post]);
-    });
-    return [...map.entries()];
-  }, [bundle]);
-
   if (error && !bundle) return (
-    <main className="portal"><div className="portal-inner">
-      <div className="empty reveal"><span className="big">🔗</span>
-        <h1>Link de aprovação</h1><p className="muted">{error}</p>
+    <main className="portal"><div className="portal-inner" style={{ paddingTop: 48 }}>
+      <div className="empty reveal"><span className="big"><Icon name="link" size={34} /></span>
+        <h1>Link de aprovação</h1><p>{error}</p>
       </div>
     </div></main>
   );
   if (!bundle) return (
-    <main className="portal"><div className="portal-inner">
-      <div className="empty"><span className="big">✨</span><h1>Carregando suas aprovações…</h1>
-      <p className="muted">Só um instante.</p></div>
+    <main className="portal"><div className="portal-inner" style={{ paddingTop: 48 }}>
+      <p className="muted" style={{ textAlign: 'center' }}>Carregando seu ecossistema…</p>
     </div></main>
   );
 
   const { client, pending, approved, metrics } = bundle;
+  const bundleComments = bundle.comments ?? [];
   const latest = metrics[0];
   const previous = metrics[1];
-  const metricRows: Array<[string, number, number | undefined]> = latest ? [
-    ['Alcance', latest.reach, previous?.reach], ['Engajamento', latest.engagement, previous?.engagement],
-    ['Seguidores', latest.followers, previous?.followers], ['Cliques', latest.clicks, previous?.clicks],
-    ['Leads', latest.leads, previous?.leads],
+  const metricRows: Array<[string, number, number | undefined, string]> = latest ? [
+    ['Alcance', latest.reach, previous?.reach, 'var(--blue)'],
+    ['Engajamento', latest.engagement, previous?.engagement, 'var(--pink)'],
+    ['Seguidores', latest.followers, previous?.followers, 'var(--accent2)'],
+    ['Cliques', latest.clicks, previous?.clicks, 'var(--amber)'],
+    ['Leads', latest.leads, previous?.leads, 'var(--green)'],
   ] : [];
-  const maxMetric = Math.max(1, ...metricRows.map(([, v]) => v));
+  const reachRows = [...metrics].reverse().slice(-8);
+  const maxReach = Math.max(1, ...reachRows.map((m) => m.reach));
 
   return (
     <main className="portal">
-      <div className="portal-inner">
-        <header className="portal-head reveal" style={{ borderTop: `5px solid ${client.color}` }}>
-          <span className="avatar large" style={{ background: client.color }}>{client.name.slice(0, 1).toUpperCase()}</span>
+      <header className="portal-head"
+        style={{ background: `linear-gradient(135deg, ${client.color}, #11114e 140%)` }}>
+        <div className="head-row">
+          <span className="avatar">{client.name.slice(0, 1).toUpperCase()}</span>
           <div className="grow">
-            <p className="eyebrow">Portal de aprovação</p>
+            <p className="micro">Portal de Aprovação · Link Mágico</p>
             <h1>{client.name}</h1>
-            <p className="muted" style={{ margin: 0 }}>{client.handle || client.niche || 'Conteúdos para sua aprovação'}</p>
+            <p className="sub">{[client.handle, client.niche].filter(Boolean).join(' · ') || 'Conteúdos para sua aprovação'}</p>
           </div>
-          <span className="badge green">{pending.length} aguardando</span>
-        </header>
-
-        <nav className="tabs no-print" aria-label="Áreas do portal">
+        </div>
+        <p className="greet">
+          Olá! Aqui você aprova os próximos posts em um toque ou pede ajuste
+          comentando — inclusive marcando o ponto exato na arte. Sem senha: este link é só seu.
+        </p>
+        <div className="head-actions">
+          <button type="button" className="pdf-pill no-print" onClick={() => window.print()}>
+            <Icon name="printer" size={15} /> Imprimir / Salvar PDF para Cliente
+          </button>
+        </div>
+        <nav className="portal-tabs no-print" aria-label="Áreas do portal">
           <button className={tab === 'aprovar' ? 'active' : ''} onClick={() => setTab('aprovar')}>
             Para Aprovar{pending.length ? ` (${pending.length})` : ''}
           </button>
-          <button className={tab === 'calendario' ? 'active' : ''} onClick={() => setTab('calendario')}>Calendário Aprovado</button>
-          <button className={tab === 'relatorios' ? 'active' : ''} onClick={() => setTab('relatorios')}>Relatórios</button>
+          <button className={tab === 'calendario' ? 'active' : ''} onClick={() => setTab('calendario')}>
+            Calendário Aprovado
+          </button>
+          <button className={tab === 'relatorios' ? 'active' : ''} onClick={() => setTab('relatorios')}>
+            Relatórios
+          </button>
         </nav>
+      </header>
 
+      <div className="portal-inner portal-body">
         {notice ? <p className="success" role="status">{notice}</p> : null}
         {error ? <p className="error" role="alert">{error}</p> : null}
 
         {tab === 'aprovar' && (
           pending.length === 0 ? (
-            <div className="empty reveal"><span className="big">🎉</span>
-              <h2>Tudo aprovado por aqui</h2>
-              <p className="muted">Não há posts aguardando sua aprovação neste momento. Quando houver novidade, este mesmo link mostra.</p>
+            <div className="empty reveal">
+              <span className="big" style={{ color: 'var(--green)' }}><Icon name="check" size={40} /></span>
+              <h2>Tudo aprovado por aqui 🎉</h2>
+              <p>Não há posts aguardando sua aprovação neste momento. Quando houver novidade, este mesmo link mostra.</p>
             </div>
-          ) : pending.map((post) => (
-            <section key={post.id} className="approval-item">
-              <PostPreview post={post} clientName={client.name} handle={client.handle}
-                color={client.color} pin={pins[post.id] ?? null}
-                onPin={(pin) => { setPins({ ...pins, [post.id]: pin }); setAdjustOpen({ ...adjustOpen, [post.id]: true }); }} />
-              <p className="muted small no-print" style={{ margin: 0 }}>
-                📍 Quer apontar um detalhe? Toque na arte para marcar o ponto do ajuste.
-                {pins[post.id] ? ` Ponto marcado em ${pins[post.id].x}% × ${pins[post.id].y}%.` : ''}
-              </p>
-              {adjustOpen[post.id] ? (
-                <label className="form no-print">O que precisa ajustar?
-                  <textarea rows={3} autoFocus placeholder="Ex.: trocar a foto, corrigir o preço, deixar o título maior…"
-                    value={comments[post.id] ?? ''}
-                    onChange={(e) => setComments({ ...comments, [post.id]: e.target.value })} />
-                </label>
-              ) : null}
-              <div className="actions no-print">
-                <button className="button approve" disabled={busy === post.id} onClick={() => act(post.id, 'approve')}>
-                  {busy === post.id ? 'Enviando…' : '✓ Aprovar Post'}
-                </button>
-                {adjustOpen[post.id] ? (
-                  <button className="button secondary" disabled={busy === post.id} onClick={() => act(post.id, 'adjust')}>
-                    Enviar ajuste
-                  </button>
-                ) : (
-                  <button className="button secondary" disabled={busy === post.id}
-                    onClick={() => setAdjustOpen({ ...adjustOpen, [post.id]: true })}>
-                    ✏️ Solicitar Ajuste
-                  </button>
-                )}
-              </div>
-            </section>
-          ))
+          ) : (<>
+            <p className="muted" style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>
+              {pending.length} post(s) esperando sua decisão. Aprove em 1 clique ou solicite um
+              ajuste comentando — ou marcando o ponto exato na arte.
+            </p>
+            {pending.map((post) => {
+              const postComments = bundleComments.filter((c) => c.post_id === post.id);
+              const adjusting = Boolean(adjustOpen[post.id]);
+              return (
+                <section key={post.id} className="approval-card">
+                  <div>
+                    <h2 style={{ fontSize: 17 }}>{post.title}</h2>
+                    <small>{post.network} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
+                    <span className="badge pink" style={{ marginTop: 8 }}><i />Aguardando Aprovação</span>
+                  </div>
+                  <PostPreview post={post} clientName={client.name} handle={client.handle}
+                    color={client.color} pinMode={adjusting}
+                    pins={[
+                      ...postComments.filter((c) => c.pin_x !== null)
+                        .map((c) => ({ x: c.pin_x as number, y: c.pin_y as number, resolved: c.resolved })),
+                      ...(pins[post.id] ? [pins[post.id]] : []),
+                    ]}
+                    onPin={(pin) => {
+                      setPins({ ...pins, [post.id]: pin });
+                      setAdjustOpen({ ...adjustOpen, [post.id]: true });
+                    }} />
+                  {postComments.length ? (
+                    <div className="grid" style={{ gap: 10 }}>
+                      {postComments.map((c, i) => (
+                        <div key={c.id} className="comment-bubble">
+                          <div className="row" style={{ flexWrap: 'nowrap' }}>
+                            {c.pin_x !== null
+                              ? <span className={`pin-num ${c.resolved ? 'resolved' : ''}`}>{i + 1}</span>
+                              : <span style={{ color: 'var(--accent2)' }}><Icon name="message" size={16} /></span>}
+                            <strong style={{ fontSize: 12 }}>{c.author}</strong>
+                            {c.resolved ? <span className="badge green">resolvido</span> : null}
+                          </div>
+                          <p style={{ margin: 0 }}>{c.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {adjusting ? (
+                    <div className="form no-print">
+                      <label>
+                        {pins[post.id] ? 'O que deve mudar no ponto marcado?' : 'Qual ajuste você quer neste post?'}
+                        <textarea rows={3} autoFocus
+                          placeholder="Ex.: trocar a foto, corrigir o preço, deixar o título maior…"
+                          value={comments[post.id] ?? ''}
+                          onChange={(e) => setComments({ ...comments, [post.id]: e.target.value })} />
+                      </label>
+                      <p className="muted small" style={{ margin: 0 }}>
+                        {pins[post.id]
+                          ? `Ponto marcado em ${pins[post.id].x}% × ${pins[post.id].y}% da arte. Toque de novo para mover.`
+                          : 'Quer apontar um detalhe? Toque na arte para marcar o ponto do ajuste.'}
+                      </p>
+                      <div className="decision-row">
+                        <button className="button pink" disabled={busy === post.id}
+                          onClick={() => act(post.id, 'adjust')}>
+                          {busy === post.id ? 'Enviando…' : 'Enviar ajuste'}
+                        </button>
+                        <button className="button ghost" disabled={busy === post.id}
+                          onClick={() => setAdjustOpen({ ...adjustOpen, [post.id]: false })}>
+                          Voltar
+                        </button>
+                      </div>
+                      <button className="button" disabled={busy === post.id}
+                        style={{ background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)', borderRadius: 16, padding: 13 }}
+                        onClick={() => act(post.id, 'approve')}>
+                        Na verdade, Aprovar Post
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="decision-row no-print">
+                      <button className="button green" disabled={busy === post.id}
+                        onClick={() => act(post.id, 'approve')}>
+                        <Icon name="check" size={19} /> {busy === post.id ? 'Enviando…' : 'Aprovar Post'}
+                      </button>
+                      <button className="button pink" disabled={busy === post.id}
+                        onClick={() => setAdjustOpen({ ...adjustOpen, [post.id]: true })}>
+                        <Icon name="pencil" size={17} /> Solicitar Ajuste
+                      </button>
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </>)
         )}
 
         {tab === 'calendario' && (
           approved.length === 0 ? (
-            <div className="empty reveal"><span className="big">🗓️</span>
+            <div className="empty reveal">
+              <span className="big"><Icon name="calendar" size={36} /></span>
               <h2>Nenhum post aprovado ainda</h2>
-              <p className="muted">Assim que você aprovar um conteúdo, ele aparece aqui no calendário.</p>
+              <p>Assim que você aprovar um conteúdo, ele aparece aqui no calendário.</p>
             </div>
-          ) : approvedByDay.map(([day, posts]) => (
-            <section key={day} style={{ marginBottom: '1.2rem' }}>
-              <h2 style={{ fontSize: '1.05rem' }}>{day}</h2>
-              <ul className="list">
-                {posts.map((post) => (
-                  <li key={post.id}>
-                    <span className="avatar" style={{ background: client.color }}>{post.format.slice(0, 1)}</span>
-                    <div className="grow"><strong>{post.title}</strong>
-                      <small>{post.network} · {post.format} · {formatDate(post.scheduled_at)}</small></div>
-                    <span className="badge green">{post.status}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))
+          ) : approved.map((post) => {
+            const d = post.scheduled_at ? new Date(post.scheduled_at) : null;
+            const color = STATUS_COLOR[post.status] ?? '#16a34a';
+            return (
+              <article key={post.id} className="cal-approved-row reveal">
+                <span className="date-block" style={{ background: client.color }}>
+                  <strong>{d ? d.getDate() : '—'}</strong>
+                  <span>{d ? new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(d).replace('.', '') : 'sem data'}</span>
+                </span>
+                <div className="grow">
+                  <strong style={{ fontSize: 15 }}>{post.title}</strong>
+                  <small>{post.network} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
+                  {post.caption ? <p className="muted clamp2" style={{ margin: '6px 0 0', fontSize: 13 }}>{post.caption}</p> : null}
+                </div>
+                <span className="badge" style={{ background: `${color}22`, color }}><i />{post.status}</span>
+              </article>
+            );
+          })
         )}
 
         {tab === 'relatorios' && (
-          latest ? (
-            <section className="grid" style={{ gap: '1rem' }}>
-              <div className="card reveal">
-                <p className="eyebrow">Resumo do mês</p>
-                <h2>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${latest.month}T12:00:00`))}</h2>
-                <p className="muted" style={{ lineHeight: 1.6 }}>
-                  Alcance de <strong>{num(latest.reach)}</strong> pessoas, <strong>{num(latest.engagement)}</strong> interações
-                  e <strong>{num(latest.leads)}</strong> leads gerados no período.
-                </p>
-                <div className="bars">
-                  {metricRows.map(([label, value, prev]) => (
-                    <div className="bar-row" key={label}>
-                      <span>{label}</span>
-                      <span className="bar-track"><span className="bar-fill" style={{ display: 'block', width: `${Math.max(3, (value / maxMetric) * 100)}%` }} /></span>
-                      <strong>{num(value)}{prev !== undefined && prev > 0 ? (
-                        <small style={{ color: value >= prev ? 'var(--green)' : 'var(--red)' }}>
-                          {value >= prev ? '▲' : '▼'} {Math.abs(Math.round(((value - prev) / prev) * 100))}%
-                        </small>) : null}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="grid metrics">
-                {metricRows.map(([label, value]) => (
-                  <div className="card metric" key={label}><small>{label}</small><strong>{num(value)}</strong></div>
+          latest ? (<>
+            <div className="portal-kpis">
+              {metricRows.map(([label, value, prev, color]) => {
+                const delta = prev !== undefined && prev > 0 ? Math.round(((value - prev) / prev) * 100) : null;
+                return (
+                  <div key={label} className="portal-kpi reveal">
+                    <small>{label}</small>
+                    <strong style={{ color }}>{num(value)}</strong>
+                    {delta !== null
+                      ? <span className={`delta ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% vs. mês anterior</span>
+                      : <span className="muted small">mês mais recente</span>}
+                  </div>
+                );
+              })}
+            </div>
+            <article className="card reveal">
+              <h2>Alcance mês a mês</h2>
+              <div className="metric-bars">
+                {reachRows.map((m) => (
+                  <div key={m.month} className="metric-bar">
+                    <span className="val">{num(m.reach)}</span>
+                    <span className="col" style={{
+                      height: `${Math.max(3, (m.reach / maxReach) * 100)}%`, background: client.color,
+                    }} />
+                    <span className="lab">
+                      {new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(new Date(`${m.month}T12:00:00`)).replace('.', '')}
+                    </span>
+                  </div>
                 ))}
               </div>
-            </section>
-          ) : (
-            <div className="empty reveal"><span className="big">📊</span>
+            </article>
+            <article className="card reveal">
+              <h2 style={{ marginBottom: 10 }}>Resumo do período</h2>
+              <p style={{ margin: 0, lineHeight: 1.7, fontSize: 14 }}>
+                Em <strong>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${latest.month}T12:00:00`))}</strong>,
+                alcançamos <strong>{num(latest.reach)}</strong> pessoas, geramos{' '}
+                <strong>{num(latest.engagement)}</strong> interações e{' '}
+                <strong>{num(latest.leads)}</strong> leads, com base de{' '}
+                <strong>{num(latest.followers)}</strong> seguidores.
+              </p>
+            </article>
+          </>) : (
+            <div className="empty reveal">
+              <span className="big"><Icon name="chart" size={36} /></span>
               <h2>Relatório em preparação</h2>
-              <p className="muted">As métricas do mês aparecem aqui quando forem publicadas pela equipe.</p>
+              <p>As métricas do mês aparecem aqui quando forem publicadas pela equipe.</p>
             </div>
           )
         )}
 
-        <div className="portal-foot no-print">
-          <button className="button secondary" onClick={() => window.print()}>🖨️ Imprimir / Salvar PDF para Cliente</button>
-        </div>
+        <button type="button" className="button ghost wide no-print" onClick={() => window.print()}>
+          <Icon name="printer" size={16} /> Imprimir / Salvar PDF para Cliente
+        </button>
       </div>
     </main>
   );
