@@ -27,6 +27,36 @@ export function formatDay(value: string | null): string {
 }
 
 const CANVA_HINT = 'Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.';
+
+type CanvaResolution =
+  | { status: 'loading' }
+  | { status: 'ready'; embedUrl: string }
+  | { status: 'error' };
+
+/** canva.link já resolvido nesta página: URL curta → embed (sem refetch). */
+const canvaResolveCache = new Map<string, Promise<string>>();
+
+function resolveCanvaShortLink(shortUrl: string): Promise<string> {
+  const cached = canvaResolveCache.get(shortUrl);
+  if (cached) return cached;
+  const promise = fetch(`/api/resolve-canva?url=${encodeURIComponent(shortUrl)}`)
+    .then(async (response) => {
+      if (!response.ok) throw new Error('resolve failed');
+      const data = await response.json() as { embedUrl?: unknown };
+      const embedUrl = typeof data.embedUrl === 'string' ? data.embedUrl : '';
+      // Só aceita embed do próprio Canva, mesmo vindo da nossa rota.
+      if (!/^https:\/\/www\.canva\.com\/design\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)?\/view\?embed$/.test(embedUrl)) {
+        throw new Error('embed inválido');
+      }
+      return embedUrl;
+    })
+    .catch((error) => {
+      canvaResolveCache.delete(shortUrl); // permite tentar de novo depois
+      throw error;
+    });
+  canvaResolveCache.set(shortUrl, promise);
+  return promise;
+}
 const ROTATE_MS = 4000;
 const PAUSE_INTERACTION_MS = 8000;
 const PAUSE_MANUAL_MS = 12000;
@@ -81,6 +111,7 @@ export default function PostPreview({
   const [muted, setMuted] = useState(true);
   const [videoProgress, setVideoProgress] = useState(0);
   const [captionOpen, setCaptionOpen] = useState(false);
+  const [canvaResolution, setCanvaResolution] = useState<CanvaResolution>({ status: 'loading' });
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const artRef = useRef<HTMLDivElement>(null);
 
@@ -109,6 +140,31 @@ export default function PostPreview({
   const pauseRotation = useCallback((ms: number) => {
     setPauseUntil((current) => Math.max(current, Date.now() + ms));
   }, []);
+
+  // Link curto canva.link: resolve o redirect no servidor e só então
+  // monta o iframe. Nunca cai no fallback de imagem quebrada.
+  const canvaShortUrl = media.kind === 'canva' && media.canvaNeedsResolve
+    ? media.canvaUrl : null;
+  useEffect(() => {
+    if (!canvaShortUrl) return undefined;
+    let alive = true;
+    setCanvaResolution({ status: 'loading' });
+    // Debounce: colar/digitar no editor não dispara uma busca por tecla.
+    const timer = window.setTimeout(() => {
+      resolveCanvaShortLink(canvaShortUrl)
+        .then((embedUrl) => { if (alive) setCanvaResolution({ status: 'ready', embedUrl }); })
+        .catch(() => { if (alive) setCanvaResolution({ status: 'error' }); });
+    }, 350);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [canvaShortUrl]);
+
+  const canvaEmbed = media.kind !== 'canva'
+    ? null
+    : media.canvaId
+      ? canvaEmbedUrl(media.canvaId, page, media.canvaToken)
+      : canvaResolution.status === 'ready'
+        ? `${canvaResolution.embedUrl}#${page}`
+        : null;
 
   // Trocar de post/arte/formato volta para a primeira página.
   useEffect(() => { setPage(1); setBroken({}); setDragX(0); setVideoProgress(0); },
@@ -302,17 +358,26 @@ export default function PostPreview({
           onPointerUp={(e) => endGesture(e)}
           onPointerCancel={(e) => endGesture(e, true)}
         >
-          {media.kind === 'canva' && media.canvaId ? (
+          {media.kind === 'canva' && canvaEmbed ? (
             <iframe
-              key={`${media.canvaId}-${page}`}
+              key={`${canvaEmbed.split('#')[0]}-${page}`}
               className="art-embed"
-              src={canvaEmbedUrl(media.canvaId, page)}
+              src={canvaEmbed}
               title={`Arte do Canva — página ${page} de ${total}`}
               loading="lazy"
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
               sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
             />
+          ) : null}
+
+          {media.kind === 'canva' && !canvaEmbed ? (
+            <span className="art-broken" role="status">
+              <Icon name="image" size={30} />
+              {canvaResolution.status === 'error'
+                ? 'Não consegui abrir este link do Canva. Confira se o compartilhamento está como ‘Qualquer pessoa com o link’ e cole o link de novo.'
+                : 'Carregando arte do Canva…'}
+            </span>
           ) : null}
 
           {media.kind === 'images' || media.kind === 'video' ? (

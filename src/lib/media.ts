@@ -2,7 +2,8 @@ import type { Post } from '@/types/domain';
 
 /**
  * Arte do post sem SQL novo:
- * - `media_url` guarda 1 link do Canva OU 1+ URLs de imagem separadas
+ * - `media_url` guarda 1 link do Canva (longo ou curto canva.link) OU 1+
+ *   URLs de imagem separadas
  *   por vírgula/quebra de linha (posts antigos com URL única seguem iguais).
  * - A quantidade de páginas do Canva fica num item técnico do checklist
  *   (`__ECOSSISTEMA_PAGES_V1__:N`), escondido de todas as telas. Sem o
@@ -62,22 +63,67 @@ function parseUrl(value: string): URL | null {
   }
 }
 
-/** ID do design quando a URL é do Canva (/view, /edit, com query/hash). */
-export function canvaDesignId(value: string): string | null {
-  const url = parseUrl(value.trim());
-  if (!url) return null;
+export interface CanvaLink {
+  /** ID do design; null enquanto um link curto ainda não foi resolvido. */
+  designId: string | null;
+  /**
+   * Token do link de compartilhamento (/design/ID/TOKEN/view). Ele faz
+   * parte da permissão: sem ele, o embed de design compartilhado por link
+   * responde 403 e não carrega no iframe.
+   */
+  token: string | null;
+  /** Código do link curto canva.link/CODIGO, quando for esse formato. */
+  shortCode: string | null;
+  /** URL como foi colada/salva (o post guarda o link original). */
+  originalUrl: string;
+  /** Link curto precisa passar pela rota /api/resolve-canva. */
+  needsResolve: boolean;
+}
+
+/**
+ * Reconhece todos os formatos que o Canva gera ao compartilhar:
+ * - canva.link/CODIGO (botão Compartilhar — precisa resolver o redirect)
+ * - canva.com/design/ID/view|edit
+ * - canva.com/design/ID/TOKEN/view|edit (link de compartilhamento longo)
+ * com ou sem www, query e hash.
+ */
+export function parseCanvaLink(value: string): CanvaLink | null {
+  const originalUrl = value.trim();
+  const url = parseUrl(originalUrl);
+  if (!url || url.username || url.password) return null;
   const host = url.hostname.toLowerCase();
+  if (host === 'canva.link' || host === 'www.canva.link') {
+    const match = url.pathname.match(/^\/([A-Za-z0-9_-]+)\/?$/);
+    if (!match) return null;
+    return {
+      designId: null, token: null, shortCode: match[1],
+      originalUrl, needsResolve: true,
+    };
+  }
   if (host !== 'canva.com' && host !== 'www.canva.com') return null;
-  const match = url.pathname.match(/^\/design\/([A-Za-z0-9_-]+)(?:\/|$)/);
-  return match ? match[1] : null;
+  const match = url.pathname.match(
+    /^\/design\/([A-Za-z0-9_-]+)(?:\/(?:(view|edit)|([A-Za-z0-9_-]+)\/(view|edit)))?\/?$/,
+  );
+  if (!match) return null;
+  return {
+    designId: match[1], token: match[3] ?? null, shortCode: null,
+    originalUrl, needsResolve: false,
+  };
 }
 
-export function canvaEmbedUrl(designId: string, page = 1): string {
-  return `https://www.canva.com/design/${designId}/view?embed#${clampPages(page)}`;
+/** ID do design quando a URL longa é do Canva; null p/ link curto/outros. */
+export function canvaDesignId(value: string): string | null {
+  return parseCanvaLink(value)?.designId ?? null;
 }
 
-export function canvaViewUrl(designId: string): string {
-  return `https://www.canva.com/design/${designId}/view`;
+export function canvaEmbedUrl(designId: string, page = 1, token?: string | null): string {
+  const path = token ? `${designId}/${token}` : designId;
+  return `https://www.canva.com/design/${path}/view?embed#${clampPages(page)}`;
+}
+
+export function canvaViewUrl(designId: string, token?: string | null): string {
+  const path = token ? `${designId}/${token}` : designId;
+  return `https://www.canva.com/design/${path}/view`;
 }
 
 /** Arquivo de vídeo direto (.mp4/.mov/.webm, com ou sem query). */
@@ -96,8 +142,14 @@ export interface PostMedia {
   kind: PostMediaKind;
   /** URLs de imagem válidas (kind === 'images'). */
   urls: string[];
-  /** ID do design (kind === 'canva'). */
+  /** ID do design (kind === 'canva'); null se link curto não resolvido. */
   canvaId: string | null;
+  /** Token de compartilhamento do Canva, quando presente no link longo. */
+  canvaToken: string | null;
+  /** Link do Canva como foi colado/salvo (kind === 'canva'). */
+  canvaUrl: string | null;
+  /** true quando é canva.link e o preview precisa resolver o redirect. */
+  canvaNeedsResolve: boolean;
   /** Total de páginas/slides do carrossel. */
   totalPages: number;
   /** Trechos que não viraram URL válida. */
@@ -116,12 +168,16 @@ export function resolvePostMedia(
 ): PostMedia {
   const parts = splitMediaUrls(mediaUrl);
   if (!parts.length) {
-    return { kind: 'none', urls: [], canvaId: null, totalPages: 1, invalidParts: [] };
+    return { kind: 'none', urls: [], canvaId: null, canvaToken: null, canvaUrl: null, canvaNeedsResolve: false, totalPages: 1, invalidParts: [] };
   }
-  const canvaId = canvaDesignId(parts[0]);
-  if (canvaId) {
+  const canva = parseCanvaLink(parts[0]);
+  if (canva) {
     const total = clampPages(pagesOverride ?? parsePostPages(checklist) ?? 1);
-    return { kind: 'canva', urls: [], canvaId, totalPages: total, invalidParts: [] };
+    return {
+      kind: 'canva', urls: [], canvaId: canva.designId,
+      canvaToken: canva.token, canvaUrl: canva.originalUrl,
+      canvaNeedsResolve: canva.needsResolve, totalPages: total, invalidParts: [],
+    };
   }
   const urls: string[] = [];
   const invalidParts: string[] = [];
@@ -130,15 +186,18 @@ export function resolvePostMedia(
     else invalidParts.push(part);
   }
   if (!urls.length) {
-    return { kind: 'invalid', urls: [], canvaId: null, totalPages: 1, invalidParts };
+    return { kind: 'invalid', urls: [], canvaId: null, canvaToken: null, canvaUrl: null, canvaNeedsResolve: false, totalPages: 1, invalidParts };
   }
   if (urls.length === 1 && isVideoUrl(urls[0])) {
-    return { kind: 'video', urls, canvaId: null, totalPages: 1, invalidParts };
+    return { kind: 'video', urls, canvaId: null, canvaToken: null, canvaUrl: null, canvaNeedsResolve: false, totalPages: 1, invalidParts };
   }
   return {
     kind: 'images',
     urls,
     canvaId: null,
+    canvaToken: null,
+    canvaUrl: null,
+    canvaNeedsResolve: false,
     totalPages: urls.length > 1 ? urls.length : 1,
     invalidParts,
   };
@@ -155,9 +214,14 @@ export function isCarouselFormat(format: string): boolean {
 /** Linha "Arte:" do texto de aprovação/WhatsApp, legível para o cliente. */
 export function mediaTextLines(post: Pick<Post, 'media_url' | 'checklist' | 'format'>): string[] {
   const media = resolveMedia(post);
-  if (media.kind === 'canva' && media.canvaId) {
+  if (media.kind === 'canva') {
     const pages = media.totalPages > 1 ? ` (carrossel com ${media.totalPages} páginas)` : '';
-    return [`Arte (Canva)${pages}: ${canvaViewUrl(media.canvaId)}`];
+    // Link longo vira /view limpo (com token); link curto vai como foi
+    // salvo — ele já abre o design para quem recebe.
+    const url = media.canvaId
+      ? canvaViewUrl(media.canvaId, media.canvaToken)
+      : media.canvaUrl;
+    return url ? [`Arte (Canva)${pages}: ${url}`] : [];
   }
   if (media.kind === 'video') return [`Vídeo: ${media.urls[0]}`];
   if (media.kind === 'images') {

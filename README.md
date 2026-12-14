@@ -50,9 +50,14 @@ limpeza manual com prévia/confirmação e rotina automática silenciosa
 +15 dias. O preview do post é unificado entre editor, gestor e portal:
 Feed/Carrossel em 1080×1440 (3:4) e Reels/Stories em 9:16; sem arte, o
 cartão navy simulado mostra título/legenda/CTA; com arte real, os textos
-simulados somem e a arte preenche a área — link do Canva (`/view` ou
-`/edit`) vira embed limpo `view?embed` com troca de página por `#1`, `#2`…,
-e imagens diretas aceitam várias URLs separadas por vírgula/linha. O campo
+simulados somem e a arte preenche a área — link do Canva vira embed limpo
+`view?embed` com troca de página por `#1`, `#2`…: vale o link longo
+(`/design/ID/view|edit` e `/design/ID/TOKEN/view|edit`, preservando o token
+de compartilhamento, sem o qual o embed responde 403) e o link curto
+`canva.link/CODIGO` do botão Compartilhar, resolvido no servidor pela rota
+`/api/resolve-canva` (allowlist estrita anti-SSRF: só hosts do Canva, cada
+redirect revalidado). O post guarda o link como foi colado; a resolução é
+cacheada. Imagens diretas aceitam várias URLs separadas por vírgula/linha. O campo
 “Qtd. de páginas/slides” ao lado da URL define o total do Canva (múltiplas
 imagens mandam no total) e é salvo sem SQL novo, num item técnico escondido
 do checklist. Carrossel tem dots, setas, swipe no mobile e selo

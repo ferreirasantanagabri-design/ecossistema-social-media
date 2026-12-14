@@ -236,7 +236,7 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
             <label>Arte (URL da imagem ou link do Canva)
               <textarea name="mediaUrl" rows={2} value={draft.mediaUrl}
                 onChange={(e) => handleMediaUrl(e.target.value)}
-                placeholder={'Link do Canva (view ou edit) ou URLs de imagem — várias separadas por vírgula ou linha'} />
+                placeholder={'Link do Canva (canva.link, view ou edit) ou URLs de imagem — várias separadas por vírgula ou linha'} />
             </label>
             <label>Qtd. de páginas/slides
               <span className="pages-stepper">
@@ -255,7 +255,7 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
           </div>
           <p className="muted small" style={{ margin: 0 }}>
             {draftMedia.kind === 'canva'
-              ? `Link do Canva reconhecido — o preview usa a incorporação limpa (view?embed) com ${effectivePages} página(s). Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.`
+              ? `Link do Canva reconhecido${draftMedia.canvaNeedsResolve ? ' (link curto canva.link)' : ''} — o preview usa a incorporação limpa (view?embed) com ${effectivePages} página(s). Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.`
               : draftMedia.kind === 'images' && draftMedia.urls.length > 1
                 ? `${draftMedia.urls.length} imagens detectadas — o carrossel segue essa quantidade.`
                 : draftMedia.kind === 'invalid'
