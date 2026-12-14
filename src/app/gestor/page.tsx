@@ -240,7 +240,16 @@ export default function GestorPage() {
   const [selectedApprovalId, setSelectedApprovalId] = useState('');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [dragOver, setDragOver] = useState('');
-  const dragPost = useRef<string>('');
+  const [dragGhost, setDragGhost] = useState<null | { label: string; sub: string; x: number; y: number; width: number }>(null);
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const dragRef = useRef<null | {
+    kind: 'post' | 'client'; id: string; label: string; sub: string;
+    startX: number; startY: number; x: number; y: number; width: number;
+    active: boolean; pointerId: number; timer: number; over: string; scrollTimer: number;
+  }>(null);
+  const suppressClickRef = useRef(0);
+  const dropRef = useRef<(kind: 'post' | 'client', id: string, target: string) => void>(() => {});
 
   const [clientModal, setClientModal] = useState<null | { client?: Client }>(null);
   const [postModal, setPostModal] = useState<null | { post?: Post; date?: string }>(null);
@@ -335,26 +344,191 @@ export default function GestorPage() {
     .map((s) => ({ status: s, count: scopedPosts.filter((p) => p.status === s && s !== 'Publicado').length }))
     .sort((a, b) => b.count - a.count)[0];
 
-  async function changePostStatus(post: Post, status: PostStatus) {
+  async function changePostStatus(post: Post, status: PostStatus, manual = false) {
     if (post.status === status) return;
     await run(async () => {
       await updatePostFields(post.id, { status });
-      await logActivity('post_status_changed', `“${post.title}” → ${status}`, post.client_id, post.id);
+      await logActivity(
+        manual ? 'post_manual_decision' : 'post_status_changed',
+        manual
+          ? `Decisão manual do gestor (não foi o cliente pelo link): “${post.title}” → ${status}`
+          : `“${post.title}” → ${status}`,
+        post.client_id, post.id);
       const updated = { ...post, status };
       let fired = await runAutomations(automations, 'post_status_changed',
         { clientId: post.client_id, post: updated, detail: `“${post.title}” mudou para ${status}` });
       if (status === 'Aprovado') {
         fired = [...fired, ...await runAutomations(automations, 'post_approved',
-          { clientId: post.client_id, post: updated, detail: `“${post.title}” foi aprovado` })];
+          { clientId: post.client_id, post: updated, detail: `“${post.title}” foi aprovado${manual ? ' manualmente pelo gestor' : ''}` })];
       }
       if (status === 'Em Revisão (Ajuste Solicitado)') {
         fired = [...fired, ...await runAutomations(automations, 'adjustment_requested',
-          { clientId: post.client_id, post: updated, detail: `Ajuste solicitado em “${post.title}”` })];
+          { clientId: post.client_id, post: updated, detail: `Ajuste solicitado em “${post.title}”${manual ? ' (registro manual do gestor)' : ''}` })];
       }
       return fired.length
         ? `Status atualizado. Automação disparada: ${[...new Set(fired)].join(', ')}.`
         : 'Status atualizado.';
     });
+  }
+
+  /* Arrastar de verdade (mouse + toque): alça ⠿ ou pressionar-e-segurar no
+     card. Atualização otimista com rollback se o Supabase recusar. */
+  async function dropDragged(kind: 'post' | 'client', id: string, target: string) {
+    if (kind === 'post') {
+      const post = posts.find((item) => item.id === id);
+      const status = target as PostStatus;
+      if (!post || post.status === status) return;
+      const previous = data;
+      setData((d) => ({ ...d, posts: d.posts.map((item) => item.id === id ? { ...item, status } : item) }));
+      setError(''); setMessage(`“${post.title}” → ${status}`);
+      try {
+        await updatePostFields(post.id, { status });
+        await logActivity('post_status_changed', `“${post.title}” → ${status} (arrastado no Kanban)`, post.client_id, post.id);
+        const updated = { ...post, status };
+        let fired = await runAutomations(automations, 'post_status_changed',
+          { clientId: post.client_id, post: updated, detail: `“${post.title}” mudou para ${status}` });
+        if (status === 'Aprovado') {
+          fired = [...fired, ...await runAutomations(automations, 'post_approved',
+            { clientId: post.client_id, post: updated, detail: `“${post.title}” foi aprovado` })];
+        }
+        if (status === 'Em Revisão (Ajuste Solicitado)') {
+          fired = [...fired, ...await runAutomations(automations, 'adjustment_requested',
+            { clientId: post.client_id, post: updated, detail: `Ajuste solicitado em “${post.title}”` })];
+        }
+        await load();
+        if (fired.length) setMessage(`Status atualizado. Automação disparada: ${[...new Set(fired)].join(', ')}.`);
+      } catch (err) {
+        setData(previous);
+        setMessage('');
+        setError(err instanceof Error ? `Não consegui mover o post: ${err.message}` : 'Não consegui mover o post.');
+      }
+      return;
+    }
+    const client = clients.find((item) => item.id === id);
+    const stage = target as Client['stage'];
+    if (!client || client.stage === stage) return;
+    const previous = data;
+    setData((d) => ({ ...d, clients: d.clients.map((item) => item.id === id ? { ...item, stage } : item) }));
+    setError(''); setMessage(`${client.name} agora está em ${stage}.`);
+    try {
+      await saveClient({ ...client, stage });
+      await logActivity('client_stage_changed', `${client.name} → ${stage} (arrastado no CRM)`, client.id);
+      await load();
+    } catch (err) {
+      setData(previous);
+      setMessage('');
+      setError(err instanceof Error ? `Não consegui mover o cliente: ${err.message}` : 'Não consegui mover o cliente.');
+    }
+  }
+  dropRef.current = dropDragged;
+
+  useEffect(() => {
+    function finishDrag(commit: boolean) {
+      const drag = dragRef.current;
+      if (!drag) return;
+      window.clearTimeout(drag.timer); window.clearInterval(drag.scrollTimer);
+      dragRef.current = null;
+      document.body.classList.remove('drag-active');
+      setDragGhost(null); setDragOver('');
+      if (drag.active) {
+        suppressClickRef.current = Date.now() + 350;
+        if (commit && drag.over) dropRef.current(drag.kind, drag.id, drag.over);
+      }
+    }
+    function onMove(e: PointerEvent) {
+      const drag = dragRef.current;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      drag.x = e.clientX; drag.y = e.clientY;
+      if (!drag.active) {
+        const dist = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+        if (e.pointerType === 'mouse' && dist > 7) activateDrag();
+        else if (dist > 12) { window.clearTimeout(drag.timer); window.clearInterval(drag.scrollTimer); dragRef.current = null; }
+        return;
+      }
+      e.preventDefault();
+      setDragGhost({ label: drag.label, sub: drag.sub, x: e.clientX, y: e.clientY, width: drag.width });
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop-kind]');
+      const over = el && el.dataset.dropKind === drag.kind ? (el.dataset.dropValue ?? '') : '';
+      drag.over = over;
+      setDragOver(over ? `${drag.kind}:${over}` : '');
+      if (e.clientY < 120) window.scrollBy(0, -16);
+      else if (e.clientY > window.innerHeight - 150) window.scrollBy(0, 16);
+    }
+    function activateDrag() {
+      const drag = dragRef.current;
+      if (!drag || drag.active) return;
+      drag.active = true;
+      document.body.classList.add('drag-active');
+      // Auto-scroll contínuo perto das bordas: no mobile as colunas são
+      // empilhadas e arrastar até outra etapa exige rolar a página.
+      drag.scrollTimer = window.setInterval(() => {
+        const current = dragRef.current;
+        if (!current?.active) return;
+        if (current.y < 120) window.scrollBy(0, -16);
+        else if (current.y > window.innerHeight - 150) window.scrollBy(0, 16);
+        else return;
+        const el = document.elementFromPoint(current.x, current.y)?.closest<HTMLElement>('[data-drop-kind]');
+        const over = el && el.dataset.dropKind === current.kind ? (el.dataset.dropValue ?? '') : '';
+        current.over = over;
+        setDragOver(over ? `${current.kind}:${over}` : '');
+      }, 30);
+      setDragGhost({ label: drag.label, sub: drag.sub, x: drag.x, y: drag.y, width: drag.width });
+      try { navigator.vibrate?.(25); } catch { /* sem vibração */ }
+    }
+    function onUp(e: PointerEvent) {
+      if (dragRef.current && e.pointerId === dragRef.current.pointerId) finishDrag(true);
+    }
+    function onCancel(e: PointerEvent) {
+      if (dragRef.current && e.pointerId === dragRef.current.pointerId) finishDrag(false);
+    }
+    function onTouchMove(e: TouchEvent) {
+      if (dragRef.current?.active) e.preventDefault();
+    }
+    // activateDrag é usada por startDrag via ref global simples
+    (window as unknown as { __ecoActivateDrag?: () => void }).__ecoActivateDrag = activateDrag;
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      document.removeEventListener('touchmove', onTouchMove);
+    };
+  }, []);
+
+  function startDrag(
+    e: React.PointerEvent, kind: 'post' | 'client', id: string, label: string, sub: string,
+  ) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    const handle = target.closest('[data-drag-handle]');
+    if (!handle && target.closest('button, a, input, textarea, select, details, summary, [data-no-drag]')) {
+      // O card de post é um <button>: nele, pressionar-e-segurar vale.
+      if (!(kind === 'post' && target.closest('.post-mini'))) return;
+    }
+    const card = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const drag = {
+      kind, id, label, sub,
+      startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
+      width: Math.min(Math.max(card.width, 220), 320),
+      active: false, pointerId: e.pointerId, timer: 0, over: '', scrollTimer: 0,
+    };
+    dragRef.current = drag;
+    if (handle) {
+      e.preventDefault();
+      (window as unknown as { __ecoActivateDrag?: () => void }).__ecoActivateDrag?.();
+    } else if (e.pointerType !== 'mouse') {
+      drag.timer = window.setTimeout(() => {
+        (window as unknown as { __ecoActivateDrag?: () => void }).__ecoActivateDrag?.();
+      }, 380);
+    }
+  }
+  function guardClick(e: React.MouseEvent) {
+    if (Date.now() < suppressClickRef.current) {
+      e.preventDefault(); e.stopPropagation();
+    }
   }
   async function remove(table: string, id: string, label: string) {
     if (!window.confirm(`Excluir ${label}? Essa ação não tem desfazer.`)) return;
@@ -370,16 +544,10 @@ export default function GestorPage() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Não foi possível gerar o link.'); }
     finally { setBusy(false); }
   }
-  async function simulateClientLink() {
-    if (!focusClient) { setView('aprovacoes'); return; }
-    setBusy(true); setError('');
-    try {
-      const url = await generateApprovalLink(focusClient.id);
-      window.open(url, '_blank', 'noreferrer');
-      setMessage(`Link do cliente aberto em nova aba — é a mesma visão que ${focusClient.name} recebe.`);
-      await load();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Não foi possível abrir o link.'); }
-    finally { setBusy(false); }
+  function openApprovalLinkFlow() {
+    setFocusOpen(false);
+    if (focusClient) { openLinkModal(focusClient); return; }
+    setLinkPickerOpen(true);
   }
   function approvalText(client: Client): string {
     const pending = posts.filter((p) => p.client_id === client.id && p.status === 'Aguardando Aprovação');
@@ -403,11 +571,13 @@ export default function GestorPage() {
     const checklist = post.checklist ?? [];
     return (
       <div>
-        <button type="button" className="post-mini" onClick={() => setPostModal({ post })}
-          draggable onDragStart={() => { dragPost.current = post.id; }}>
+        <button type="button" className="post-mini"
+          onClick={(e) => { guardClick(e); if (Date.now() >= suppressClickRef.current) setPostModal({ post }); }}
+          onPointerDown={(e) => startDrag(e, 'post', post.id, post.title, `${post.network} · ${post.format}`)}>
           <span className="title-row">
             <span className="client-dot" style={{ background: client?.color ?? '#11114e' }} />
-            <span className="title">{post.title}</span>
+            <span className="title grow">{post.title}</span>
+            <span className="drag-handle" data-drag-handle aria-hidden="true" title="Arrastar para outra etapa">⠿</span>
           </span>
           <span className="meta">
             <span className="net-chip">{post.network} · {post.format}</span>
@@ -431,7 +601,7 @@ export default function GestorPage() {
             {post.status === 'Aguardando Aprovação' ? (
               <button type="button" className="link-action pink"
                 onClick={() => { setSelectedApprovalId(post.id); setView('aprovacoes'); }}>
-                Revisar no portal →
+                Ver na fila →
               </button>
             ) : (
               <button type="button" className="link-action violet" onClick={() => setPreviewPost(post)}>
@@ -503,8 +673,8 @@ export default function GestorPage() {
                     : <Icon name="briefcase" size={17} />}
                 </span>
                 <span>
-                  <span className="micro" style={{ display: 'block' }}>Cliente em foco</span>
-                  <span className="name" style={{ display: 'block' }}>{focusClient?.name ?? 'Agência / Geral'}</span>
+                  <span className="micro">Cliente em foco</span>
+                  <span className="name">{focusClient?.name ?? 'Agência / Geral'}</span>
                 </span>
                 <Icon name="chevron" size={17} />
               </button>
@@ -542,13 +712,16 @@ export default function GestorPage() {
                 onChange={(e) => { setSearch(e.target.value); if (e.target.value) setView('planejamento'); }} />
             </div>
             <span className="spacer" />
-            <button className="button green" disabled={busy} onClick={simulateClientLink}>
-              <span className="only-desktop">Simular Link do Cliente</span>
-              <span className="only-mobile">Simular Link</span>
+            <button type="button" className="button green link-cta" disabled={busy}
+              aria-label="Gerar Link de Aprovação" onClick={openApprovalLinkFlow}>
+              <Icon name="link" size={16} />
+              <span className="only-desktop">Gerar Link de Aprovação</span>
+              <span className="only-mobile">Gerar Link</span>
             </button>
             <button className="icon-btn" onClick={toggleTheme} aria-label="Alternar tema">
               <Icon name={theme === 'light' ? 'moon' : 'sun'} size={18} /></button>
-            <button className="button" disabled={busy} onClick={() => setPostModal({})}>
+            <button type="button" className="button post-cta" disabled={busy} aria-label="Novo post"
+              onClick={() => setPostModal({})}>
               <Icon name="plus" size={17} />
               <span className="only-desktop">Novo post</span><span className="only-mobile">Post</span>
             </button>
@@ -719,17 +892,8 @@ export default function GestorPage() {
                   const column = scopedClients.filter((c) => c.stage === stage
                     && `${c.name} ${c.handle ?? ''} ${c.niche ?? ''}`.toLowerCase().includes(search.toLowerCase()));
                   return (
-                    <section key={stage} className={`stage-col ${dragOver === `crm-${stage}` ? 'over' : ''}`}
-                      onDragOver={(e) => { e.preventDefault(); setDragOver(`crm-${stage}`); }}
-                      onDragLeave={() => setDragOver('')}
-                      onDrop={(e) => {
-                        e.preventDefault(); setDragOver('');
-                        const client = clients.find((c) => c.id === dragPost.current);
-                        if (client && client.stage !== stage) {
-                          run(async () => { await saveClient({ ...client, stage }); },
-                            `${client.name} agora está em ${stage}.`);
-                        }
-                      }}>
+                    <section key={stage} data-drop-kind="client" data-drop-value={stage}
+                      className={`stage-col ${dragOver === `client:${stage}` ? 'over' : ''}`}>
                       <header><StageBadge stage={stage} /><span className="badge">{column.length}</span></header>
                       {column.length === 0
                         ? <div className="stage-empty">Nenhum cliente aqui. Arraste um card para esta etapa.</div>
@@ -745,14 +909,15 @@ export default function GestorPage() {
                               `${client.name} agora está em ${next}.`);
                           };
                           return (
-                            <article key={client.id} className={`client-card ${focusId === client.id ? 'selected' : ''}`}
-                              draggable onDragStart={() => { dragPost.current = client.id; }}>
+                            <article key={client.id} className={`client-card draggable-card ${focusId === client.id ? 'selected' : ''}`}
+                              onPointerDown={(e) => startDrag(e, 'client', client.id, client.name, stage)}>
                               <header>
                                 <span className="avatar" style={{ background: client.color }}>
                                   {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(client.name)}
                                 </span>
                                 <div className="grow"><strong style={{ fontSize: 14 }}>{client.name}</strong>
                                   <small>{client.handle || ''}{client.niche ? ` · ${client.niche}` : ''}</small></div>
+                                <span className="drag-handle" data-drag-handle aria-hidden="true" title="Arrastar para outra etapa">⠿</span>
                               </header>
                               <div className="swatches">
                                 {brandHexes(meta, client.color).map((hex) => <i key={hex} style={{ background: hex }} />)}
@@ -896,14 +1061,8 @@ export default function GestorPage() {
                   {POST_STATUSES.map((status, statusIndex) => {
                     const column = visible.filter((p) => p.status === status);
                     return (
-                      <section key={status} className={`stage-col ${dragOver === status ? 'over' : ''}`}
-                        onDragOver={(e) => { e.preventDefault(); setDragOver(status); }}
-                        onDragLeave={() => setDragOver('')}
-                        onDrop={(e) => {
-                          e.preventDefault(); setDragOver('');
-                          const post = posts.find((p) => p.id === dragPost.current);
-                          if (post) changePostStatus(post, status);
-                        }}>
+                      <section key={status} data-drop-kind="post" data-drop-value={status}
+                        className={`stage-col ${dragOver === `post:${status}` ? 'over' : ''}`}>
                         <header><StatusBadge status={status} /><span className="badge">{column.length}</span></header>
                         {column.length === 0
                           ? <div className="stage-empty">Arraste posts para cá</div>
@@ -1042,13 +1201,10 @@ export default function GestorPage() {
             <div className="section-head">
               <div><h1>Portal de Aprovação do Cliente</h1>
                 <p>Link Mágico sem senha: o cliente aprova ou pede ajuste pelo celular e o status sincroniza aqui.</p></div>
-              {focusClient ? (
-                <div className="row">
-                  <button className="button green" disabled={busy} onClick={() => openLinkModal(focusClient)}>
-                    <Icon name="link" size={16} /> Gerar Link de Aprovação (WhatsApp)</button>
-                  <button className="button ghost" disabled={busy} onClick={simulateClientLink}>Simular Link do Cliente</button>
-                </div>
-              ) : null}
+              <div className="row">
+                <button className="button green" disabled={busy} onClick={openApprovalLinkFlow}>
+                  <Icon name="link" size={16} /> Gerar Link de Aprovação{focusClient ? ' (WhatsApp)' : ''}</button>
+              </div>
             </div>
             {!focusClient && clients.length > 0 ? (
               <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1095,7 +1251,7 @@ export default function GestorPage() {
                     return (
                       <button key={post.id} type="button"
                         className={`queue-card ${selectedApproval?.id === post.id ? 'selected' : ''}`}
-                        onClick={() => setSelectedApprovalId(post.id)}>
+                        onClick={() => { setSelectedApprovalId(post.id); setManualOpen(false); }}>
                         <span className="row" style={{ flexWrap: 'nowrap' }}>
                           <span className="avatar small" style={{ background: client?.color ?? '#11114e' }}>
                             {initials(client?.name ?? 'C')}
@@ -1121,18 +1277,43 @@ export default function GestorPage() {
                       color={clientById(selectedApproval.client_id)?.color ?? '#11114e'}
                       pins={comments.filter((c) => c.post_id === selectedApproval.id && c.pin_x !== null)
                         .map((c) => ({ x: c.pin_x as number, y: c.pin_y as number, resolved: c.resolved }))} />
-                    <div className="decision-row">
-                      <button className="button green" disabled={busy}
-                        onClick={() => changePostStatus(selectedApproval, 'Aprovado')}>
-                        <Icon name="check" size={18} /> Aprovar</button>
-                      <button className="button pink" disabled={busy}
-                        onClick={() => changePostStatus(selectedApproval, 'Em Revisão (Ajuste Solicitado)')}>
-                        <Icon name="pencil" size={17} /> Solicitar ajuste</button>
-                    </div>
                     <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>
-                      Aprovar muda o status para Aprovado; solicitar ajuste muda para
-                      Em Revisão (Ajuste Solicitado) e o comentário do cliente fica no card.
+                      Quem aprova ou pede ajuste é o cliente, pelo link. Aqui você só acompanha a fila.
                     </p>
+                    <div className="manual-decision">
+                      <button type="button" className="manual-toggle" aria-expanded={manualOpen}
+                        onClick={() => setManualOpen((o) => !o)}>
+                        ⋯ registrar decisão manual
+                      </button>
+                      {manualOpen ? (
+                        <div className="manual-panel">
+                          <p>
+                            Isto registra a decisão como <strong>manual sua</strong>, não como resposta do
+                            cliente pelo link. Use só se ele decidiu por fora (ex.: WhatsApp).
+                          </p>
+                          <div className="row" style={{ justifyContent: 'center' }}>
+                            <button type="button" className="button ghost small" disabled={busy}
+                              onClick={() => {
+                                if (window.confirm('Registrar aprovação MANUAL deste post? Não será a aprovação do cliente pelo link.')) {
+                                  setManualOpen(false);
+                                  changePostStatus(selectedApproval, 'Aprovado', true);
+                                }
+                              }}>
+                              Registrar aprovação manual
+                            </button>
+                            <button type="button" className="button ghost small" disabled={busy}
+                              onClick={() => {
+                                if (window.confirm('Registrar ajuste MANUAL deste post? Não será o pedido do cliente pelo link.')) {
+                                  setManualOpen(false);
+                                  changePostStatus(selectedApproval, 'Em Revisão (Ajuste Solicitado)', true);
+                                }
+                              }}>
+                              Registrar ajuste manual
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
                     <div className="row" style={{ justifyContent: 'center' }}>
                       <button className="button ghost small" onClick={() => setPostModal({ post: selectedApproval })}>
                         Editar post</button>
@@ -1372,12 +1553,12 @@ export default function GestorPage() {
                       </article>
                     </div>
                     <div className="list-card" style={{ marginTop: 20 }}>
-                      <div className="list-head" style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1.2fr) repeat(5,minmax(0,.8fr)) auto' }}>
+                      <div className="list-head metric-list">
                         <span>Mês</span><span>Cliente</span><span>Alcance</span><span>Engaj.</span>
                         <span>Seguidores</span><span>Cliques</span><span>Leads</span><span>Ações</span>
                       </div>
                       {scopedMetrics.map((metric) => (
-                        <div key={metric.id} className="list-row" style={{ cursor: 'default', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1.2fr) repeat(5,minmax(0,.8fr)) auto' }}>
+                        <div key={metric.id} className="list-row metric-list" style={{ cursor: 'default' }}>
                           <span style={{ fontSize: 14 }}>{monthName(metric.month).charAt(0).toUpperCase() + monthName(metric.month).slice(1)}</span>
                           <span style={{ fontSize: 14 }}>{clientById(metric.client_id)?.name}</span>
                           <span>{num(metric.reach)}</span><span>{num(metric.engagement)}</span>
@@ -1479,6 +1660,53 @@ export default function GestorPage() {
           <Icon name="more" size={21} />Mais
         </button>
       </nav>
+
+      {dragGhost ? (
+        <div className="drag-ghost" style={{
+          left: dragGhost.x, top: dragGhost.y, width: dragGhost.width,
+        }} aria-hidden="true">
+          <strong>{dragGhost.label}</strong>
+          <small>{dragGhost.sub} · solte na etapa</small>
+        </div>
+      ) : null}
+
+      {linkPickerOpen ? (
+        <Modal title="Gerar Link de Aprovação"
+          subtitle="Para qual cliente? O link é único por cliente, sem senha."
+          onClose={() => setLinkPickerOpen(false)}>
+          {clients.length === 0 ? (
+            <div className="empty">
+              <h2>Nenhum cliente cadastrado</h2>
+              <p>Cadastre um cliente primeiro para gerar o link de aprovação dele.</p>
+              <button className="button" style={{ marginTop: 16 }}
+                onClick={() => { setLinkPickerOpen(false); setClientModal({}); }}>
+                Novo cliente
+              </button>
+            </div>
+          ) : (
+            <div className="grid" style={{ gap: 10 }}>
+              {clients.map((c) => {
+                const waiting = posts.filter((post) => post.client_id === c.id
+                  && post.status === 'Aguardando Aprovação').length;
+                const meta = parseClientMeta(c.notes);
+                return (
+                  <button key={c.id} type="button" className="link-picker-row" disabled={busy}
+                    onClick={() => { setLinkPickerOpen(false); openLinkModal(c); }}>
+                    <span className="avatar" style={{ background: c.color }}>
+                      {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(c.name)}
+                    </span>
+                    <span className="grow">
+                      <strong style={{ fontSize: 15 }}>{c.name}</strong>
+                      <small>{[c.handle, c.niche].filter(Boolean).join(' · ') || c.stage}</small>
+                    </span>
+                    <span className={`badge ${waiting ? 'pink' : ''}`}>{waiting} aguardando</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Modal>
+      ) : null}
 
       {moreOpen ? (
         <Modal title="Mais módulos" onClose={() => setMoreOpen(false)}>

@@ -21,6 +21,17 @@ seletores são próprios do sistema (sem dropdown nativo), com calendariozinho
 visual para a data, seleção de hora com digitação manual discreta e barras
 de rolagem finas e arredondadas na paleta navy/violeta em todo o sistema
 (página, sidebar, modais, dropdowns, listas e portal, light e dark).
+No mobile a interface é fixa: sem zoom in/out, sem arrastar para os lados e
+sem sobreposições (viewport com escala fixa, overflow horizontal travado e
+inputs em 16px). Quem aprova ou pede ajuste é o cliente pelo link — na área
+Aprovação do gestor não há botões grandes de decisão, só um “registrar
+decisão manual” discreto, com confirmação e registro no histórico como
+manual. O botão do topo é “Gerar Link de Aprovação” (no mobile, “Gerar
+Link”): com cliente em foco abre o modal dele; em Agência/Geral abre o
+seletor de cliente. Cards do CRM e do Kanban podem ser arrastados de verdade
+(mouse e toque, pela alça ⠿ ou pressionando e segurando), com fantasma,
+realce da coluna destino, auto-scroll nas bordas, salvamento otimista no
+Supabase e rollback em erro; Voltar/Avançar continuam como alternativa.
 
 > **Sem migração nova:** esta versão reaproveita integralmente as tabelas e
 > RPCs do SQL já executado. Briefing, brandbook, contato e checklist de

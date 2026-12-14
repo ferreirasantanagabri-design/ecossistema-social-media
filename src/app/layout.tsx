@@ -1,5 +1,15 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
+
+/* Mobile fixo, a pedido do Gabriel: sem zoom in/out nem arrastar para os
+   lados — a interface já é responsiva e não pode se sobrepor. */
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: 'cover',
+};
 
 export const metadata: Metadata = {
   title: 'Ecossistema Social Media',

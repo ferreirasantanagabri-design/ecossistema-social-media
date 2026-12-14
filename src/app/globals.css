@@ -602,3 +602,143 @@ button.client-card,button.kpi{color:var(--text);font:inherit}
 .control-panel{animation:panelIn .18s ease both}
 .phone-art .art-client{max-width:55%}
 .control-button{font-size:13.5px}
+
+
+/* ---------- mobile fixo e redondo (sem pan lateral, sem zoom) ---------- */
+html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
+body{touch-action:pan-y}
+img,video,svg{max-width:100%}
+.app,.main,.content,.portal,.hero,.login-wrap{max-width:100%;min-width:0;overflow-x:clip}
+.card,.kpi,.stage-col,.client-card,.queue-card,.approval-card,.list-card,.cal-card{min-width:0}
+.metric-list{grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) repeat(5,minmax(0,.8fr)) auto}
+@media(max-width:860px){
+  .list-head.metric-list{display:none}
+  .list-row.metric-list{grid-template-columns:1fr 1fr;row-gap:6px}
+  .list-row.metric-list>*{min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:767px){
+  html,body{width:100%}
+  input,select,textarea,.search-pill input,.time-manual input{font-size:16px}
+  .main{padding:0 12px calc(112px + env(safe-area-inset-bottom))}
+  .topbar{margin:0 -12px;padding:10px 12px}
+  .topbar-row{flex-wrap:wrap;gap:8px}
+  .topbar .spacer{display:none}
+  .focus-wrap{flex:1 1 auto;min-width:0}
+  .focus-pill{width:100%;min-height:44px;padding:6px 10px 6px 7px;gap:8px}
+  .focus-pill .name{max-width:96px}
+  .focus-pill .micro{font-size:9px}
+  .link-cta{min-height:44px;padding:8px 11px;font-size:13px;white-space:nowrap;flex:none}
+  .post-cta{min-height:44px;padding:8px 11px;font-size:13px;white-space:nowrap;flex:none}
+  .topbar .icon-btn{width:44px;height:44px;flex:none}
+  .search-pill{order:5;flex:1 1 100%;min-width:0;max-width:none}
+  .search-pill input{min-height:44px}
+  .focus-strip{gap:8px}
+  .focus-strip .truncate{max-width:100%}
+  .focus-menu{width:min(320px,calc(100vw - 24px))}
+  .content{padding-top:16px}
+  .section-head{gap:10px}
+  .section-head>.row{width:100%}
+  .section-head>.row .button{flex:1 1 auto;min-height:44px}
+  .grid.metrics{gap:10px}
+  .kpi{padding:13px}
+  .kpi strong{font-size:24px}
+  .row>label{flex:1 1 140px;min-width:0}
+  .modal-back{padding:0;overflow:hidden}
+  .modal{width:100vw;max-width:100vw;max-height:94dvh;border-radius:24px 24px 0 0;
+    padding:18px 16px calc(18px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+  .modal-actions .button{min-height:44px;flex:1 1 auto}
+  .control-button{min-height:44px;font-size:15px}
+  .control-panel{max-width:calc(100vw - 24px)}
+  .calendar{min-width:0}
+  .cal-day{min-height:74px;padding:4px 3px;gap:3px}
+  .cal-head{font-size:10px;padding:8px 0}
+  .cal-post{font-size:9px;padding:3px 4px;border-radius:6px}
+  .cal-day .num{width:20px;height:20px;font-size:12px}
+  .segmented{display:flex;width:100%}
+  .segmented button{flex:1;justify-content:center;padding:9px 6px;font-size:13px;min-height:44px}
+  .segmented.secondary{width:auto}
+  .segmented.secondary button{flex:none;padding:9px 14px}
+  .phone{max-width:min(340px,100%)}
+  .approval-layout,.dash-grid{min-width:0}
+  .queue-card,.client-card,.post-mini{max-width:100%}
+  .bottom-nav{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+  .bottom-nav button{min-height:52px}
+  .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
+  .portal{padding:0 12px calc(48px + env(safe-area-inset-bottom))}
+  .portal-head{margin:0 -12px;padding:22px 16px 0}
+  .portal-tabs button{font-size:13px;padding:12px 4px;min-height:48px}
+  .decision-row .button{min-height:56px}
+  .hero{padding:16px 12px 40px}
+  .login-card{padding:22px 18px}
+  .metric-bars{gap:6px}
+  .bar-row{grid-template-columns:minmax(70px,110px) minmax(0,1fr) auto}
+  .link-picker-row{min-height:60px}
+}
+@media(max-width:380px){
+  .focus-pill .name{max-width:64px}
+  .link-cta{padding:8px 9px}
+  .post-cta .only-mobile{display:none}
+  .grid.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mini-pipeline{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* ---------- decisão manual quase implícita (gestor) ---------- */
+.manual-decision{display:grid;justify-items:center;gap:8px}
+.manual-toggle{border:0;background:transparent;color:var(--dim);font-size:12px;font-weight:600;
+  padding:6px 10px;border-radius:999px;opacity:.75}
+.manual-toggle:hover{background:var(--surface2);opacity:1}
+.manual-panel{border:1px dashed var(--border);border-radius:16px;padding:12px 14px;
+  display:grid;gap:10px;text-align:center;background:color-mix(in srgb,var(--surface2) 45%,var(--surface))}
+.manual-panel p{margin:0;font-size:13px;color:var(--dim);line-height:1.55}
+
+/* ---------- seletor de cliente do link ---------- */
+.link-picker-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;
+  color:var(--text);transition:background .15s,border-color .15s}
+.link-picker-row:hover{background:var(--surface2);border-color:var(--accent2)}
+.link-picker-row:disabled{opacity:.55}
+
+/* ---------- arrastar cards (CRM + Kanban, mouse e toque) ---------- */
+.drag-handle{display:inline-grid;place-items:center;width:34px;height:34px;flex:none;
+  border-radius:10px;color:var(--dim);font-size:17px;line-height:1;cursor:grab;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.drag-handle:hover{background:var(--surface2);color:var(--accent2)}
+.drag-handle:active{cursor:grabbing}
+.draggable-card,.post-mini{-webkit-touch-callout:none}
+body.drag-active{touch-action:none;overscroll-behavior:none;cursor:grabbing}
+body.drag-active *{cursor:grabbing!important}
+.drag-ghost{position:fixed;z-index:200;pointer-events:none;transform:translate(-50%,-110%) rotate(-1.5deg);
+  background:var(--surface);color:var(--text);border:2px solid var(--accent2);border-radius:16px;
+  padding:12px 14px;box-shadow:var(--shadow-2xl);display:grid;gap:2px;opacity:.96}
+.drag-ghost strong{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drag-ghost small{margin:0}
+.stage-col.over{border-color:var(--accent2);box-shadow:0 0 0 3px #6c5cff40;
+  background:color-mix(in srgb,var(--accent2) 8%,var(--bg))}
+
+/* ajustes finos mobile: header numa linha + form sem vazar */
+.row>label>*{min-width:0;max-width:100%}
+.control-wrap{min-width:0;max-width:100%}
+.form,.editor-grid,.form-section{min-width:0;max-width:100%}
+@media(max-width:767px){
+  .topbar-row{gap:6px}
+  .focus-pill{padding:6px 8px 6px 6px;gap:7px;min-height:44px}
+  .focus-pill .focus-avatar{width:28px;height:28px;border-radius:10px}
+  .focus-pill .micro{display:none}
+  .focus-pill .name{max-width:72px;font-size:13px}
+  .link-cta{padding:8px 9px;font-size:12.5px}
+  .post-cta{width:44px;padding:8px 0}
+  .post-cta .only-mobile{display:none}
+  .topbar .icon-btn{width:40px;height:44px}
+}
+@media(max-width:380px){
+  .focus-pill .name{max-width:54px}
+  .link-cta{font-size:12px;padding:8px 7px}
+}
+.focus-pill .micro,.focus-pill .name{display:block}
+@media(max-width:767px){
+  .focus-wrap{flex:0 1 auto}
+  .focus-pill{width:auto}
+  .focus-pill .micro{display:none}
+  .focus-pill .name{max-width:64px}
+}
+@media(max-width:380px){.focus-pill .name{max-width:52px}}
