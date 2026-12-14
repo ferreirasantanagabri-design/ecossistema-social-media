@@ -37,6 +37,13 @@ export async function loadWorkspace(): Promise<WorkspaceData> {
   };
 }
 
+/** Só as atividades recentes — usado pelo polling das notificações. */
+export async function loadActivity(limit = 80): Promise<Activity[]> {
+  const { data, error } = await getSupabaseBrowser()
+    .from('activity').select('*').order('created_at', { ascending: false }).limit(limit);
+  fail(error);
+  return (data ?? []) as Activity[];
+}
 export async function saveClient(input: Partial<Client> & { name: string }): Promise<Client> {
   const sb = getSupabaseBrowser();
   const payload = {

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { currentUser, signOut } from '@/services/auth';
 import { generateApprovalLink, listApprovalLinks, revokeApprovalLinks } from '@/services/approvals';
 import {
-  deleteRow, importDemoData, loadWorkspace, logActivity, resolveComment, runAutomations,
+  deleteRow, importDemoData, loadActivity, loadWorkspace, logActivity, resolveComment, runAutomations,
   saveAsset, saveAutomation, saveClient, saveMetricRow, savePost, updatePostFields,
   type WorkspaceData,
 } from '@/services/data';
@@ -15,7 +15,7 @@ import { ColorControl, DateControl, MonthControl, SelectControl, TimeControl } f
 import {
   AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, CLIENT_STAGES, DEFAULT_ONBOARDING, FORMATS, NETWORKS,
   POST_STATUSES, parseClientMeta, serializeClientMeta,
-  type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
+  type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
 type View = 'dashboard' | 'crm' | 'planejamento' | 'aprovacoes' | 'cofre' | 'metricas' | 'automacoes';
@@ -52,6 +52,20 @@ function initials(name: string): string {
 function brandHexes(meta: ClientMeta, fallback: string): string[] {
   const found = (meta.brandColors ?? '').match(/#[0-9a-fA-F]{3,8}/g) ?? [];
   return found.length ? [...new Set(found)].slice(0, 6) : [fallback];
+}
+/** Notificação = decisão do cliente pelo link (portal). Decisão manual do
+ *  gestor e ações próprias não viram notificação. */
+const NOTIFICATION_EVENTS = new Set(['post_approved', 'adjustment_requested']);
+function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return 'agora mesmo';
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `há ${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return days === 1 ? 'ontem' : `há ${days} dias`;
+  return formatDate(iso);
 }
 function isLate(post: Post): boolean {
   return Boolean(post.scheduled_at && new Date(post.scheduled_at) < new Date()
@@ -243,6 +257,13 @@ export default function GestorPage() {
   const [dragGhost, setDragGhost] = useState<null | { label: string; sub: string; x: number; y: number; width: number }>(null);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
+  const [deleteClientTarget, setDeleteClientTarget] = useState<Client | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const activityRef = useRef<Activity[] | null>(null);
+  const notifOpenRef = useRef(false);
+  notifOpenRef.current = notifOpen;
   const dragRef = useRef<null | {
     kind: 'post' | 'client'; id: string; label: string; sub: string;
     startX: number; startY: number; x: number; y: number; width: number;
@@ -261,10 +282,15 @@ export default function GestorPage() {
 
   const load = useCallback(async () => {
     const [workspace, approvalLinks] = await Promise.all([loadWorkspace(), listApprovalLinks()]);
+    activityRef.current = workspace.activity;
     setData(workspace); setLinks(approvalLinks as Array<Record<string, unknown>>);
   }, []);
 
   useEffect(() => {
+    try {
+      const read = JSON.parse(window.localStorage.getItem('ecossistema-notifications-read-v1') ?? '[]');
+      if (Array.isArray(read)) setReadNotifIds(read.filter((id) => typeof id === 'string'));
+    } catch { /* estado lido ilegível: começa do zero */ }
     const saved = window.localStorage.getItem('ecossistema-theme');
     if (saved === 'dark' || saved === 'light') setTheme(saved);
     else if (window.matchMedia('(prefers-color-scheme: dark)').matches) setTheme('dark');
@@ -294,6 +320,50 @@ export default function GestorPage() {
     const t = window.setTimeout(() => { setMessage(''); setError(''); }, 5200);
     return () => window.clearTimeout(t);
   }, [message, error]);
+
+  // Notificações sem recarregar: polling leve da tabela activity + ao
+  // voltar para a aba. Novidade de aprovação sincroniza o workspace
+  // (status do post muda) e avisa com toast discreto se o painel estiver fechado.
+  useEffect(() => {
+    if (!logged) return;
+    let cancelled = false;
+    async function poll() {
+      try {
+        const fresh = await loadActivity();
+        if (cancelled) return;
+        const known = activityRef.current;
+        const freshIds = new Set(fresh.map((a) => a.id));
+        const changed = !known || known.length !== fresh.length
+          || known.some((a) => !freshIds.has(a.id));
+        if (!changed) return;
+        const knownIds = new Set((known ?? []).map((a) => a.id));
+        const news = known
+          ? fresh.filter((a) => NOTIFICATION_EVENTS.has(a.event) && !knownIds.has(a.id))
+          : [];
+        activityRef.current = fresh;
+        await load();
+        if (news.length && !notifOpenRef.current) {
+          const first = news[0];
+          setMessage(news.length > 1
+            ? `🔔 ${news.length} novidades de aprovação dos clientes. Toque no sino para ver.`
+            : first.event === 'post_approved'
+              ? '🔔 Um cliente aprovou um post pelo link. Toque no sino para ver.'
+              : '🔔 Um cliente solicitou ajuste pelo link. Toque no sino para ver.');
+        }
+      } catch { /* polling silencioso: a próxima rodada tenta de novo */ }
+    }
+    const timer = window.setInterval(poll, 20000);
+    const onFocus = () => { poll(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') poll(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [logged, load]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -343,6 +413,47 @@ export default function GestorPage() {
   const bottleneck = POST_STATUSES
     .map((s) => ({ status: s, count: scopedPosts.filter((p) => p.status === s && s !== 'Publicado').length }))
     .sort((a, b) => b.count - a.count)[0];
+
+  const notifications = activity.filter((a) => NOTIFICATION_EVENTS.has(a.event));
+  const unreadNotifications = notifications.filter((a) => !readNotifIds.includes(a.id));
+  function persistReadIds(ids: string[]) {
+    const capped = [...new Set(ids)].slice(0, 300);
+    setReadNotifIds(capped);
+    try { window.localStorage.setItem('ecossistema-notifications-read-v1', JSON.stringify(capped)); } catch { /* sem storage */ }
+  }
+  function markNotificationRead(id: string) {
+    if (!readNotifIds.includes(id)) persistReadIds([id, ...readNotifIds]);
+  }
+  function openNotification(item: Activity) {
+    markNotificationRead(item.id);
+    setNotifOpen(false);
+    const client = item.client_id ? clientById(item.client_id) : undefined;
+    const post = item.post_id ? posts.find((p) => p.id === item.post_id) : undefined;
+    if (client) setFocusId(client.id);
+    setView('aprovacoes');
+    if (post && (post.status === 'Aguardando Aprovação'
+      || post.status === 'Em Revisão (Ajuste Solicitado)')) {
+      setSelectedApprovalId(post.id);
+    } else if (post) {
+      setPreviewPost(post);
+    }
+  }
+  function notificationText(item: Activity): { title: string; detail: string } {
+    const client = item.client_id ? clientById(item.client_id) : undefined;
+    const post = item.post_id ? posts.find((p) => p.id === item.post_id) : undefined;
+    const who = client?.name ?? 'Um cliente';
+    const postTitle = post?.title ?? (item.event === 'post_approved' ? item.detail : null);
+    if (item.event === 'post_approved') {
+      return {
+        title: postTitle ? `${who} aprovou o post “${postTitle}”` : `${who} aprovou um post`,
+        detail: 'Aprovação feita pelo cliente no Link Mágico.',
+      };
+    }
+    return {
+      title: postTitle ? `${who} solicitou ajuste em “${postTitle}”` : `${who} solicitou um ajuste`,
+      detail: item.detail ? `“${item.detail.length > 140 ? `${item.detail.slice(0, 140)}…` : item.detail}”` : 'Ajuste solicitado pelo cliente no Link Mágico.',
+    };
+  }
 
   async function changePostStatus(post: Post, status: PostStatus, manual = false) {
     if (post.status === status) return;
@@ -534,6 +645,45 @@ export default function GestorPage() {
     if (!window.confirm(`Excluir ${label}? Essa ação não tem desfazer.`)) return;
     await run(async () => { await deleteRow(table, id); }, `${label} excluído.`);
   }
+  function askDeleteClient(client: Client) {
+    setClientModal(null);
+    setDeleteConfirmText('');
+    setDeleteClientTarget(client);
+  }
+  async function confirmDeleteClient() {
+    const client = deleteClientTarget;
+    if (!client || deleteConfirmText.trim() !== client.name) return;
+    const previous = data;
+    const wasFocus = focusId === client.id;
+    setDeleteClientTarget(null);
+    setDeleteConfirmText('');
+    if (wasFocus) setFocusId('all');
+    setData((d) => ({
+      clients: d.clients.filter((c) => c.id !== client.id),
+      posts: d.posts.filter((p) => p.client_id !== client.id),
+      assets: d.assets.filter((a) => a.client_id !== client.id),
+      metrics: d.metrics.filter((m) => m.client_id !== client.id),
+      automations: d.automations.filter((a) => a.client_id !== client.id),
+      comments: d.comments.filter((c) => c.client_id !== client.id),
+      activity: d.activity.filter((a) => a.client_id !== client.id),
+    }));
+    setLinks((current) => current.filter((l) => l.client_id !== client.id));
+    setError(''); setMessage(`Cliente ${client.name} excluído.`);
+    try {
+      // FKs com on delete cascade: posts, ativos, métricas, links e
+      // comentários de aprovação e automações do cliente vão junto.
+      await deleteRow('clients', client.id);
+      await load();
+    } catch (err) {
+      setData(previous);
+      if (wasFocus) setFocusId(client.id);
+      setMessage('');
+      setError(err instanceof Error
+        ? `Não consegui excluir ${client.name}: ${err.message}`
+        : `Não consegui excluir ${client.name}. Nada foi apagado.`);
+      load().catch(() => { /* mantém o rollback local */ });
+    }
+  }
   async function openLinkModal(client: Client) {
     setBusy(true); setError(''); setMessage('');
     try {
@@ -635,6 +785,21 @@ export default function GestorPage() {
     .sort((a, b) => String(a.scheduled_at).localeCompare(String(b.scheduled_at)))
     .slice(0, 6);
   const approvalCount = pendingPosts.length + adjustmentPosts.length;
+  const crmCounts = CLIENT_STAGES.map((stage) => ({
+    stage, count: scopedClients.filter((c) => c.stage === stage).length,
+  }));
+  const crmMax = Math.max(1, ...crmCounts.map((c) => c.count));
+  const kanbanCounts = POST_STATUSES.map((status) => ({
+    status, count: scopedPosts.filter((p) => p.status === status).length,
+  }));
+  const kanbanMax = Math.max(1, ...kanbanCounts.map((c) => c.count));
+  const onboardingTotals = scopedClients.reduce((acc, client) => {
+    const items = parseClientMeta(client.notes).onboarding;
+    const list = items?.length ? items : DEFAULT_ONBOARDING;
+    return { done: acc.done + list.filter((i) => i.done).length, total: acc.total + list.length };
+  }, { done: 0, total: 0 });
+  const onboardingPct = onboardingTotals.total
+    ? Math.round((onboardingTotals.done / onboardingTotals.total) * 100) : 0;
   const focusMeta = focusClient ? parseClientMeta(focusClient.notes) : null;
 
   return (
@@ -718,7 +883,19 @@ export default function GestorPage() {
               <span className="only-desktop">Gerar Link de Aprovação</span>
               <span className="only-mobile">Gerar Link</span>
             </button>
-            <button className="icon-btn" onClick={toggleTheme} aria-label="Alternar tema">
+            <button type="button" className="icon-btn bell-btn" aria-haspopup="dialog"
+              aria-expanded={notifOpen}
+              aria-label={unreadNotifications.length
+                ? `Notificações, ${unreadNotifications.length} não lida(s)` : 'Notificações'}
+              onClick={() => { setFocusOpen(false); setNotifOpen((o) => !o); }}>
+              <Icon name="bell" size={19} />
+              {unreadNotifications.length ? (
+                <span className="bell-badge">
+                  {unreadNotifications.length > 9 ? '9+' : unreadNotifications.length}
+                </span>
+              ) : null}
+            </button>
+            <button className="icon-btn theme-btn" onClick={toggleTheme} aria-label="Alternar tema">
               <Icon name={theme === 'light' ? 'moon' : 'sun'} size={18} /></button>
             <button type="button" className="button post-cta" disabled={busy} aria-label="Novo post"
               onClick={() => setPostModal({})}>
@@ -740,6 +917,14 @@ export default function GestorPage() {
               <button type="button" className="green-pill" disabled={busy}
                 onClick={() => openLinkModal(focusClient)}>
                 <Icon name="link" size={13} /> Gerar Link de Aprovação (WhatsApp)
+              </button>
+              <button type="button" className="link-action violet"
+                onClick={() => setClientModal({ client: focusClient })}>
+                Editar cliente
+              </button>
+              <button type="button" className="link-action" style={{ color: 'var(--red)' }}
+                onClick={() => askDeleteClient(focusClient)}>
+                Excluir cliente
               </button>
             </div>
           ) : null}
@@ -796,19 +981,88 @@ export default function GestorPage() {
                 </button>
               </div>
 
-              <article className="card" style={{ marginTop: 20 }}>
-                <h2 style={{ marginBottom: 14 }}>Pipeline editorial · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
-                <div className="mini-pipeline">
-                  {POST_STATUSES.map((status) => (
-                    <button key={status} type="button" className="mini-stage"
-                      onClick={() => { setPlanMode('kanban'); setView('planejamento'); }}>
-                      <span className="bar" style={{ display: 'block', background: STATUS_COLOR[status] }} />
-                      <strong>{scopedPosts.filter((p) => p.status === status).length}</strong>
-                      <span>{status}</span>
+              <div className="home-graphs" style={{ marginTop: 20 }}>
+                <article className="card home-graph">
+                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                    <h2>CRM &amp; Onboarding · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
+                    <button type="button" className="link-action violet" onClick={() => setView('crm')}>
+                      Abrir CRM →
                     </button>
-                  ))}
-                </div>
-              </article>
+                  </div>
+                  <p className="muted small" style={{ margin: '0 0 14px' }}>
+                    {scopedClients.length} cliente(s) no funil · onboarding {onboardingTotals.done}/{onboardingTotals.total} itens ({onboardingPct}%)
+                  </p>
+                  <div className="graph-rows">
+                    {crmCounts.map(({ stage, count }) => (
+                      <button key={stage} type="button" className="graph-row"
+                        aria-label={`${stage}: ${count} cliente(s). Abrir CRM`}
+                        onClick={() => setView('crm')}>
+                        <span className="graph-label">
+                          <i style={{ background: STAGE_COLOR[stage] }} />{stage}
+                        </span>
+                        <span className="graph-track">
+                          <span className="graph-fill" style={{
+                            width: `${count ? Math.max(7, (count / crmMax) * 100) : 0}%`,
+                            background: STAGE_COLOR[stage],
+                          }} />
+                        </span>
+                        <strong>{count}</strong>
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ marginTop: 14 }}>
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <strong style={{ fontSize: 13 }}>Progresso de onboarding</strong>
+                      <span className="muted small">{onboardingPct}%</span>
+                    </div>
+                    <div className="progress" style={{ marginTop: 7 }}>
+                      <i style={{ width: `${onboardingPct}%`, background: 'var(--green)' }} />
+                    </div>
+                  </div>
+                  {scopedClients.length ? (
+                    <div className="chips" style={{ marginTop: 14 }}>
+                      {scopedClients.slice(0, 6).map((client) => (
+                        <button key={client.id} type="button" className="chip"
+                          onClick={() => { setFocusId(client.id); setView('crm'); }}>
+                          <span className="client-dot" style={{ background: client.color, marginTop: 0 }} />
+                          {client.name} · {client.stage}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </article>
+
+                <article className="card home-graph">
+                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                    <h2>Kanban / Pipeline editorial · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
+                    <button type="button" className="link-action violet"
+                      onClick={() => { setPlanMode('kanban'); setView('planejamento'); }}>
+                      Abrir Kanban →
+                    </button>
+                  </div>
+                  <p className="muted small" style={{ margin: '0 0 14px' }}>
+                    {scopedPosts.length} post(s) no fluxo · {pendingPosts.length} aguardando aprovação
+                    {adjustmentPosts.length ? ` · ${adjustmentPosts.length} ajuste(s) solicitado(s)` : ''}
+                  </p>
+                  <div className="mini-pipeline">
+                    {kanbanCounts.map(({ status, count }) => (
+                      <button key={status} type="button" className="mini-stage"
+                        aria-label={`${status}: ${count} post(s). Abrir Kanban`}
+                        onClick={() => { setPlanMode('kanban'); setView('planejamento'); }}>
+                        <span className="bar" style={{ display: 'block', background: STATUS_COLOR[status] }} />
+                        <strong>{count}</strong>
+                        <span>{status}</span>
+                        <span className="mini-track">
+                          <span className="graph-fill" style={{
+                            width: `${count ? Math.max(9, (count / kanbanMax) * 100) : 0}%`,
+                            background: STATUS_COLOR[status],
+                          }} />
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </article>
+              </div>
 
               <div className="dash-grid" style={{ marginTop: 20 }}>
                 <div className="grid" style={{ gap: 20 }}>
@@ -850,6 +1104,14 @@ export default function GestorPage() {
                               onClick={() => openLinkModal(client)}>
                               <Icon name="link" size={16} /> Gerar Link de Aprovação (WhatsApp)
                             </button>
+                            <div className="row" style={{ marginTop: 8 }}>
+                              <button type="button" className="button ghost small"
+                                onClick={() => setClientModal({ client })}>
+                                <Icon name="pencil" size={14} /> Editar cliente</button>
+                              <button type="button" className="button danger small"
+                                onClick={() => askDeleteClient(client)}>
+                                <Icon name="trash" size={14} /> Excluir</button>
+                            </div>
                           </div>
                         );
                       })}
@@ -879,7 +1141,7 @@ export default function GestorPage() {
           <section className="reveal" key="crm">
             <div className="section-head">
               <div><h1>CRM &amp; Onboarding</h1>
-                <p>Arraste os clientes entre as etapas (ou use as setas). Clique em um cliente para abrir briefing e brandbook.</p></div>
+                <p>Arraste os clientes entre as etapas pela alça ⠿ ou pressionando e segurando — ou mude a etapa editando o cliente.</p></div>
               <button className="button" onClick={() => setClientModal({})}>
                 <Icon name="plus" size={17} /> Novo cliente / lead</button>
             </div>
@@ -901,13 +1163,6 @@ export default function GestorPage() {
                           const meta = parseClientMeta(client.notes);
                           const onboarding = meta.onboarding?.length ? meta.onboarding : DEFAULT_ONBOARDING;
                           const done = onboarding.filter((i) => i.done).length;
-                          const stageIndex = CLIENT_STAGES.indexOf(client.stage);
-                          const moveStage = (dir: 1 | -1) => {
-                            const next = CLIENT_STAGES[stageIndex + dir];
-                            if (!next) return;
-                            run(async () => { await saveClient({ ...client, stage: next }); },
-                              `${client.name} agora está em ${next}.`);
-                          };
                           return (
                             <article key={client.id} className={`client-card draggable-card ${focusId === client.id ? 'selected' : ''}`}
                               onPointerDown={(e) => startDrag(e, 'client', client.id, client.name, stage)}>
@@ -962,12 +1217,7 @@ export default function GestorPage() {
                                 </div>
                               ) : <p className="muted" style={{ margin: 0, fontSize: 13 }}>Briefing e brandbook ainda vazios — edite o cliente para preencher.</p>}
                               <div className="row" style={{ justifyContent: 'space-between' }}>
-                                <span className="row" style={{ gap: 6 }}>
-                                  <button type="button" className="icon-btn" aria-label="Etapa anterior"
-                                    disabled={stageIndex === 0} onClick={() => moveStage(-1)}>‹</button>
-                                  <button type="button" className="icon-btn" aria-label="Próxima etapa"
-                                    disabled={stageIndex === CLIENT_STAGES.length - 1} onClick={() => moveStage(1)}>›</button>
-                                </span>
+                                <span className="muted small">⠿ arraste ou edite para mudar de etapa</span>
                                 <button type="button" className="link-action" style={{ color: client.color }}
                                   onClick={() => { setFocusId(client.id); setView('planejamento'); }}>
                                   Abrir workspace →
@@ -980,8 +1230,8 @@ export default function GestorPage() {
                                 <button className="button ghost small" onClick={() => setClientModal({ client })}>
                                   <Icon name="pencil" size={14} /> Editar / briefing</button>
                                 <button className="button danger small"
-                                  onClick={() => remove('clients', client.id, `o cliente ${client.name} e todos os dados dele`)}>
-                                  Excluir</button>
+                                  onClick={() => askDeleteClient(client)}>
+                                  <Icon name="trash" size={14} /> Excluir</button>
                               </div>
                             </article>
                           );
@@ -1056,9 +1306,12 @@ export default function GestorPage() {
                 text="Crie o primeiro post ou limpe a busca para ver tudo."
                 action={<button className="button" style={{ marginTop: 16 }} onClick={() => setPostModal({})}>Novo post</button>} />;
 
-              if (planMode === 'kanban') return (
+              if (planMode === 'kanban') return (<>
+                <p className="muted small" style={{ margin: '0 0 12px' }}>
+                  Para mudar um post de etapa, arraste o card pela alça ⠿ (ou pressione e segure) — ou abra e edite o post.
+                </p>
                 <div className="stage-columns kanban">
-                  {POST_STATUSES.map((status, statusIndex) => {
+                  {POST_STATUSES.map((status) => {
                     const column = visible.filter((p) => p.status === status);
                     return (
                       <section key={status} data-drop-kind="post" data-drop-value={status}
@@ -1069,20 +1322,14 @@ export default function GestorPage() {
                           : column.map((post) => (
                             <div key={post.id}>
                               <PostCard post={post} showFoot={false} />
-                              <div className="advance-row" style={{ marginTop: 8 }}>
-                                <button type="button" className="advance-back" disabled={statusIndex === 0}
-                                  onClick={() => changePostStatus(post, POST_STATUSES[statusIndex - 1])}>← Voltar</button>
-                                <button type="button" className="advance-next" disabled={statusIndex === POST_STATUSES.length - 1}
-                                  style={{ background: STATUS_COLOR[POST_STATUSES[Math.min(statusIndex + 1, POST_STATUSES.length - 1)]] }}
-                                  onClick={() => changePostStatus(post, POST_STATUSES[statusIndex + 1])}>Avançar →</button>
-                              </div>
+                              <p className="drag-hint">⠿ arraste ou edite o post para mudar de etapa</p>
                             </div>
                           ))}
                       </section>
                     );
                   })}
                 </div>
-              );
+              </>);
 
               if (planMode === 'lista') return (
                 <div className="list-card">
@@ -1646,6 +1893,62 @@ export default function GestorPage() {
         </div>
       </main>
 
+      {notifOpen ? (<>
+        <button type="button" className="notif-backdrop" aria-label="Fechar notificações"
+          onClick={() => setNotifOpen(false)} />
+        <div className="notif-panel" role="dialog" aria-label="Notificações de aprovação">
+          <div className="notif-head">
+            <div>
+              <strong>Notificações</strong>
+              <small style={{ margin: 0 }}>
+                {unreadNotifications.length
+                  ? `${unreadNotifications.length} não lida(s) · aprovações e ajustes dos clientes`
+                  : 'Aprovações e ajustes dos clientes pelo link'}
+              </small>
+            </div>
+            <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+              {unreadNotifications.length ? (
+                <button type="button" className="link-action violet"
+                  onClick={() => persistReadIds([...notifications.map((n) => n.id), ...readNotifIds])}>
+                  Marcar todas como lidas
+                </button>
+              ) : null}
+              <button type="button" className="icon-btn plain" aria-label="Fechar notificações"
+                onClick={() => setNotifOpen(false)}><Icon name="x" size={18} /></button>
+            </span>
+          </div>
+          {notifications.length === 0 ? (
+            <div className="notif-empty">
+              <span className="big"><Icon name="bell" size={30} /></span>
+              <strong>Nenhuma notificação ainda</strong>
+              <p>Quando um cliente aprovar um post ou solicitar ajuste pelo Link Mágico, o aviso aparece aqui.</p>
+            </div>
+          ) : (
+            <div className="notif-list">
+              {notifications.slice(0, 30).map((item) => {
+                const unread = !readNotifIds.includes(item.id);
+                const approved = item.event === 'post_approved';
+                const text = notificationText(item);
+                return (
+                  <button key={item.id} type="button"
+                    className={`notif-item${unread ? ' unread' : ''}`}
+                    onClick={() => openNotification(item)}>
+                    <span className={`notif-icon ${approved ? 'ok' : 'adjust'}`}>
+                      <Icon name={approved ? 'check' : 'message'} size={16} />
+                    </span>
+                    <span className="grow">
+                      <strong>{text.title}</strong>
+                      <small>{text.detail}</small>
+                      <small>{relativeTime(item.created_at)} · {formatDate(item.created_at)}</small>
+                    </span>
+                    {unread ? <span className="notif-dot" aria-label="Não lida" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </>) : null}
       <nav className="bottom-nav" aria-label="Módulos">
         {([['dashboard', 'home', 'Início'], ['crm', 'users', 'CRM'],
           ['planejamento', 'calendar', 'Planejar'], ['aprovacoes', 'clipboard', 'Aprovar']] as Array<[View, string, string]>)
@@ -1728,6 +2031,56 @@ export default function GestorPage() {
         </Modal>
       ) : null}
 
+      {deleteClientTarget && (() => {
+        const client = deleteClientTarget;
+        const cascade: Array<[string, number]> = [
+          ['post(s) do planejamento', posts.filter((p) => p.client_id === client.id).length],
+          ['ativo(s) / prompt(s) do cofre', assets.filter((a) => a.client_id === client.id).length],
+          ['registro(s) de métricas', metrics.filter((m) => m.client_id === client.id).length],
+          ['link(s) de aprovação', links.filter((l) => l.client_id === client.id).length],
+          ['comentário(s) de aprovação', comments.filter((c) => c.client_id === client.id).length],
+          ['automação(ões) exclusiva(s) deste cliente', automations.filter((a) => a.client_id === client.id).length],
+        ];
+        const confirmed = deleteConfirmText.trim() === client.name;
+        return (
+          <Modal title={`Excluir ${client.name}?`}
+            subtitle="Essa ação apaga o cliente e tudo dele, sem desfazer."
+            onClose={() => { setDeleteClientTarget(null); setDeleteConfirmText(''); }}>
+            <div className="form">
+              <div className="approval-rule">
+                <strong>Serão apagados junto, em cascata:</strong>
+                <ul className="cascade-list">
+                  {cascade.map(([label, count]) => (
+                    <li key={label}><strong>{count}</strong> {label}</li>
+                  ))}
+                  <li>Briefing, brandbook, contato e checklist de onboarding</li>
+                </ul>
+                <span className="muted">
+                  O link de aprovação deste cliente para de funcionar na hora.
+                  {focusId === client.id ? ' Como ele está em foco, a visão volta para Agência / Geral.' : ''}
+                </span>
+              </div>
+              <label>Para confirmar, digite o nome do cliente: {client.name}
+                <input value={deleteConfirmText} autoComplete="off"
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder={client.name} aria-label="Digite o nome do cliente para confirmar a exclusão" />
+              </label>
+              <div className="modal-actions">
+                <span className="spacer" />
+                <button type="button" className="button ghost"
+                  onClick={() => { setDeleteClientTarget(null); setDeleteConfirmText(''); }}>
+                  Cancelar
+                </button>
+                <button type="button" className="button danger-solid" disabled={!confirmed || busy}
+                  onClick={confirmDeleteClient}>
+                  <Icon name="trash" size={15} /> Excluir {client.name} para sempre
+                </button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
+
       {message ? <div className="toast" role="status">{message}</div> : null}
       {error ? <div className="toast error-toast" role="alert">{error}</div> : null}
       {clientModal && (() => {
@@ -1804,10 +2157,8 @@ export default function GestorPage() {
               </div>
               <div className="modal-actions">
                 {client ? (
-                  <button type="button" className="button danger" onClick={() => {
-                    setClientModal(null);
-                    remove('clients', client.id, `o cliente ${client.name} e todos os dados dele`);
-                  }}>Excluir cliente</button>
+                  <button type="button" className="button danger" onClick={() => askDeleteClient(client)}>
+                    <Icon name="trash" size={15} /> Excluir cliente</button>
                 ) : null}
                 <span className="spacer" />
                 <button type="button" className="button ghost" onClick={() => setClientModal(null)}>Cancelar</button>

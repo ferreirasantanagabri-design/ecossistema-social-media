@@ -31,6 +31,7 @@ const PATHS: Record<string, React.ReactNode> = {
   kanban: (<><rect x="3" y="4" width="5.5" height="16" rx="1.5" /><rect x="9.5" y="4" width="5.5" height="10" rx="1.5" /><rect x="16" y="4" width="5" height="13" rx="1.5" /></>),
   logout: (<><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" /></>),
   pin: (<><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z" /><circle cx="12" cy="10" r="2.6" /></>),
+  bell: (<><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9z" /><path d="M10 20a2.2 2.2 0 0 0 4 0" /></>),
 };
 
 export default function Icon({ name, size = 20 }: { name: string; size?: number }) {

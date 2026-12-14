@@ -31,7 +31,16 @@ Link”): com cliente em foco abre o modal dele; em Agência/Geral abre o
 seletor de cliente. Cards do CRM e do Kanban podem ser arrastados de verdade
 (mouse e toque, pela alça ⠿ ou pressionando e segurando), com fantasma,
 realce da coluna destino, auto-scroll nas bordas, salvamento otimista no
-Supabase e rollback em erro; Voltar/Avançar continuam como alternativa.
+Supabase e rollback em erro. Não há setinhas de etapa: status só muda
+arrastando ou editando o cliente/post. O sino no topo mostra notificações
+quando o cliente aprova ou solicita ajuste pelo link (badge de não lidas,
+painel com marcar todas como lidas e clique que leva à Aprovação; estado
+lido/não lido fica no navegador, sem schema novo; atualização por polling
+leve e ao voltar para a aba). Cliente pode ser editado e excluído livremente
+— excluir pede digitar o nome e mostra o que cai em cascata (posts, ativos,
+métricas, links/comentários de aprovação e automações do cliente). Na
+Início, CRM & Onboarding e Kanban/Pipeline editorial são blocos gráficos
+separados e dinâmicos, respeitando o cliente em foco.
 
 > **Sem migração nova:** esta versão reaproveita integralmente as tabelas e
 > RPCs do SQL já executado. Briefing, brandbook, contato e checklist de
@@ -217,9 +226,11 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
 
 ## Módulos do gestor
 
-- **Dashboard / Visão Agência** — KPIs, próximos conteúdos, atividade recente
-  e importação opcional de dados fictícios de demonstração (um clique, sem
-  duplicar em cliques seguintes).
+- **Dashboard / Visão Agência** — KPIs, blocos gráficos separados de
+  CRM & Onboarding e Kanban/Pipeline editorial, próximos conteúdos, atividade
+  recente e importação opcional de dados fictícios de demonstração (um clique,
+  sem duplicar em cliques seguintes). Sino de notificações no topo para
+  aprovações/ajustes dos clientes pelo link.
 - **CRM & Clientes** — etapas Lead → Renovação, contato/WhatsApp, objetivos,
   público, persona, tom de voz, briefing, brandbook e checklist de onboarding
   com progresso.
@@ -245,4 +256,4 @@ seletor global de cliente com Visão Agência.
 
 1. Testar com um cliente real: gerar o Link Mágico e aprovar pelo celular.
 2. Upload de artes/logos direto para o Supabase Storage.
-3. Notificações (e-mail/WhatsApp) quando o cliente aprovar ou pedir ajuste.
+3. Notificações externas (e-mail/WhatsApp) além do sino no painel.
