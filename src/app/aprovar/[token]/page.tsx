@@ -145,7 +145,7 @@ export default function ApprovalPage() {
                     <span className="badge pink" style={{ marginTop: 8 }}><i />Aguardando Aprovação</span>
                   </div>
                   <PostPreview post={post} clientName={client.name} handle={client.handle}
-                    color={client.color} pinMode={adjusting}
+                    color={client.color} pinMode={adjusting} variant="portal"
                     pins={[
                       ...postComments.filter((c) => c.pin_x !== null)
                         .map((c) => ({ x: c.pin_x as number, y: c.pin_y as number, resolved: c.resolved })),

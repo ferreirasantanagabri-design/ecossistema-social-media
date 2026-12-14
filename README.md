@@ -47,7 +47,17 @@ antes do upload (máx. 1440px, WebP/JPEG mirando menos de 300 KB) para o
 bucket `media` do Supabase Storage, e Configurações → Gestão de Espaço traz
 limpeza manual com prévia/confirmação e rotina automática silenciosa
 (1x/24h) de mídias de posts publicados há +30 dias e links expirados há
-+15 dias.
++15 dias. O preview do post é unificado entre editor, gestor e portal:
+Feed/Carrossel em 1080×1440 (3:4) e Reels/Stories em 9:16; sem arte, o
+cartão navy simulado mostra título/legenda/CTA; com arte real, os textos
+simulados somem e a arte preenche a área — link do Canva (`/view` ou
+`/edit`) vira embed limpo `view?embed` com troca de página por `#1`, `#2`…,
+e imagens diretas aceitam várias URLs separadas por vírgula/linha. O campo
+“Qtd. de páginas/slides” ao lado da URL define o total do Canva (múltiplas
+imagens mandam no total) e é salvo sem SQL novo, num item técnico escondido
+do checklist. Carrossel tem dots, setas, swipe no mobile e selo
+“Carrossel • 1/5 páginas”; no portal, aviso de múltiplas páginas antes de
+aprovar e pin de ajuste por toque parado (arrastar troca de página).
 
 > **Banco:** esta versão reaproveita integralmente as tabelas e RPCs do SQL
 > já executado (briefing/brandbook/onboarding em JSON versionado dentro de
@@ -69,6 +79,7 @@ src/
   components/PostPreview.tsx preview em moldura de celular
   components/controls.tsx    seletores próprios (lista/data/hora/mês/cor)
   components/icons.tsx       ícones outline (linha Lucide)
+  lib/media.ts               arte do post: Canva, imagens, páginas/carrossel
   lib/supabase/              clientes browser/server (só anon key)
   services/                  data (CRUD completo + automações + demo),
                              approvals, storage (upload comprimido +

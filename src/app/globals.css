@@ -389,8 +389,10 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .phone-head strong{font-size:13px;font-weight:800;display:block;line-height:1.25}
 .phone-head small{font-size:11px;color:#6b6b82;margin:0}
 .phone-art{position:relative;display:grid;align-content:space-between;gap:14px;width:100%;
-  aspect-ratio:4/5;border:0;color:#fff;text-align:left;padding:20px;overflow:hidden}
-.phone-art.vertical{aspect-ratio:9/13}
+  aspect-ratio:3/4;border:0;color:#fff;text-align:left;padding:20px;overflow:hidden;
+  touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.phone-art.vertical{aspect-ratio:9/16}
+.phone-art.has-art{padding:0}
 .phone-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .phone-art .art-client{position:relative;z-index:1;font-size:11px;font-weight:800;letter-spacing:.2em;
   text-transform:uppercase;color:rgba(255,255,255,.7)}
@@ -586,9 +588,8 @@ button.client-card,button.kpi{color:var(--text);font:inherit}
   .editor-preview{order:-1}
   .editor-preview .phone{max-width:300px;width:100%}
 }
-.phone-art.square{aspect-ratio:1/1}
-.phone-art.portrait{aspect-ratio:4/5}
-.phone-art.vertical{aspect-ratio:9/14}
+.phone-art{aspect-ratio:3/4}
+.phone-art.vertical{aspect-ratio:9/16}
 .phone-art .art-stage{position:absolute;top:16px;right:16px;z-index:2;background:rgba(17,17,78,.72);
   color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 10px;
   font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
@@ -820,3 +821,58 @@ body.drag-active *{cursor:grabbing!important}
 @media(max-width:767px){
   .upload-box .button{min-height:44px}
 }
+
+/* ---------- arte real + carrossel (editor, gestor e portal) ---------- */
+.art-track{position:absolute;inset:0;display:flex;transition:transform .32s ease}
+.art-slide{position:relative;flex:0 0 100%;width:100%;height:100%;overflow:hidden}
+.art-slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.art-embed{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#11114e}
+.art-touch{position:absolute;inset:0;z-index:2}
+.art-broken{position:absolute;inset:0;z-index:1;display:grid;place-content:center;justify-items:center;
+  gap:8px;padding:24px;text-align:center;font-size:13px;font-weight:700;line-height:1.55;
+  color:rgba(255,255,255,.92)}
+.phone-art .art-stage.left{right:auto;left:12px;top:12px}
+.art-carousel-badge{position:absolute;top:12px;right:12px;z-index:4;background:rgba(17,17,78,.78);
+  color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:5px 11px;
+  font-size:11px;font-weight:800;letter-spacing:.02em;backdrop-filter:blur(4px);pointer-events:none}
+.art-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:5;width:34px;height:34px;
+  border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(17,17,78,.62);color:#fff;
+  display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(4px);
+  transition:opacity .2s ease,background .2s ease}
+.art-arrow:hover:not(:disabled){background:rgba(17,17,78,.85)}
+.art-arrow.prev{left:10px}
+.art-arrow.next{right:10px}
+.art-arrow:disabled{opacity:.28;cursor:default}
+.art-dots{display:flex;justify-content:center;align-items:center;gap:6px;padding:9px 0 1px;background:#fff}
+.art-dots button{width:7px;height:7px;border-radius:999px;border:0;padding:0;cursor:pointer;
+  background:#c9c9de;transition:all .2s ease}
+.art-dots button.active{width:20px;background:var(--accent2)}
+.art-multi-note{margin:0;font-size:12.5px;font-weight:700;color:#5d5d7a;line-height:1.5}
+.art-canva-hint{margin:0;font-size:11.5px;font-weight:600;color:#8a8aa5;line-height:1.5}
+.phone-art .pin{z-index:6}
+.phone-art:focus-visible{outline:2px solid var(--accent2);outline-offset:-2px}
+@media(max-width:767px){
+  .art-arrow{width:38px;height:38px}
+  .art-dots button{width:8px;height:8px}
+  .art-dots button.active{width:22px}
+}
+
+/* campo de páginas/slides ao lado da URL da arte */
+.media-row{display:grid;grid-template-columns:minmax(0,1fr) 148px;gap:12px;align-items:start}
+.media-row textarea{resize:vertical;min-height:44px}
+.pages-stepper{display:flex;align-items:stretch;gap:6px}
+.pages-stepper button{flex:none;width:38px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);font-size:17px;font-weight:800;cursor:pointer;
+  display:grid;place-items:center}
+.pages-stepper button:hover:not(:disabled){border-color:var(--accent2);color:var(--accent2)}
+.pages-stepper button:disabled{opacity:.4;cursor:default}
+.pages-stepper input{width:100%;min-width:0;text-align:center;font-weight:800;
+  -moz-appearance:textfield;appearance:textfield}
+.pages-stepper input::-webkit-outer-spin-button,
+.pages-stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+@media(max-width:767px){
+  .media-row{grid-template-columns:minmax(0,1fr) 132px;gap:9px}
+  .pages-stepper button{width:36px;min-height:44px}
+}
+.phone-art.pin-mode .art-carousel-badge{top:42px}
+.phone-art.pin-mode .art-stage{top:42px}

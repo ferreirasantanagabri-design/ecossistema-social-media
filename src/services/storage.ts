@@ -1,5 +1,6 @@
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import type { Post } from '@/types/domain';
+import { splitMediaUrls } from '@/lib/media';
 
 /** Bucket das artes enviadas pelo gestor. Leitura pública (o portal do
  *  cliente exibe a arte sem login); escrita/remoção só do dono, na
@@ -300,13 +301,19 @@ export interface CleanupLink {
 
 export interface EligibleMedia {
   post: Post;
-  path: string;
+  /** Arquivos do nosso bucket ligados a este post (carrossel pode ter vários). */
+  paths: string[];
+  pathBytes: Record<string, number>;
   bytes: number;
   referenceDate: string;
+  /** media_url que sobra após remover os arquivos (URLs externas ficam). */
+  remainingUrl: string | null;
 }
 
 export interface CleanupAnalysis {
   media: EligibleMedia[];
+  /** Total de arquivos (um post em carrossel pode ter vários). */
+  mediaFiles: number;
   mediaBytes: number;
   tokens: CleanupLink[];
   bucket: BucketStatus;
@@ -339,12 +346,28 @@ export async function analyzeCleanup(
     if (post.status !== 'Publicado' || !post.media_url) continue;
     const referenceDate = postReferenceDate(post);
     if (new Date(referenceDate).getTime() >= cutoff) continue;
-    const path = parseOwnStoragePath(post.media_url, owner);
-    if (!path) { externalMediaKept += 1; continue; }
-    media.push({ post, path, bytes: sizes.get(path) ?? 0, referenceDate });
+    const entries = splitMediaUrls(post.media_url);
+    const ownPaths: string[] = [];
+    const externalEntries: string[] = [];
+    for (const entry of entries) {
+      const path = parseOwnStoragePath(entry, owner);
+      if (path) ownPaths.push(path);
+      else externalEntries.push(entry);
+    }
+    if (externalEntries.length) externalMediaKept += 1;
+    if (!ownPaths.length) continue;
+    const pathBytes: Record<string, number> = {};
+    for (const path of ownPaths) pathBytes[path] = sizes.get(path) ?? 0;
+    media.push({
+      post, paths: ownPaths, pathBytes,
+      bytes: ownPaths.reduce((sum, path) => sum + (pathBytes[path] ?? 0), 0),
+      referenceDate,
+      remainingUrl: externalEntries.length ? externalEntries.join('\n') : null,
+    });
   }
   return {
     media,
+    mediaFiles: media.reduce((sum, item) => sum + item.paths.length, 0),
     mediaBytes: media.reduce((sum, item) => sum + item.bytes, 0),
     tokens: links.filter((link) => isTokenEligible(link, now)),
     bucket,
@@ -370,7 +393,7 @@ export async function runCleanup(analysis: CleanupAnalysis): Promise<CleanupSumm
   let tokensRemoved = 0;
 
   // 1) Arquivos do Storage (em lotes), depois limpa media_url dos posts.
-  const paths = analysis.media.map((item) => item.path);
+  const paths = analysis.media.flatMap((item) => item.paths);
   const confirmedRemoved = new Set<string>();
   const clearPaths = new Set<string>();
   if (paths.length && analysis.bucket.ok) {
@@ -396,15 +419,21 @@ export async function runCleanup(analysis: CleanupAnalysis): Promise<CleanupSumm
     errors.push(analysis.bucket.message);
   }
 
-  const sizeByPath = new Map(analysis.media.map((item) => [item.path, item.bytes]));
-  filesRemoved = analysis.media.filter((item) => confirmedRemoved.has(item.path)).length;
-  bytesFreed = analysis.media
-    .filter((item) => confirmedRemoved.has(item.path))
-    .reduce((sum, item) => sum + (sizeByPath.get(item.path) ?? 0), 0);
+  filesRemoved = paths.filter((path) => confirmedRemoved.has(path)).length;
+  bytesFreed = analysis.media.reduce(
+    (sum, item) => sum + item.paths
+      .filter((path) => confirmedRemoved.has(path))
+      .reduce((inner, path) => inner + (item.pathBytes[path] ?? 0), 0),
+    0,
+  );
 
-  const postsToClear = analysis.media.filter((item) => clearPaths.has(item.path));
+  // Só reescreve o post quando todos os arquivos dele foram tratados;
+  // URLs externas do mesmo post permanecem em remainingUrl.
+  const postsToClear = analysis.media.filter(
+    (item) => item.paths.every((path) => clearPaths.has(path)),
+  );
   const updates = await Promise.allSettled(postsToClear.map((item) => (
-    sb.from('posts').update({ media_url: null }).eq('id', item.post.id)
+    sb.from('posts').update({ media_url: item.remainingUrl }).eq('id', item.post.id)
   )));
   updates.forEach((result, index) => {
     if (result.status === 'fulfilled' && !result.value.error) postsCleaned += 1;

@@ -16,6 +16,9 @@ import {
   type CleanupAnalysis, type CleanupLink, type CleanupSummary,
 } from '@/services/storage';
 import Icon from '@/components/icons';
+import {
+  MAX_PAGES, clampPages, mediaTextLines, resolvePostMedia, visibleChecklist, withPostPages,
+} from '@/lib/media';
 import { ColorControl, DateControl, MonthControl, SelectControl, TimeControl } from '@/components/controls';
 import {
   AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, CLIENT_STAGES, DEFAULT_ONBOARDING, FORMATS, NETWORKS,
@@ -106,7 +109,7 @@ function toLocalInput(iso: string | null): string {
 export interface PostDraft {
   clientId: string; title: string; status: PostStatus; network: string; format: string;
   date: string; time: string; caption: string; hashtags: string; cta: string;
-  mediaUrl: string; checklist: string;
+  mediaUrl: string; pages: number; checklist: string;
 }
 
 function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, onDelete, onSave }: {
@@ -120,7 +123,9 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
     network: post?.network ?? 'Instagram', format: post?.format ?? 'Carrossel',
     date: initialLocal.slice(0, 10), time: initialLocal.slice(11, 16),
     caption: post?.caption ?? '', hashtags: post?.hashtags ?? '', cta: post?.cta ?? '',
-    mediaUrl: post?.media_url ?? '', checklist: (post?.checklist ?? []).join('\n'),
+    mediaUrl: post?.media_url ?? '',
+    pages: resolvePostMedia(post?.media_url, post?.checklist).totalPages,
+    checklist: visibleChecklist(post?.checklist).join('\n'),
   });
   const [formError, setFormError] = useState('');
   const set = <K extends keyof PostDraft>(key: K, value: PostDraft[K]) =>
@@ -129,11 +134,20 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
   const previewClient = clients.find((c) => c.id === draft.clientId) ?? null;
   const previewColor = previewClient?.color ?? '#11114e';
   const previewLogo = previewClient ? parseClientMeta(previewClient.notes).logoUrl : undefined;
-  let previewMedia: string | null = null;
-  try {
-    const url = new URL(draft.mediaUrl.trim());
-    if (url.protocol === 'http:' || url.protocol === 'https:') previewMedia = url.toString();
-  } catch { previewMedia = null; }
+  const draftMedia = resolvePostMedia(draft.mediaUrl, null, draft.pages);
+  const effectivePages = draftMedia.totalPages;
+  function handleMediaUrl(value: string) {
+    setDraft((d) => {
+      const before = resolvePostMedia(d.mediaUrl, null, d.pages);
+      const after = resolvePostMedia(value, null, d.pages);
+      let pages = d.pages;
+      if (after.kind === 'images' && after.urls.length > 1) pages = after.urls.length;
+      else if (before.kind === 'images' && before.urls.length > 1 && after.kind !== 'images') pages = 1;
+      else if (after.kind === 'images' && after.urls.length === 1
+        && before.kind === 'images' && before.urls.length > 1) pages = 1;
+      return { ...d, mediaUrl: value, pages };
+    });
+  }
   const previewScheduled = draft.date
     ? new Date(`${draft.date}T${draft.time || '00:00'}:00`).toISOString() : null;
   const previewDateLabel = draft.date && draft.time
@@ -151,7 +165,14 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
         if (draft.date && !draft.time) { setFormError('Escolha também a hora — ou limpe a data para deixar o post sem agendamento.'); return; }
         if (!draft.date && draft.time) { setFormError('Escolha também a data — ou limpe a hora para deixar o post sem agendamento.'); return; }
         setFormError('');
-        onSave(draft);
+        onSave({
+          ...draft,
+          pages: effectivePages,
+          checklist: withPostPages(
+            draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
+            effectivePages,
+          ).join('\n'),
+        });
       }}>
         <label>Título *<input name="title" required value={draft.title}
           onChange={(e) => set('title', e.target.value)}
@@ -191,16 +212,41 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
             placeholder="Ex.: Chame no WhatsApp" /></label>
         </div>
         <div className="form" style={{ gap: 8 }}>
-          <label>Arte do post
-            <input name="mediaUrl" type="url" value={draft.mediaUrl}
-              onChange={(e) => set('mediaUrl', e.target.value)}
-              placeholder="URL da imagem (Drive, Canva exportado, etc.)" />
-          </label>
+          <div className="media-row">
+            <label>Arte (URL da imagem ou link do Canva)
+              <textarea name="mediaUrl" rows={2} value={draft.mediaUrl}
+                onChange={(e) => handleMediaUrl(e.target.value)}
+                placeholder={'Link do Canva (view ou edit) ou URLs de imagem — várias separadas por vírgula ou linha'} />
+            </label>
+            <label>Qtd. de páginas/slides
+              <span className="pages-stepper">
+                <button type="button" aria-label="Diminuir páginas"
+                  disabled={effectivePages <= 1}
+                  onClick={() => set('pages', clampPages(effectivePages - 1))}>−</button>
+                <input name="pages" type="number" inputMode="numeric"
+                  min={1} max={MAX_PAGES} value={effectivePages}
+                  aria-label="Quantidade de páginas ou slides"
+                  onChange={(e) => set('pages', clampPages(Number(e.target.value) || 1))} />
+                <button type="button" aria-label="Aumentar páginas"
+                  disabled={effectivePages >= MAX_PAGES}
+                  onClick={() => set('pages', clampPages(effectivePages + 1))}>+</button>
+              </span>
+            </label>
+          </div>
+          <p className="muted small" style={{ margin: 0 }}>
+            {draftMedia.kind === 'canva'
+              ? `Link do Canva reconhecido — o preview usa a incorporação limpa (view?embed) com ${effectivePages} página(s). Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.`
+              : draftMedia.kind === 'images' && draftMedia.urls.length > 1
+                ? `${draftMedia.urls.length} imagens detectadas — o carrossel segue essa quantidade.`
+                : draftMedia.kind === 'invalid'
+                  ? 'Não reconheci esse link. Use um link do Canva, imagem direta (.jpg, .png, .webp) ou várias URLs separadas por vírgula/linha.'
+                  : 'Feed e Carrossel em 1080×1440 (3:4); Reels/Stories em 9:16. Sem arte, o preview mostra o cartão simulado.'}
+          </p>
           <ImageUpload folder="posts" disabled={busy}
-            onUploaded={(url) => set('mediaUrl', url)} />
+            onUploaded={(url) => setDraft((d) => ({ ...d, mediaUrl: url, pages: 1 }))} />
           {draft.mediaUrl ? (
             <button type="button" className="link-action violet" style={{ justifySelf: 'start' }}
-              onClick={() => set('mediaUrl', '')}>
+              onClick={() => setDraft((d) => ({ ...d, mediaUrl: '', pages: 1 }))}>
               Remover arte
             </button>
           ) : null}
@@ -230,10 +276,15 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
             caption: draft.caption.trim() || 'A legenda que o cliente vai aprovar aparece aqui.',
             hashtags: draft.hashtags.trim() || '#socialmedia',
             cta: draft.cta.trim() || 'Chame no WhatsApp',
-            media_url: previewMedia,
-            checklist: draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
+            media_url: draft.mediaUrl.trim() || null,
+            checklist: withPostPages(
+              draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
+              effectivePages,
+            ),
             created_at: post?.created_at ?? '', updated_at: post?.updated_at ?? '',
           }}
+          variant="editor"
+          pagesOverride={effectivePages}
           dateLabel={previewDateLabel}
           clientName={previewClient?.name ?? 'Cliente'}
           handle={previewClient?.handle}
@@ -890,7 +941,7 @@ export default function GestorPage() {
       p.caption ? `Legenda: ${p.caption}` : '',
       p.hashtags ? `Hashtags: ${p.hashtags}` : '',
       p.cta ? `CTA: ${p.cta}` : '',
-      p.media_url ? `Arte: ${p.media_url}` : '',
+      ...mediaTextLines(p),
     ].filter(Boolean).join('\n'));
     return `Olá, ${client.name}! ✨\n\nEstes conteúdos estão aguardando sua aprovação:\n\n${blocks.join('\n\n')}\n\nÉ só aprovar ou pedir ajuste pelo link que vou te enviar. Obrigado!`;
   }
@@ -927,7 +978,7 @@ export default function GestorPage() {
       );
     }
     const openComment = comments.find((c) => c.post_id === post.id && !c.resolved);
-    const checklist = post.checklist ?? [];
+    const checklist = visibleChecklist(post.checklist);
     return (
       <div>
         <button type="button" className="post-mini"
@@ -1561,7 +1612,7 @@ export default function GestorPage() {
                       <span style={{ fontSize: 14 }} className={isLate(post) ? 'late' : undefined}>
                         {formatDate(post.scheduled_at)}{isLate(post) ? ' · atrasado' : ''}</span>
                       <StatusBadge status={post.status} />
-                      <span className="muted small">{(post.checklist ?? []).length} item(ns)</span>
+                      <span className="muted small">{visibleChecklist(post.checklist).length} item(ns)</span>
                     </button>
                   ))}
                 </div>
@@ -2167,7 +2218,7 @@ export default function GestorPage() {
                 <article className="kpi">
                   <small>Arquivos elegíveis</small>
                   <strong style={{ color: 'var(--accent2)' }}>
-                    {cleanupAnalysis ? cleanupAnalysis.media.length : '—'}
+                    {cleanupAnalysis ? cleanupAnalysis.mediaFiles : '—'}
                   </strong>
                   <span className="hint">
                     {cleanupAnalysis
@@ -2434,7 +2485,7 @@ export default function GestorPage() {
           <div className="form">
             <div className="approval-rule">
               <strong>
-                Serão removidos {cleanupAnalysis.media.length} arquivo(s) de arte
+                Serão removidos {cleanupAnalysis.mediaFiles} arquivo(s) de arte
                 {cleanupAnalysis.mediaBytes ? ` (≈ ${formatBytes(cleanupAnalysis.mediaBytes)})` : ''}
                 {' '}e {cleanupAnalysis.tokens.length} link(s) mágico(s) expirado(s)/revogado(s).
               </strong>
