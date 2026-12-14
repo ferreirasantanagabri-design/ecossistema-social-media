@@ -292,7 +292,7 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   SQL novo). Opções: Instagram, TikTok, LinkedIn, YouTube (player horizontal
   16:9), Shorts (YouTube) (sempre vertical 9:16) e Facebook. Threads saiu
   das opções: posts antigos com Threads são lidos como Instagram. O preview
-  alterna o layout a cada 4 segundos, com pílulas centralizadas no topo para
+  alterna o layout a cada 5 segundos, com pílulas centralizadas no topo para
   fixar uma rede; hover, toque, carrossel e pin pausam a rotação (retoma após
   alguns segundos sem interação) e `prefers-reduced-motion` desliga a rotação.
   URL direta de vídeo (.mp4/.mov/.webm) toca de verdade no mockup (mudo, em
@@ -309,7 +309,10 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   quantidade libera as bolinhas e o selo "Carrossel • 1/5 páginas". O botão
   de expandir no canto da arte abre o design em tela cheia (bolinhas, setas,
   swipe, pin no modo ajuste, Aprovar/Solicitar Ajuste no rodapé do portal,
-  fechar no X/Esc).
+  fechar no X/Esc). Os controles sobre a arte (selo de página, setas,
+  expandir e bolinhas) são extremamente discretos e translúcidos — vidro
+  fosco leve e círculo visual pequeno, com alvo de toque de 44px mantido;
+  ganham um pouco de presença ao passar o mouse/focar a arte.
 - **Toolbar do Canva recortada** — a barra de controles interna do embed
   (progresso, setas, zoom e o degradê escuro sobre a base da arte) é UI do
   iframe cross-origin e não pode ser removida por CSS/JS externo. O iframe é

@@ -1044,3 +1044,60 @@ body.drag-active *{cursor:grabbing!important}
 .phone-art{--canva-toolbar-crop:96px}
 .phone-art .art-embed{inset:auto;left:0;top:calc(-1 * var(--canva-toolbar-crop));
   width:100%;height:calc(100% + 2 * var(--canva-toolbar-crop))}
+
+/* ---------- controles sobre a arte: extremamente discretos ---------- */
+/* Selo de página, setas e expandir em vidro fosco bem translúcido e
+   menores, para praticamente não interferir no design. O botão continua
+   com alvo de toque de 44px; só o círculo VISUAL (::before) é pequeno
+   (28px) e translúcido. Hover/foco na arte ganha um pouco de presença
+   para descoberta e volta ao discreto ao sair. */
+.art-carousel-badge{top:8px;right:8px;padding:2.5px 7px;font-size:9.5px;font-weight:700;
+  background:rgba(17,17,78,.30);border:1px solid rgba(255,255,255,.20);
+  color:rgba(255,255,255,.94);backdrop-filter:blur(6px) saturate(1.2);
+  box-shadow:none;transition:background .25s ease,opacity .25s ease}
+.art-arrow,.art-expand{background:transparent;border:0;box-shadow:none;
+  width:44px;height:44px;color:rgba(255,255,255,.92);
+  transition:opacity .25s ease}
+.art-arrow::before,.art-expand::before{content:'';position:absolute;inset:8px;
+  border-radius:50%;background:rgba(17,17,78,.30);
+  border:1px solid rgba(255,255,255,.20);
+  backdrop-filter:blur(6px) saturate(1.2);
+  transition:background .25s ease,transform .25s ease}
+.art-arrow svg,.art-expand svg{position:relative;z-index:1;width:15px;height:15px;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.art-expand svg{width:13px;height:13px}
+.art-arrow.prev{left:2px}.art-arrow.next{right:2px}
+.phone-art.layout-tiktok .art-arrow.next,.phone-art.layout-shorts .art-arrow.next{right:52px}
+.art-expand{right:4px;bottom:4px}
+.art-arrow:hover:not(:disabled),.art-expand:hover{background:transparent}
+.art-arrow:disabled{opacity:.35}
+.art-arrow:disabled::before{background:rgba(17,17,78,.16)}
+/* presença temporária ao passar o mouse / focar a arte */
+.phone-art:hover .art-carousel-badge,.phone-art:focus-within .art-carousel-badge{
+  background:rgba(17,17,78,.48)}
+.phone-art:hover .art-arrow::before,.phone-art:hover .art-expand::before,
+.phone-art:focus-within .art-arrow::before,.phone-art:focus-within .art-expand::before{
+  background:rgba(17,17,78,.48)}
+.art-arrow:hover:not(:disabled)::before,.art-expand:hover::before{
+  background:rgba(17,17,78,.62);transform:scale(1.06)}
+.art-arrow:focus-visible,.art-expand:focus-visible{outline:2px solid rgba(255,255,255,.85);
+  outline-offset:-6px;border-radius:50%}
+/* bolinhas discretas (alvo de toque continua 40px de altura) */
+.art-dots button span{width:5px;height:5px;background:#d4d4e6;opacity:.75}
+.art-dots button.active span{width:14px;opacity:.9}
+.art-dots.dark button span{background:rgba(255,255,255,.32)}
+.art-dots.dark button.active span{background:rgba(255,255,255,.85)}
+/* fechar da tela cheia no mesmo espírito discreto */
+.art-fullscreen-close{width:40px;height:40px;background:rgba(255,255,255,.05);
+  border-color:rgba(255,255,255,.18);color:rgba(255,255,255,.85)}
+.art-fullscreen-close:hover{background:rgba(255,255,255,.14)}
+@media(hover:none){
+  /* sem hover (mobile): um tiquinho mais de presença para o cliente
+     enxergar os controles sem poluir a arte */
+  .art-carousel-badge{background:rgba(17,17,78,.38)}
+  .art-arrow::before,.art-expand::before{background:rgba(17,17,78,.38)}
+}
+@media(prefers-reduced-motion:reduce){
+  .art-carousel-badge,.art-arrow,.art-expand,
+  .art-arrow::before,.art-expand::before{transition:none}
+}

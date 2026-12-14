@@ -58,7 +58,7 @@ function resolveCanvaShortLink(shortUrl: string): Promise<string> {
   canvaResolveCache.set(shortUrl, promise);
   return promise;
 }
-const ROTATE_MS = 4000;
+const ROTATE_MS = 5000;
 const PAUSE_INTERACTION_MS = 8000;
 const PAUSE_MANUAL_MS = 12000;
 
@@ -78,7 +78,7 @@ function layoutFor(network: string): Layout {
  * - Arte real Canva/imagens/vídeo ou cartão navy simulado sem arte.
  * - Feed/Carrossel 1080×1440 (3:4); Reels/Stories/TikTok/Shorts 9:16;
  *   YouTube horizontal 16:9.
- * - Várias redes: alterna o layout do mockup a cada 4s (fade/slide),
+ * - Várias redes: alterna o layout do mockup a cada 5s (fade/slide),
  *   com pílulas no topo; hover, toque, carrossel, pin ou clique numa
  *   rede pausam a rotação para não atrapalhar a leitura.
  * - Carrossel (>1 página): dots, setas, swipe e selo “Carrossel • 1/5”.
@@ -194,7 +194,7 @@ export default function PostPreview({
     return () => query.removeEventListener('change', onChange);
   }, []);
 
-  // Rotação automática entre redes a cada 4s, pausada por hover/interação.
+  // Rotação automática entre redes a cada 5s, pausada por hover/interação.
   useEffect(() => {
     if (networks.length <= 1 || reducedMotion || hover) return undefined;
     const delay = Math.max(ROTATE_MS, pauseUntil - Date.now());
