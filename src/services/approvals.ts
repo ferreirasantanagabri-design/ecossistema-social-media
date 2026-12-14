@@ -1,0 +1,54 @@
+import { getSupabaseBrowser } from '@/lib/supabase/browser';
+import type { ApprovalBundle } from '@/types/domain';
+
+function randomToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Gera um link novo e revoga os anteriores daquele cliente. O token puro nunca vai ao banco. */
+export async function generateApprovalLink(clientId: string, daysValid = 30): Promise<string> {
+  const supabase = getSupabaseBrowser();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('Faça login para gerar o link.');
+  const token = randomToken();
+  const tokenHash = await sha256Hex(token);
+  const now = new Date().toISOString();
+  const { error: revokeError } = await supabase.from('approval_links')
+    .update({ revoked_at: now }).eq('client_id', clientId).is('revoked_at', null);
+  if (revokeError) throw revokeError;
+  const expires = new Date(Date.now() + daysValid * 24 * 60 * 60 * 1000).toISOString();
+  const { error } = await supabase.from('approval_links').insert({
+    owner_id: auth.user.id, client_id: clientId, token_hash: tokenHash, expires_at: expires,
+  });
+  if (error) throw error;
+  const base = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, '');
+  return `${base}/aprovar/${token}`;
+}
+
+export async function getApprovalBundle(token: string): Promise<ApprovalBundle> {
+  const { data, error } = await getSupabaseBrowser().rpc('get_approval_bundle', { p_token: token });
+  if (error) throw error;
+  return data as ApprovalBundle;
+}
+export async function approvePostByToken(token: string, postId: string): Promise<void> {
+  const { error } = await getSupabaseBrowser().rpc('approve_post_by_token', {
+    p_token: token, p_post_id: postId,
+  });
+  if (error) throw error;
+}
+export async function requestAdjustmentByToken(
+  token: string, postId: string, comment: string,
+  pin?: { x: number; y: number } | null,
+): Promise<void> {
+  const { error } = await getSupabaseBrowser().rpc('request_adjustment_by_token', {
+    p_token: token, p_post_id: postId, p_comment: comment,
+    p_pin_x: pin?.x ?? null, p_pin_y: pin?.y ?? null,
+  });
+  if (error) throw error;
+}
