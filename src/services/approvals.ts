@@ -52,3 +52,16 @@ export async function requestAdjustmentByToken(
   });
   if (error) throw error;
 }
+
+export async function listApprovalLinks() {
+  const { data, error } = await getSupabaseBrowser().from('approval_links')
+    .select('id,owner_id,client_id,expires_at,revoked_at,last_used_at,created_at,updated_at')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+export async function revokeApprovalLinks(clientId: string): Promise<void> {
+  const { error } = await getSupabaseBrowser().from('approval_links')
+    .update({ revoked_at: new Date().toISOString() }).eq('client_id', clientId).is('revoked_at', null);
+  if (error) throw error;
+}

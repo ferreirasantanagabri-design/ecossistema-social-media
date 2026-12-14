@@ -1,18 +1,20 @@
 # Ecossistema Social Media — pacote externo Next.js + Supabase
 
-Este pacote é a base externa e publicável do Ecossistema Social Media: área do
-gestor com login, clientes, posts, ativos/prompts, métricas mensais e portal
-público de aprovação por Link Mágico em `/aprovar/[token]`, sem senha para o
-cliente e sem expor dados de outros clientes.
+Este pacote é o Ecossistema Social Media externo e publicável, com a
+experiência completa portada para Next.js + Supabase: Dashboard/Visão Agência,
+CRM/onboarding/briefing/brandbook, planejamento em calendário mensal/semanal
+(domingo primeiro), kanban arrastável e lista, editor completo de post,
+aprovações com Link Mágico para WhatsApp, cofre de ativos e prompts, métricas
+com resumo executivo e automações Se → Então que disparam no fluxo. O portal
+público em `/aprovar/[token]` funciona sem senha para o cliente e sem expor
+dados de outros clientes.
 
-> Importante: este pacote **não** é uma cópia pixel a pixel de toda a
-> demonstração interna do Muse. O que está funcional aqui é o núcleo real
-> para publicar: login do gestor, cadastro/listagem de clientes, cadastro de
-> posts e troca de status, geração/regeneração do link de aprovação, ativos e
-> métricas simples, e o portal público completo de aprovação. CRM visual
-> completo, calendário/kanban arrastável, cofre avançado, relatórios ricos e
-> motor visual de automações são estrutura pronta para expandir sobre os
-> serviços e tabelas já criados — não estão fingidos como prontos.
+> **Sem migração nova:** esta versão reaproveita integralmente as tabelas e
+> RPCs do SQL já executado. Briefing, brandbook, contato e checklist de
+> onboarding ficam em JSON versionado dentro de `clients.notes`; automações
+> usam `automations` + `activity`. Quem já rodou o SQL não precisa rodar nada
+> de novo. Artes e logos entram por URL; upload via Supabase Storage é a
+> próxima evolução.
 
 ## Estrutura
 
@@ -21,12 +23,12 @@ src/
   app/
     page.tsx                 página inicial
     login/page.tsx           login do gestor (Supabase Auth)
-    gestor/page.tsx          área do gestor
+    gestor/page.tsx          ecossistema completo do gestor (7 módulos)
     aprovar/[token]/page.tsx portal público do cliente (sem login)
   components/PostPreview.tsx preview do post
   lib/supabase/              clientes browser/server (só anon key)
-  services/                  clients, posts, approvals, assets, metrics,
-                             automations, auth — queries só aqui
+  services/                  data (CRUD completo + automações + demo),
+                             approvals, auth e serviços por entidade
   types/domain.ts            tipos e status oficiais
 supabase/
   schema.sql                 SQL completo para colar no Supabase
@@ -180,9 +182,34 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
 - **Mudei variável e nada mudou** — variável de ambiente só entra em deploy
   novo: Deployments > ⋯ > Redeploy.
 
+## Módulos do gestor
+
+- **Dashboard / Visão Agência** — KPIs, próximos conteúdos, atividade recente
+  e importação opcional de dados fictícios de demonstração (um clique, sem
+  duplicar em cliques seguintes).
+- **CRM & Clientes** — etapas Lead → Renovação, contato/WhatsApp, objetivos,
+  público, persona, tom de voz, briefing, brandbook e checklist de onboarding
+  com progresso.
+- **Planejamento** — calendário mensal e semanal começando no domingo,
+  kanban com arrastar entre as 9 etapas, lista, busca e editor completo de
+  post (rede, formato, data/hora, legenda, hashtags, CTA, arte por URL e
+  checklist de produção).
+- **Aprovações** — modal Gerar Link de Aprovação (WhatsApp) com copiar link,
+  copiar mensagem pronta, copiar texto de aprovação, regenerar e revogar;
+  comentários do cliente com ponto na arte e marcar como resolvido.
+- **Cofre & Prompts** — brandbook, logos, referências, artes por URL e
+  prompts de IA por cliente, com busca e copiar.
+- **Métricas** — CRUD mensal, evolução do alcance em barras, resumo executivo
+  copiável e imprimir/salvar PDF.
+- **Automações** — regras Se → Então por cliente ou para todos, com disparo
+  real nos eventos do fluxo (post criado, mudança de etapa, aprovação, ajuste,
+  cliente criado, métricas salvas) e histórico de disparos.
+
+Sidebar retrátil no desktop, navegação inferior no mobile, modo claro/escuro e
+seletor global de cliente com Visão Agência.
+
 ## Próximos passos sugeridos
 
-1. Publicar e testar com um cliente fictício em aba anônima.
-2. Trocar o nome/cor da página inicial pela identidade da sua agência.
-3. Expandir, nesta ordem: calendário/kanban do gestor, CRM de leads,
-   relatórios com gráficos, automações e upload de artes no Supabase Storage.
+1. Testar com um cliente real: gerar o Link Mágico e aprovar pelo celular.
+2. Upload de artes/logos direto para o Supabase Storage.
+3. Notificações (e-mail/WhatsApp) quando o cliente aprovar ou pedir ajuste.
