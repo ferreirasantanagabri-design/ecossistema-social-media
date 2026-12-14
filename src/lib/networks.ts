@@ -7,6 +7,9 @@ export function parseNetworks(network: string | null | undefined): string[] {
   const list = (network ?? '')
     .split(',')
     .map((n) => n.trim())
+    // Threads saiu das opções (2026-12-14): posts antigos com Threads são
+    // lidos como Instagram (mesmo layout) e regravados assim ao salvar.
+    .map((n) => (n === 'Threads' ? 'Instagram' : n === 'Shorts' ? 'Shorts (YouTube)' : n))
     .filter(Boolean);
   const unique = [...new Set(list)];
   return unique.length ? unique : ['Instagram'];
@@ -28,10 +31,15 @@ export const NETWORK_ICON: Record<string, string> = {
   TikTok: 'tiktok',
   LinkedIn: 'linkedin',
   YouTube: 'youtube',
+  'Shorts (YouTube)': 'shorts',
   Facebook: 'facebook',
-  Threads: 'threads',
 };
 
 export function networkIcon(network: string): string {
   return NETWORK_ICON[network] ?? 'globe';
+}
+
+/** Nome curto para pílulas/resumos apertados: "Shorts (YouTube)" → "Shorts". */
+export function networkShortLabel(network: string): string {
+  return network === 'Shorts (YouTube)' ? 'Shorts' : network;
 }

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './icons';
 
-export type ControlOption = { value: string; label: string; color?: string; hint?: string };
+export type ControlOption = { value: string; label: string; color?: string; hint?: string; icon?: string; shortLabel?: string };
 
 function useFloating(open: boolean, panelHeight: number, minWidth = 0) {
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -129,6 +129,94 @@ export function SelectControl({
               {option.value === current ? <Icon name="check" size={16} /> : null}
             </button>
           ))}
+        </div>, document.body) : null}
+    </span>
+  );
+}
+
+/**
+ * Seletor múltiplo no mesmo formato do SelectControl (campo fechado com
+ * chevron + painel flutuante), mas marcando várias opções sem fechar o
+ * painel a cada marcação. Mínimo de 1 opção sempre selecionada.
+ */
+export function MultiSelectControl({
+  values, onChange, options, ariaLabel, footerHint,
+}: {
+  values: string[]; onChange: (values: string[]) => void;
+  options: ControlOption[]; ariaLabel?: string; footerHint?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const { anchorRef, panelRef, style, theme } = useFloating(open, 380, 260);
+  useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
+  const selected = options.filter((o) => values.includes(o.value));
+  // Campo é meia largura: logos mostram quais são; texto resume sem truncar feio.
+  const summary = selected.length <= 1
+    ? (selected[0]?.shortLabel ?? selected[0]?.label ?? '')
+    : `${selected[0].shortLabel ?? selected[0].label} +${selected.length - 1}`;
+
+  function toggle(value: string) {
+    if (values.includes(value)) {
+      if (values.length <= 1) return; // mínimo 1
+      onChange(values.filter((v) => v !== value));
+    } else {
+      // Mantém a ordem das opções, não a ordem de marcação.
+      onChange(options.map((o) => o.value).filter((v) => v === value || values.includes(v)));
+    }
+  }
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) { setOpen(true); return; }
+      setActive((a) => (a + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length);
+    } else if ((event.key === 'Enter' || event.key === ' ') && open) {
+      event.preventDefault();
+      const option = options[active];
+      if (option) toggle(option.value);
+    }
+  }
+
+  return (
+    <span className="control-wrap">
+      <button
+        ref={anchorRef} type="button" className={`control-button${open ? ' open' : ''}`}
+        aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel}
+        title={selected.map((o) => o.label).join(' + ')}
+        onClick={() => setOpen((o) => !o)} onKeyDown={onKeyDown}
+      >
+        <span className="control-icons" aria-hidden="true">
+          {selected.map((o) => (o.icon ? <Icon key={o.value} name={o.icon} size={15} /> : null))}
+        </span>
+        <span className="control-value">{summary}</span>
+        <span className="control-chevron"><Icon name="chevron" size={16} /></span>
+      </button>
+      {open ? createPortal(
+        <div ref={panelRef} className="control-panel" style={style} data-theme={theme}
+          role="listbox" aria-multiselectable="true" aria-label={ariaLabel}>
+          {options.map((option, index) => {
+            const isSelected = values.includes(option.value);
+            return (
+              <button
+                key={option.value} type="button" role="option" aria-selected={isSelected}
+                className={`control-option${isSelected ? ' selected' : ''}${index === active ? ' active' : ''}`}
+                onMouseEnter={() => setActive(index)}
+                onClick={() => toggle(option.value)}
+              >
+                {option.icon ? <Icon name={option.icon} size={17} /> : null}
+                <span className="grow">{option.label}{option.hint ? <small>{option.hint}</small> : null}</span>
+                <span className={`control-check${isSelected ? ' on' : ''}`} aria-hidden="true">
+                  {isSelected ? <Icon name="check" size={12} /> : null}
+                </span>
+              </button>
+            );
+          })}
+          <div className="control-panel-foot">
+            <span>{footerHint ?? 'Pode marcar várias.'}</span>
+            <button type="button" className="control-done"
+              onClick={() => { setOpen(false); anchorRef.current?.focus(); }}>
+              Concluir
+            </button>
+          </div>
         </div>, document.body) : null}
     </span>
   );

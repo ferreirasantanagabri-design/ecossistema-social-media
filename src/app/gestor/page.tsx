@@ -19,8 +19,8 @@ import Icon from '@/components/icons';
 import {
   MAX_PAGES, clampPages, mediaTextLines, resolvePostMedia, visibleChecklist, withPostPages,
 } from '@/lib/media';
-import { ColorControl, DateControl, MonthControl, SelectControl, TimeControl } from '@/components/controls';
-import { joinNetworks, networkIcon, networkLabel, parseNetworks } from '@/lib/networks';
+import { ColorControl, DateControl, MonthControl, MultiSelectControl, SelectControl, TimeControl } from '@/components/controls';
+import { joinNetworks, networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/lib/networks';
 import {
   AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, CLIENT_STAGES, DEFAULT_ONBOARDING, FORMATS, NETWORKS,
   POST_STATUSES, parseClientMeta, serializeClientMeta,
@@ -187,29 +187,16 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
             onChange={(v) => set('status', v as PostStatus)}
             options={POST_STATUSES.map((status) => ({ value: status, label: status, color: STATUS_COLOR[status] }))} /></label>
         </div>
-        <div className="form" style={{ gap: 7 }}>
-          <span className="field-label">Redes sociais <span className="muted" style={{ fontWeight: 600, textTransform: 'none', letterSpacing: 0 }}>(pode marcar várias — o preview alterna entre elas)</span></span>
-          <div className="network-chips" role="group" aria-label="Redes sociais do post">
-            {NETWORKS.map((n) => {
-              const selected = parseNetworks(draft.network);
-              const active = selected.includes(n);
-              return (
-                <button key={n} type="button" aria-pressed={active}
-                  className={active ? 'active' : ''}
-                  onClick={() => {
-                    const next = active
-                      ? selected.filter((x) => x !== n)
-                      : [...selected, n];
-                    if (next.length) set('network', joinNetworks(next));
-                  }}>
-                  <Icon name={networkIcon(n)} size={15} />{n}
-                  {active ? <span className="chip-check" aria-hidden="true">✓</span> : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
         <div className="row">
+          <label>Redes sociais<MultiSelectControl ariaLabel="Redes sociais do post"
+            values={parseNetworks(draft.network)}
+            onChange={(values) => set('network', joinNetworks(values))}
+            footerHint="Pode marcar várias — o preview alterna entre elas."
+            options={NETWORKS.map((n) => ({
+              value: n, label: n, icon: networkIcon(n), shortLabel: networkShortLabel(n),
+              hint: n === 'Shorts (YouTube)' ? 'Vídeo vertical 9:16'
+                : n === 'YouTube' ? 'Player horizontal 16:9' : undefined,
+            }))} /></label>
           <label>Formato<SelectControl ariaLabel="Formato" value={draft.format}
             onChange={(v) => set('format', v)}
             options={FORMATS.map((n) => ({ value: n, label: n }))} /></label>

@@ -5,7 +5,7 @@ import type { Post } from '@/types/domain';
 import {
   canvaEmbedUrl, isCarouselFormat, isVideoFormat, isVideoUrl, resolvePostMedia, visibleChecklist,
 } from '@/lib/media';
-import { networkIcon, parseNetworks } from '@/lib/networks';
+import { networkIcon, networkShortLabel, parseNetworks } from '@/lib/networks';
 import Icon from './icons';
 
 export function formatDate(value: string | null): string {
@@ -63,14 +63,13 @@ const PAUSE_MANUAL_MS = 12000;
 
 type Layout = 'instagram' | 'tiktok' | 'linkedin' | 'facebook' | 'shorts' | 'youtube';
 
-function layoutFor(network: string, format: string): Layout {
+function layoutFor(network: string): Layout {
   if (network === 'TikTok') return 'tiktok';
   if (network === 'LinkedIn') return 'linkedin';
   if (network === 'Facebook') return 'facebook';
-  if (network === 'YouTube') {
-    return format === 'Reels' || format === 'Stories' ? 'shorts' : 'youtube';
-  }
-  return 'instagram'; // Instagram, Threads e qualquer outra: modelo atual
+  if (network === 'Shorts (YouTube)') return 'shorts'; // sempre vertical 9:16
+  if (network === 'YouTube') return 'youtube'; // sempre player horizontal 16:9
+  return 'instagram'; // Instagram e qualquer outra: modelo atual
 }
 
 /**
@@ -114,14 +113,15 @@ export default function PostPreview({
   const [canvaResolution, setCanvaResolution] = useState<CanvaResolution>({ status: 'loading' });
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const artRef = useRef<HTMLDivElement>(null);
+  const pillsRef = useRef<HTMLDivElement>(null);
 
   const activeNetwork = networks[Math.min(activeIdx, networks.length - 1)] ?? 'Instagram';
-  const layout = layoutFor(activeNetwork, post.format);
+  const layout = layoutFor(activeNetwork);
   const verticalFormat = post.format === 'Reels' || post.format === 'Stories';
-  const ratioClass = layout === 'tiktok' || layout === 'shorts' || verticalFormat
-    ? 'vertical'
-    : layout === 'youtube'
-      ? 'wide'
+  const ratioClass = layout === 'youtube'
+    ? 'wide'
+    : layout === 'tiktok' || layout === 'shorts' || verticalFormat
+      ? 'vertical'
       : layout === 'linkedin' && post.format === 'Vídeo'
         ? 'ratio-43'
         : '';
@@ -192,6 +192,15 @@ export default function PostPreview({
     }, delay);
     return () => window.clearTimeout(timer);
   }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion]);
+
+  // Pílula ativa sempre visível: rola só a faixa, nunca a página.
+  useEffect(() => {
+    const strip = pillsRef.current;
+    const active = strip?.querySelector<HTMLElement>('button.active');
+    if (!strip || !active) return;
+    const left = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
+    strip.scrollTo({ left: Math.max(0, left), behavior: reducedMotion ? 'auto' : 'smooth' });
+  }, [activeIdx, networksKey, reducedMotion]);
 
   // Vídeo: só o slide ativo toca; pausa fora da tela ou com aba oculta.
   useEffect(() => {
@@ -286,14 +295,14 @@ export default function PostPreview({
       onTouchStart={() => pauseRotation(PAUSE_INTERACTION_MS)}>
       <div className="phone-inner">
         {networks.length > 1 ? (
-          <div className="net-pills" role="tablist" aria-label="Redes sociais deste post">
+          <div className="net-pills" role="tablist" aria-label="Redes sociais deste post" ref={pillsRef}>
             {networks.map((network, i) => (
               <button key={network} type="button" role="tab"
                 aria-selected={i === activeIdx}
                 className={i === activeIdx ? 'active' : ''}
                 title={`Ver como fica no ${network}`}
                 onClick={() => { setActiveIdx(i); pauseRotation(PAUSE_MANUAL_MS); }}>
-                <Icon name={networkIcon(network)} size={13} />{network}
+                <Icon name={networkIcon(network)} size={13} />{networkShortLabel(network)}
               </button>
             ))}
           </div>

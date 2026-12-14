@@ -2,7 +2,7 @@ export type ClientStage = 'Lead' | 'Onboarding' | 'Produção' | 'Aprovação' |
 export const CLIENT_STAGES: ClientStage[] = ['Lead', 'Onboarding', 'Produção', 'Aprovação', 'Ativo', 'Renovação'];
 export type PostStatus = 'Ideia' | 'Roteiro/Copy' | 'Design/Vídeo' | 'Revisão Interna' | 'Aguardando Aprovação' | 'Aprovado' | 'Em Revisão (Ajuste Solicitado)' | 'Agendado' | 'Publicado';
 export const POST_STATUSES: PostStatus[] = ['Ideia', 'Roteiro/Copy', 'Design/Vídeo', 'Revisão Interna', 'Aguardando Aprovação', 'Aprovado', 'Em Revisão (Ajuste Solicitado)', 'Agendado', 'Publicado'];
-export const NETWORKS = ['Instagram', 'TikTok', 'LinkedIn', 'YouTube', 'Facebook', 'Threads'];
+export const NETWORKS = ['Instagram', 'TikTok', 'LinkedIn', 'YouTube', 'Shorts (YouTube)', 'Facebook'];
 export const FORMATS = ['Post', 'Carrossel', 'Mini-carrossel', 'Reels', 'Stories', 'Vídeo', 'Live'];
 export interface OnboardingItem { label: string; done: boolean }
 export interface ClientMeta {

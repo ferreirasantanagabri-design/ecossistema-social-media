@@ -286,10 +286,13 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   cliente criado, métricas salvas) e histórico de disparos.
 
 - **Preview dinâmico por rede** — no editor e no Portal de Aprovação, um post
-  pode ter várias redes marcadas (chips no editor, mínimo 1; gravado na coluna
-  `network` como lista separada por vírgula, sem SQL novo). O preview alterna o
-  layout a cada 4 segundos entre Instagram, TikTok, LinkedIn, YouTube
-  (Shorts 9:16 ou player 16:9), Facebook e Threads, com pílulas no topo para
+  pode ter várias redes marcadas no seletor dropdown "Redes sociais" (mesmo
+  formato dos demais campos, com logo de cada rede e marcação múltipla,
+  mínimo 1; gravado na coluna `network` como lista separada por vírgula, sem
+  SQL novo). Opções: Instagram, TikTok, LinkedIn, YouTube (player horizontal
+  16:9), Shorts (YouTube) (sempre vertical 9:16) e Facebook. Threads saiu
+  das opções: posts antigos com Threads são lidos como Instagram. O preview
+  alterna o layout a cada 4 segundos, com pílulas centralizadas no topo para
   fixar uma rede; hover, toque, carrossel e pin pausam a rotação (retoma após
   alguns segundos sem interação) e `prefers-reduced-motion` desliga a rotação.
   URL direta de vídeo (.mp4/.mov/.webm) toca de verdade no mockup (mudo, em

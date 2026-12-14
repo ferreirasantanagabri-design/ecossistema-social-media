@@ -44,7 +44,7 @@ const PATHS: Record<string, React.ReactNode> = {
   linkedin: (<><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M8 11v5M8 8v.01M12 16v-3a2.5 2.5 0 0 1 5 0v3" /></>),
   youtube: (<><rect x="2.5" y="6" width="19" height="12" rx="3.5" /><path d="M10.5 9.8v4.4l4-2.2z" fill="currentColor" stroke="none" /></>),
   facebook: (<path d="M14.5 21v-7h2.6l.5-3.2h-3.1V8.6c0-.9.4-1.6 1.7-1.6h1.6V4.2c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4v2.7H8.7V14h2.7v7" />),
-  threads: (<><circle cx="12" cy="12" r="4" /><path d="M16 8.5c2 .8 3.2 2.4 3.2 4.6 0 3.4-3 5.9-7.2 5.9A7 7 0 1 1 19 12" /></>),
+  shorts: (<><rect x="7" y="2.5" width="10" height="19" rx="5" /><path d="M10.6 9.4v5.2l4.4-2.6z" fill="currentColor" stroke="none" /></>),
   globe: (<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>),
   bookmark: (<path d="M6 3.5h12V21l-6-4.2L6 21z" />),
   share: (<><circle cx="6" cy="12" r="2.6" /><circle cx="17.5" cy="5.5" r="2.6" /><circle cx="17.5" cy="18.5" r="2.6" /><path d="M8.3 10.8l6.9-4M8.3 13.2l6.9 4" /></>),
