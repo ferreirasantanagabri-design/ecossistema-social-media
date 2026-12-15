@@ -44,7 +44,16 @@ contexto (Agência ou cliente em foco), KPIs grandes animados (aguardando
 aprovação, ajustes, próximos 7 dias, atrasados), alerta de gargalo, funil de
 clientes e pipeline editorial em blocos gráficos separados, gráfico dos
 próximos 7 dias, fila de aprovação resumida, saúde dos clientes ativos e
-atividade recente — tudo clicável e respeitando o cliente em foco. Há uma
+atividade recente — tudo clicável e respeitando o cliente em foco: cada
+bloco/dado abre a seção respectiva (etapa do funil abre o CRM com a coluna
+destacada, etapa do pipeline abre o Kanban destacado, dia abre o calendário
+naquele dia, KPI/fila/atividade abrem a Aprovação com o post certo), sem os
+botões internos dispararem a navegação do bloco. Os blocos da Início também
+são reposicionáveis arrastando pela alça ⠿ (mouse ou toque; hero fixo no
+topo), com ordem salva no navegador e "Restaurar layout padrão" discreto na
+própria Início e em Configurações. A faixa do cliente em foco mostra só
+cores/fonte/tom de voz — editar briefing, gerar link, editar e excluir
+cliente vivem na seção Clientes e no CRM. Há uma
 seção dedicada **Clientes** (cadastro completo de todas as etapas, com busca,
 filtro por etapa, onboarding, contagens e ações; no mobile fica no menu Mais)
 e o seletor **Cliente em foco** lista exclusivamente clientes em **Ativo**

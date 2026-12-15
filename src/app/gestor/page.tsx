@@ -38,6 +38,13 @@ const NAV: Array<[View, string, string]> = [
   ['automacoes', 'workflow', 'Automações'],
 ];
 const NAV_ORDER_KEY = 'ecossistema-nav-order-v1';
+const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
+const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'fila', 'saude', 'proximos', 'atividade'];
+const DASH_LABELS: Record<string, string> = {
+  kpis: 'Indicadores', alerta: 'Alerta do fluxo', funil: 'Funil de clientes',
+  pipeline: 'Pipeline editorial', semana: 'Próximos 7 dias', fila: 'Fila de aprovação',
+  saude: 'Saúde dos clientes', proximos: 'Próximos conteúdos', atividade: 'Atividade recente',
+};
 const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', crm: 'CRM', planejamento: 'Planejar', aprovacoes: 'Aprovar',
@@ -110,6 +117,33 @@ function AnimatedNumber({ value }: { value: number }) {
 function greeting(): string {
   const h = new Date().getHours();
   return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+}
+/** Bloco da Início: clicável (leva à seção do dado) e reordenável pela
+ *  alça ⠿. Cliques em botões/links internos não disparam a navegação do
+ *  bloco — cada controle interno mantém sua própria ação. */
+function DashBlock({ id, label, order, dragging, insertBefore, insertAfter, onOpen,
+  onHandlePointerDown, onHandleKeyDown, children }: {
+  id: string; label: string; order: number; dragging?: boolean;
+  insertBefore?: boolean; insertAfter?: boolean; onOpen?: () => void;
+  onHandlePointerDown: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  onHandleKeyDown: (e: React.KeyboardEvent) => void; children: React.ReactNode;
+}) {
+  return (
+    <div data-dash-block={id} style={{ order }}
+      className={`dash-block${onOpen ? ' clickable' : ''}${dragging ? ' dash-dragging' : ''}${insertBefore ? ' dash-insert-before' : ''}${insertAfter ? ' dash-insert-after' : ''}`}
+      onClick={(e) => {
+        if (!onOpen) return;
+        if ((e.target as HTMLElement).closest('button,a,input,select,textarea,label,summary,[data-no-nav]')) return;
+        onOpen();
+      }}>
+      <button type="button" className="dash-grip" data-no-nav
+        aria-label={`Arrastar bloco ${label} para reposicionar`}
+        title="Arraste para reposicionar o bloco"
+        onPointerDown={onHandlePointerDown} onKeyDown={onHandleKeyDown}
+        onClick={(e) => e.stopPropagation()}>⠿</button>
+      {children}
+    </div>
+  );
 }
 function Modal({ title, subtitle, wide, onClose, children }: {
   title: string; subtitle?: string; wide?: boolean; onClose: () => void; children: React.ReactNode;
@@ -428,6 +462,12 @@ export default function GestorPage() {
   const [navOrder, setNavOrder] = useState<View[]>(DEFAULT_NAV_ORDER);
   const [navDrag, setNavDrag] = useState<null | { value: View; x: number; y: number; insert: number }>(null);
   const navListRef = useRef<HTMLElement | null>(null);
+  const [dashOrder, setDashOrder] = useState<string[]>(DEFAULT_DASH_ORDER);
+  const [dashDrag, setDashDrag] = useState<null | { id: string; x: number; y: number; insert: number }>(null);
+  const dashBlocksRef = useRef<HTMLDivElement | null>(null);
+  const [crmHighlight, setCrmHighlight] = useState('');
+  const [kanbanHighlight, setKanbanHighlight] = useState('');
+  const [planDayHighlight, setPlanDayHighlight] = useState('');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -499,6 +539,22 @@ export default function GestorPage() {
         }
       }
     } catch { /* ordem salva ilegível: fica a padrão */ }
+    try {
+      const savedDash = JSON.parse(window.localStorage.getItem(DASH_ORDER_KEY) ?? '[]');
+      if (Array.isArray(savedDash)) {
+        const valid = savedDash.filter((v): v is string => DEFAULT_DASH_ORDER.includes(v));
+        if (valid.length) {
+          const merged = [...valid];
+          DEFAULT_DASH_ORDER.forEach((value, index) => {
+            if (merged.includes(value)) return;
+            const neighbor = [...DEFAULT_DASH_ORDER.slice(0, index)].reverse()
+              .find((v) => merged.includes(v));
+            merged.splice(neighbor ? merged.indexOf(neighbor) + 1 : merged.length, 0, value);
+          });
+          setDashOrder(merged);
+        }
+      }
+    } catch { /* ordem da Início ilegível: fica a padrão */ }
     const saved = window.localStorage.getItem('ecossistema-theme');
     if (saved === 'dark' || saved === 'light') setTheme(saved);
     else if (window.matchMedia('(prefers-color-scheme: dark)').matches) setTheme('dark');
@@ -677,6 +733,138 @@ export default function GestorPage() {
   const bottleneck = POST_STATUSES
     .map((s) => ({ status: s, count: scopedPosts.filter((p) => p.status === s && s !== 'Publicado').length }))
     .sort((a, b) => b.count - a.count)[0];
+
+  /* Início: blocos clicáveis + reordenáveis arrastando pela alça.
+     A ordem salva vale por navegador; o alerta só existe quando há
+     gargalo/atraso/ajuste, então a reordenação trabalha sobre os blocos
+     visíveis e preserva a posição dos ocultos. */
+  const showDashAlert = latePosts.length > 0 || adjustmentPosts.length > 0
+    || Boolean(bottleneck && bottleneck.count >= 3);
+  const renderedDash = dashOrder.filter((id) => id !== 'alerta' || showDashAlert);
+  function persistDashOrder(order: string[]) {
+    setDashOrder(order);
+    try { window.localStorage.setItem(DASH_ORDER_KEY, JSON.stringify(order)); } catch { /* sem storage */ }
+  }
+  function moveDashBlock(id: string, insertRendered: number) {
+    const from = renderedDash.indexOf(id);
+    const rendered = renderedDash.filter((v) => v !== id);
+    const adjusted = insertRendered > from ? insertRendered - 1 : insertRendered;
+    const target = Math.max(0, Math.min(rendered.length, adjusted));
+    const beforeId = rendered[target];
+    const next = dashOrder.filter((v) => v !== id);
+    if (beforeId) next.splice(next.indexOf(beforeId), 0, id);
+    else if (rendered.length) next.splice(next.indexOf(rendered[rendered.length - 1]) + 1, 0, id);
+    else next.push(id);
+    if (next.join() !== dashOrder.join()) persistDashOrder(next);
+  }
+  function dashPointerDown(e: React.PointerEvent<HTMLButtonElement>, id: string) {
+    if (e.button !== undefined && e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const startX = e.clientX; const startY = e.clientY;
+    let active = false; let lastY = e.clientY;
+    const insertAt = (x: number, y: number) => {
+      const blocks = [...(dashBlocksRef.current?.querySelectorAll<HTMLElement>('[data-dash-block]') ?? [])]
+        .sort((a, b) => renderedDash.indexOf(a.dataset.dashBlock ?? '')
+          - renderedDash.indexOf(b.dataset.dashBlock ?? ''));
+      if (!blocks.length) return renderedDash.length;
+      let index = blocks.length;
+      blocks.forEach((block, i) => {
+        if (index !== blocks.length) return;
+        const r = block.getBoundingClientRect();
+        if (y < r.top || (y <= r.bottom && x < r.left + r.width / 2)) index = i;
+      });
+      return index;
+    };
+    const scrollTimer = window.setInterval(() => {
+      if (!active) return;
+      if (lastY < 90) window.scrollBy(0, -14);
+      else if (lastY > window.innerHeight - 90) window.scrollBy(0, 14);
+    }, 30);
+    const onMove = (ev: PointerEvent) => {
+      lastY = ev.clientY;
+      if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+      active = true;
+      document.body.classList.add('drag-active');
+      setDashDrag({ id, x: ev.clientX, y: ev.clientY, insert: insertAt(ev.clientX, ev.clientY) });
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.clearInterval(scrollTimer);
+      document.body.classList.remove('drag-active');
+      if (active) {
+        suppressClickRef.current = Date.now() + 350;
+        moveDashBlock(id, insertAt(ev.clientX, ev.clientY));
+      }
+      setDashDrag(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
+  function dashKeyDown(e: React.KeyboardEvent, id: string) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const from = renderedDash.indexOf(id);
+    moveDashBlock(id, e.key === 'ArrowUp' ? from - 1 : from + 2);
+  }
+  function dashBlockProps(id: string, onOpen?: () => void) {
+    return {
+      id, label: DASH_LABELS[id] ?? id, order: dashOrder.indexOf(id), onOpen,
+      dragging: dashDrag?.id === id,
+      insertBefore: Boolean(dashDrag && renderedDash[dashDrag.insert] === id),
+      insertAfter: Boolean(dashDrag && dashDrag.insert === renderedDash.length
+        && renderedDash[renderedDash.length - 1] === id),
+      onHandlePointerDown: (e: React.PointerEvent<HTMLButtonElement>) => dashPointerDown(e, id),
+      onHandleKeyDown: (e: React.KeyboardEvent) => dashKeyDown(e, id),
+    };
+  }
+  function restoreDashOrder() {
+    persistDashOrder(DEFAULT_DASH_ORDER);
+    setMessage('Layout padrão da Início restaurado.');
+  }
+  /* Navegação a partir dos dados da Início, com destaque no destino. */
+  function openCrmStage(stage: string) { setCrmHighlight(stage); setView('crm'); }
+  function openKanbanStatus(status: string) {
+    setKanbanHighlight(status); setPlanMode('kanban'); setView('planejamento');
+  }
+  function openPlanDay(iso: string) {
+    const d = new Date(`${iso}T12:00:00`);
+    setMonthCursor(new Date(d.getFullYear(), d.getMonth(), 1));
+    setPlanDayHighlight(iso); setPlanMode('calendario'); setCalMode('mensal');
+    setView('planejamento');
+  }
+  function openApprovalQueue(first?: Post) {
+    if (first) setSelectedApprovalId(first.id);
+    setView('aprovacoes');
+  }
+  function openActivity(item: Activity) {
+    const post = item.post_id ? posts.find((post) => post.id === item.post_id) : undefined;
+    if (post && (post.status === 'Aguardando Aprovação'
+      || post.status === 'Em Revisão (Ajuste Solicitado)')) {
+      if (item.client_id) setFocusId(item.client_id);
+      openApprovalQueue(post); return;
+    }
+    if (post) { setPreviewPost(post); return; }
+    if (item.client_id && clientById(item.client_id)) {
+      setFocusId(item.client_id); setView('clientes'); return;
+    }
+    setView('automacoes');
+  }
+  useEffect(() => {
+    const selector = view === 'crm' && crmHighlight ? `[data-crm-stage="${crmHighlight}"]`
+      : view === 'planejamento' && kanbanHighlight ? `[data-kanban-status="${kanbanHighlight}"]`
+        : view === 'planejamento' && planDayHighlight ? `[data-cal-day="${planDayHighlight}"]` : '';
+    if (!selector) return;
+    const t = window.setTimeout(() => {
+      document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    const clear = window.setTimeout(() => {
+      setCrmHighlight(''); setKanbanHighlight(''); setPlanDayHighlight('');
+    }, 3000);
+    return () => { window.clearTimeout(t); window.clearTimeout(clear); };
+  }, [view, crmHighlight, kanbanHighlight, planDayHighlight]);
 
   const notifications = activity.filter((a) => NOTIFICATION_EVENTS.has(a.event));
   const unreadNotifications = notifications.filter((a) => !readNotifIds.includes(a.id));
@@ -1192,9 +1380,11 @@ export default function GestorPage() {
       return d.getFullYear() === day.getFullYear() && d.getMonth() === day.getMonth()
         && d.getDate() === day.getDate();
     }).length;
+    const pad = (n: number) => String(n).padStart(2, '0');
     return {
       label: i === 0 ? 'Hoje' : day.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''),
       dayNum: day.getDate(), count,
+      iso: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`,
     };
   });
   const next7Max = Math.max(1, ...next7Days.map((d) => d.count));
@@ -1381,22 +1571,6 @@ export default function GestorPage() {
               </span>
               {focusMeta.brandFonts ? <span>Fonte: {focusMeta.brandFonts}</span> : null}
               {focusClient.tone_of_voice ? <span className="truncate">Tom de voz: {focusClient.tone_of_voice}</span> : null}
-              <button type="button" className="link-action violet"
-                onClick={() => setClientModal({ client: focusClient })}>
-                Editar briefing &amp; brandbook
-              </button>
-              <button type="button" className="green-pill" disabled={busy}
-                onClick={() => openLinkModal(focusClient)}>
-                <Icon name="link" size={13} /> Gerar Link de Aprovação (WhatsApp)
-              </button>
-              <button type="button" className="link-action violet"
-                onClick={() => setClientModal({ client: focusClient })}>
-                Editar cliente
-              </button>
-              <button type="button" className="link-action" style={{ color: 'var(--red)' }}
-                onClick={() => askDeleteClient(focusClient)}>
-                Excluir cliente
-              </button>
               {focusClient.stage !== 'Ativo' ? (
                 <span className="badge amber"><i />Etapa {focusClient.stage} — fora do seletor de ativos; gerencie em Clientes/CRM</span>
               ) : null}
@@ -1420,10 +1594,13 @@ export default function GestorPage() {
                     : `${activeClients.length} cliente(s) ativo(s) de ${clients.length} no cadastro · ${pendingPosts.length} aguardando aprovação · ${next7Total} post(s) nos próximos 7 dias`}
                 </p>
                 <div className="dash-hero-chips">
-                  <button type="button" onClick={() => setView('clientes')}>
+                  <button type="button" onClick={() => { setClientStageFilter('Ativo'); setView('clientes'); }}>
                     <strong><AnimatedNumber value={activeClients.length} /></strong> clientes ativos
                   </button>
-                  <button type="button" onClick={() => setView('planejamento')}>
+                  <button type="button" onClick={() => {
+                    const d = new Date(); setMonthCursor(new Date(d.getFullYear(), d.getMonth(), 1));
+                    setPlanMode('calendario'); setCalMode('mensal'); setView('planejamento');
+                  }}>
                     <strong><AnimatedNumber value={monthPosts} /></strong> posts no mês
                   </button>
                   <button type="button" onClick={() => setView('metricas')}>
@@ -1464,39 +1641,55 @@ export default function GestorPage() {
                     return `${created} cliente(s) de demonstração importados.`;
                   })}>Carregar demonstração</button></div>} />
             ) : (<>
+              <div className="dash-layout-bar">
+                <span>⠿ arraste os blocos para reorganizar a Início · clique num bloco para abrir a seção dele</span>
+                {dashOrder.join() !== DEFAULT_DASH_ORDER.join() ? (
+                  <button type="button" className="link-action violet" onClick={restoreDashOrder}>
+                    Restaurar layout padrão
+                  </button>
+                ) : null}
+              </div>
+              <div className="dash-blocks" ref={dashBlocksRef}>
+              <DashBlock {...dashBlockProps('kpis')}>
               <div className="grid metrics dash-kpis">
                 <button type="button" className="kpi big reveal" style={{ animationDelay: '0ms' }}
-                  onClick={() => setView('aprovacoes')}>
+                  onClick={() => openApprovalQueue(pendingPosts[0])}>
                   <small style={{ color: 'var(--pink)' }}>Aguardando aprovação</small>
                   <strong style={{ color: 'var(--pink)' }}><AnimatedNumber value={pendingPosts.length} /></strong>
                   <span className="hint">na fila do cliente aprovar →</span>
                   <span className="kpi-bar"><i style={{ width: `${scopedPosts.length ? Math.min(100, (pendingPosts.length / scopedPosts.length) * 100) : 0}%`, background: 'var(--pink)' }} /></span>
                 </button>
                 <button type="button" className="kpi big reveal" style={{ animationDelay: '60ms' }}
-                  onClick={() => setView('aprovacoes')}>
+                  onClick={() => openApprovalQueue(adjustmentPosts[0])}>
                   <small style={{ color: 'var(--red)' }}>Ajustes solicitados</small>
                   <strong style={{ color: 'var(--red)' }}><AnimatedNumber value={adjustmentPosts.length} /></strong>
                   <span className="hint">cliente pediu mudança na peça →</span>
                   <span className="kpi-bar"><i style={{ width: `${scopedPosts.length ? Math.min(100, (adjustmentPosts.length / scopedPosts.length) * 100) : 0}%`, background: 'var(--red)' }} /></span>
                 </button>
                 <button type="button" className="kpi big reveal" style={{ animationDelay: '120ms' }}
-                  onClick={() => setView('planejamento')}>
+                  onClick={() => { setPlanMode('calendario'); setCalMode('semanal'); setView('planejamento'); }}>
                   <small style={{ color: 'var(--accent2)' }}>Próximos 7 dias</small>
                   <strong style={{ color: 'var(--accent2)' }}><AnimatedNumber value={next7Total} /></strong>
                   <span className="hint">posts com data na semana →</span>
                   <span className="kpi-bar"><i style={{ width: `${monthPosts ? Math.min(100, (next7Total / monthPosts) * 100) : 0}%`, background: 'var(--accent2)' }} /></span>
                 </button>
                 <button type="button" className="kpi big reveal" style={{ animationDelay: '180ms' }}
-                  onClick={() => setView('planejamento')}>
+                  onClick={() => { setPlanMode('lista'); setView('planejamento'); }}>
                   <small style={{ color: latePosts.length ? 'var(--red)' : 'var(--green)' }}>Atrasados</small>
                   <strong style={{ color: latePosts.length ? 'var(--red)' : 'var(--green)' }}><AnimatedNumber value={latePosts.length} /></strong>
                   <span className="hint">{latePosts.length ? 'data vencida ainda no fluxo →' : 'tudo em dia por aqui ✓'}</span>
                   <span className="kpi-bar"><i style={{ width: `${scopedPosts.length ? Math.min(100, (latePosts.length / scopedPosts.length) * 100) : 0}%`, background: latePosts.length ? 'var(--red)' : 'var(--green)' }} /></span>
                 </button>
               </div>
+              </DashBlock>
 
-              {(latePosts.length > 0 || adjustmentPosts.length > 0 || (bottleneck && bottleneck.count >= 3)) ? (
-                <button type="button" className="dash-alert" onClick={() => setView('aprovacoes')}>
+              {showDashAlert ? (
+                <DashBlock {...dashBlockProps('alerta')}>
+                <button type="button" className="dash-alert" onClick={() => {
+                  if (adjustmentPosts.length) openApprovalQueue(adjustmentPosts[0]);
+                  else if (bottleneck && bottleneck.count >= 3) openKanbanStatus(bottleneck.status);
+                  else { setPlanMode('lista'); setView('planejamento'); }
+                }}>
                   <Icon name="zap" size={17} />
                   <span>
                     <strong>Atenção ao fluxo:</strong>{' '}
@@ -1507,9 +1700,10 @@ export default function GestorPage() {
                   </span>
                   <span className="dash-alert-cta">Resolver →</span>
                 </button>
+                </DashBlock>
               ) : null}
 
-              <div className="home-graphs" style={{ marginTop: 20 }}>
+              <DashBlock {...dashBlockProps('funil', () => setView('crm'))}>
                 <article className="card home-graph">
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
                     <h2>Funil de clientes · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
@@ -1524,8 +1718,8 @@ export default function GestorPage() {
                   <div className="graph-rows">
                     {crmCounts.map(({ stage, count }) => (
                       <button key={stage} type="button" className="graph-row"
-                        aria-label={`${stage}: ${count} cliente(s). Abrir CRM`}
-                        onClick={() => setView('crm')}>
+                        aria-label={`${stage}: ${count} cliente(s). Abrir CRM nesta etapa`}
+                        onClick={() => openCrmStage(stage)}>
                         <span className="graph-label">
                           <i style={{ background: STAGE_COLOR[stage] }} />{stage}
                         </span>
@@ -1554,14 +1748,16 @@ export default function GestorPage() {
                     </button>
                     {scopedClients.slice(0, 5).map((client) => (
                       <button key={client.id} type="button" className="chip"
-                        onClick={() => { setFocusId(client.id); setView('crm'); }}>
+                        onClick={() => { setFocusId(client.id); setView('clientes'); }}>
                         <span className="client-dot" style={{ background: client.color, marginTop: 0 }} />
                         {client.name} · {client.stage}
                       </button>
                     ))}
                   </div>
                 </article>
+              </DashBlock>
 
+              <DashBlock {...dashBlockProps('pipeline', () => { setPlanMode('kanban'); setView('planejamento'); })}>
                 <article className="card home-graph">
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
                     <h2>Pipeline editorial · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
@@ -1578,8 +1774,8 @@ export default function GestorPage() {
                   <div className="mini-pipeline">
                     {kanbanCounts.map(({ status, count }) => (
                       <button key={status} type="button" className="mini-stage"
-                        aria-label={`${status}: ${count} post(s). Abrir Kanban`}
-                        onClick={() => { setPlanMode('kanban'); setView('planejamento'); }}>
+                        aria-label={`${status}: ${count} post(s). Abrir Kanban nesta etapa`}
+                        onClick={() => openKanbanStatus(status)}>
                         <span className="bar" style={{ display: 'block', background: STATUS_COLOR[status] }} />
                         <strong>{count}</strong>
                         <span>{status}</span>
@@ -1593,10 +1789,9 @@ export default function GestorPage() {
                     ))}
                   </div>
                 </article>
-              </div>
+              </DashBlock>
 
-              <div className="dash-grid" style={{ marginTop: 20 }}>
-                <div className="grid" style={{ gap: 20, alignContent: 'start' }}>
+              <DashBlock {...dashBlockProps('semana', () => { setPlanMode('calendario'); setCalMode('semanal'); setView('planejamento'); })}>
                   <article className="card">
                     <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
                       <h2>Próximos 7 dias</h2>
@@ -1610,8 +1805,8 @@ export default function GestorPage() {
                     <div className="week-chart">
                       {next7Days.map((day, i) => (
                         <button key={i} type="button" className={`week-day${i === 0 ? ' today' : ''}`}
-                          aria-label={`${day.label} dia ${day.dayNum}: ${day.count} post(s)`}
-                          onClick={() => setView('planejamento')}>
+                          aria-label={`${day.label} dia ${day.dayNum}: ${day.count} post(s). Abrir calendário neste dia`}
+                          onClick={() => openPlanDay(day.iso)}>
                           <strong>{day.count}</strong>
                           <span className="week-bar-wrap">
                             <span className="week-bar" style={{
@@ -1624,6 +1819,9 @@ export default function GestorPage() {
                       ))}
                     </div>
                   </article>
+              </DashBlock>
+
+              <DashBlock {...dashBlockProps('proximos', () => setView('planejamento'))}>
                   <article className="card">
                     <div className="row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
                       <h2>Próximos conteúdos</h2>
@@ -1633,8 +1831,9 @@ export default function GestorPage() {
                       ? <p className="muted" style={{ margin: 0 }}>Nada agendado para os próximos dias. Que tal criar o próximo post?</p>
                       : <div className="grid two">{upcoming.map((post) => <PostCard key={post.id} post={post} />)}</div>}
                   </article>
-                </div>
-                <div className="grid" style={{ gap: 20, alignContent: 'start' }}>
+              </DashBlock>
+
+              <DashBlock {...dashBlockProps('fila', () => openApprovalQueue(approvalQueue[0]))}>
                   <article className="card">
                     <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
                       <h2>Fila de aprovação</h2>
@@ -1672,6 +1871,9 @@ export default function GestorPage() {
                       </div>
                     )}
                   </article>
+              </DashBlock>
+
+              <DashBlock {...dashBlockProps('saude', () => setView('clientes'))}>
                   <article className="card">
                     <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
                       <h2>Saúde dos clientes {focusClient ? '' : 'ativos'}</h2>
@@ -1724,22 +1926,31 @@ export default function GestorPage() {
                       </div>
                     )}
                   </article>
+              </DashBlock>
+
+              <DashBlock {...dashBlockProps('atividade', () => setView('automacoes'))}>
                   <article className="card">
                     <h2 style={{ marginBottom: 12 }}>Atividade recente</h2>
                     {activity.length === 0
                       ? <p className="muted" style={{ margin: 0 }}>Aprovações, ajustes e automações aparecem aqui conforme acontecem.</p>
-                      : <div className="grid" style={{ gap: 12 }}>{activity.slice(0, 8).map((item) => (
-                        <div key={item.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                      : <div className="grid" style={{ gap: 4 }}>{activity.slice(0, 8).map((item) => (
+                        <button key={item.id} type="button" className="activity-row"
+                          onClick={() => openActivity(item)}>
                           <span className="activity-dot"><Icon name="zap" size={15} /></span>
-                          <div className="grow">
+                          <span className="grow">
                             <span style={{ fontSize: 14 }}>{item.detail || item.event}</span>
                             <small>{item.client_id ? `${clientById(item.client_id)?.name ?? 'Cliente'} · ` : ''}{relativeTime(item.created_at)}</small>
-                          </div>
+                          </span>
                           {item.event === 'automation_alert' ? <span className="badge amber">alerta</span> : null}
-                        </div>))}</div>}
+                        </button>))}</div>}
                   </article>
-                </div>
+              </DashBlock>
               </div>
+              {dashDrag ? (
+                <div className="nav-drag-ghost" style={{ left: dashDrag.x, top: dashDrag.y }} aria-hidden="true">
+                  ⠿ {DASH_LABELS[dashDrag.id] ?? dashDrag.id}
+                </div>
+              ) : null}
             </>)}
           </section>
         )}
@@ -1887,7 +2098,8 @@ export default function GestorPage() {
                     && `${c.name} ${c.handle ?? ''} ${c.niche ?? ''}`.toLowerCase().includes(search.toLowerCase()));
                   return (
                     <section key={stage} data-drop-kind="client" data-drop-value={stage}
-                      className={`stage-col ${dragOver === `client:${stage}` ? 'over' : ''}`}>
+                      data-crm-stage={stage}
+                      className={`stage-col ${dragOver === `client:${stage}` ? 'over' : ''}${crmHighlight === stage ? ' highlight' : ''}`}>
                       <header><StageBadge stage={stage} /><span className="badge">{column.length}</span></header>
                       {column.length === 0
                         ? <div className="stage-empty">Nenhum cliente aqui. Arraste um card para esta etapa.</div>
@@ -2047,7 +2259,8 @@ export default function GestorPage() {
                     const column = visible.filter((p) => p.status === status);
                     return (
                       <section key={status} data-drop-kind="post" data-drop-value={status}
-                        className={`stage-col ${dragOver === `post:${status}` ? 'over' : ''}`}>
+                        data-kanban-status={status}
+                        className={`stage-col ${dragOver === `post:${status}` ? 'over' : ''}${kanbanHighlight === status ? ' highlight' : ''}`}>
                         <header><StatusBadge status={status} /><span className="badge">{column.length}</span></header>
                         {column.length === 0
                           ? <div className="stage-empty">Solte posts aqui</div>
@@ -2115,7 +2328,9 @@ export default function GestorPage() {
                         const dayPosts = visible.filter((p) => sameDay(p.scheduled_at, day));
                         const today = sameDay(new Date().toISOString(), day);
                         return (
-                          <div key={day.toISOString()} className={`week-col ${today ? 'today' : ''}`}>
+                          <div key={day.toISOString()}
+                            data-cal-day={`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`}
+                            className={`week-col ${today ? 'today' : ''}${planDayHighlight === `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}` ? ' highlight' : ''}`}>
                             <strong style={{ fontSize: 13, textTransform: 'capitalize' }}>
                               {new Intl.DateTimeFormat('pt-BR', { weekday: 'short' }).format(day).replace('.', '')} · {day.getDate()}
                             </strong>
@@ -2138,7 +2353,8 @@ export default function GestorPage() {
                           const out = day.getMonth() !== monthCursor.getMonth();
                           return (
                             <div key={day.toISOString()} role="button" tabIndex={0}
-                              className={`cal-day ${out ? 'out' : ''} ${today ? 'today' : ''}`}
+                              data-cal-day={`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`}
+                              className={`cal-day ${out ? 'out' : ''} ${today ? 'today' : ''}${planDayHighlight === `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}` ? ' highlight' : ''}`}
                               onClick={() => setPostModal({ date: toLocalInput(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10).toISOString()) })}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') setPostModal({ date: toLocalInput(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10).toISOString()) });
@@ -2660,6 +2876,21 @@ export default function GestorPage() {
                 <button className="button ghost" disabled={navOrder.join() === DEFAULT_NAV_ORDER.join()}
                   onClick={() => { persistNavOrder(DEFAULT_NAV_ORDER); setMessage('Ordem padrão dos menus restaurada.'); }}>
                   Restaurar ordem padrão
+                </button>
+              </div>
+              <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                <span className="auto-icon"><Icon name="home" size={20} /></span>
+                <div className="grow">
+                  <h2>Layout da Início</h2>
+                  <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
+                    Na Início, arraste os blocos (indicadores, funil, pipeline, fila…)
+                    pela alça ⠿ para a posição que quiser — mouse ou toque. Clicar num
+                    bloco abre a seção daquele dado. A ordem fica salva neste navegador.
+                  </p>
+                </div>
+                <button className="button ghost" disabled={dashOrder.join() === DEFAULT_DASH_ORDER.join()}
+                  onClick={restoreDashOrder}>
+                  Restaurar layout padrão
                 </button>
               </div>
             </article>
