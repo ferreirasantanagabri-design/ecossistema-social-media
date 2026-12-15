@@ -454,3 +454,10 @@ seletor global de cliente com Visão Agência.
   normaliza o bundle (campo opcional ausente não quebra), tenta de novo
   automaticamente uma vez em falha temporária e mostra botão "Tentar de
   novo"; inválido/expirado/revogado continuam com mensagem própria.
+
+- **Faixa do cliente em foco (15/12/2026)** — removidos os quadradinhos
+  de cor da marca (swatches) da faixa abaixo do seletor "Cliente em foco":
+  sem fonte/tom de voz cadastrados, sobrava um quadradinho solto sem
+  rótulo. A faixa agora só aparece quando há fonte, tom de voz ou o selo
+  de etapa de cliente fora de "Ativo". As cores da marca continuam no
+  card do CRM e no cadastro/edição do cliente.

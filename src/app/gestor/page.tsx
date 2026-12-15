@@ -1649,11 +1649,9 @@ export default function GestorPage() {
               <span className="only-desktop">Novo post</span><span className="only-mobile">Post</span>
             </button>
           </div>
-          {focusClient && focusMeta ? (
+          {focusClient && focusMeta
+            && (focusMeta.brandFonts || focusClient.tone_of_voice || focusClient.stage !== 'Ativo') ? (
             <div className="focus-strip">
-              <span className="swatches">
-                {brandHexes(focusMeta, focusClient.color).map((hex) => <i key={hex} style={{ background: hex }} />)}
-              </span>
               {focusMeta.brandFonts ? <span>Fonte: {focusMeta.brandFonts}</span> : null}
               {focusClient.tone_of_voice ? <span className="truncate">Tom de voz: {focusClient.tone_of_voice}</span> : null}
               {focusClient.stage !== 'Ativo' ? (

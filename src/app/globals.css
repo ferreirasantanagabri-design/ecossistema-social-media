@@ -196,8 +196,6 @@ button.kpi{transition:background .15s}button.kpi:hover{background:var(--surface2
 .only-desktop{display:none}@media(min-width:768px){.only-desktop{display:inline}}
 .focus-strip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:1500px;margin:10px auto 0;
   font-size:12px;color:var(--dim)}
-.focus-strip .swatches{display:flex;gap:5px}
-.focus-strip .swatches i{width:14px;height:14px;border-radius:5px;border:1px solid var(--border);display:block}
 .focus-strip .truncate{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}
 .green-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #16a34a80;color:var(--green);
   background:transparent;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800}
