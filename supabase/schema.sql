@@ -377,3 +377,297 @@ grant execute on function public.get_approval_bundle(text) to anon, authenticate
 grant execute on function public.approve_post_by_token(text, uuid) to anon, authenticated;
 grant execute on function public.request_adjustment_by_token(text, uuid, text, numeric, numeric)
   to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Web Push (notificação com o app fechado)
+--
+-- Arquitetura, sem service_role e sem segredo no site/repositório:
+--  1) O gestor ativa em Configurações → Notificações push; o navegador
+--     assina e a assinatura cai em push_subscriptions (RLS: só as próprias,
+--     vários aparelhos por usuário).
+--  2) Cliente aprova/pede ajuste pelo link → RPC do portal grava em
+--     activity (post_approved/adjustment_requested; decisão manual do
+--     gestor usa outro evento e NÃO notifica) → trigger abaixo chama,
+--     via pg_net, o endpoint /api/push/dispatch do site.
+--  3) O endpoint confere o segredo forte (header) contra a env da Vercel
+--     e de novo aqui dentro, na RPC claim_push_dispatch (security
+--     definer), que reivindica o evento de forma atômica (idempotente:
+--     chamada repetida não duplica) e devolve evento + assinaturas.
+--  4) O site envia via Web Push (VAPID), apaga assinaturas mortas
+--     (404/410) e marca o evento como despachado em finish_push_dispatch.
+--
+-- O segredo mora em push_dispatch_config (tabela trancada: RLS ligada,
+-- sem policy, sem grant pra anon/authenticated — só as funções security
+-- definer enxergam) e na env PUSH_DISPATCH_SECRET da Vercel. Os dois
+-- precisam ser o MESMO valor.
+-- ---------------------------------------------------------------------------
+
+-- pg_net: HTTP assíncrono a partir do banco. No Supabase ele vive no
+-- schema extensions e expõe as funções no schema net. Se a extensão não
+-- puder ser criada neste projeto, o trigger degrada em silêncio (a
+-- aprovação do cliente nunca quebra por causa do push) e o sino interno
+-- continua avisando; nesse caso, ative "pg_net" em Database → Extensions
+-- no painel do Supabase e rode este SQL de novo.
+do $$
+begin
+  create extension if not exists pg_net with schema extensions;
+exception when others then
+  raise notice 'pg_net não foi habilitado automaticamente (%). Ative em Database > Extensions e rode de novo.', sqlerrm;
+end $$;
+
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  endpoint text not null unique check (endpoint like 'https://%'),
+  keys jsonb not null check (keys ? 'p256dh' and keys ? 'auth'),
+  user_agent text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_owner_idx
+  on public.push_subscriptions(owner_id);
+
+-- Configuração privada do disparo (segredo + URL do endpoint).
+-- Linha única (id = true). Ninguém lê/escreve via API: só SQL Editor e
+-- as funções security definer abaixo.
+create table if not exists public.push_dispatch_config (
+  id boolean primary key default true check (id),
+  secret text not null,
+  endpoint text not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Controle de despacho no próprio evento (idempotência + varredura).
+alter table public.activity
+  add column if not exists push_claimed_at timestamptz,
+  add column if not exists push_dispatched_at timestamptz;
+create index if not exists activity_push_pending_idx
+  on public.activity(owner_id, created_at)
+  where push_dispatched_at is null
+    and event in ('post_approved', 'adjustment_requested');
+
+-- updated_at automático nas assinaturas (reaproveita set_updated_at).
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+drop trigger if exists push_subscriptions_set_updated_at on public.push_subscriptions;
+create trigger push_subscriptions_set_updated_at
+  before update on public.push_subscriptions
+  for each row execute function public.set_updated_at();
+
+-- RLS: gestor só enxerga/mexe nas próprias assinaturas.
+alter table public.push_subscriptions enable row level security;
+revoke all on public.push_subscriptions from anon;
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+drop policy if exists "push_subscriptions: dono" on public.push_subscriptions;
+create policy "push_subscriptions: dono" on public.push_subscriptions
+  for all to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+-- Config trancada: RLS ligada, nenhuma policy, nenhum grant.
+alter table public.push_dispatch_config enable row level security;
+revoke all on public.push_dispatch_config from public, anon, authenticated;
+
+-- Segredo + endpoint do disparo.
+-- ATENÇÃO (instalação nova): troque os dois valores abaixo antes de rodar,
+-- ou rode depois um UPDATE nesta tabela. O segredo precisa ser forte
+-- (32+ caracteres) e IGUAL à env PUSH_DISPATCH_SECRET da Vercel; o
+-- endpoint é a URL pública do seu site + /api/push/dispatch.
+-- "on conflict do nothing": rodar este schema de novo nunca sobrescreve
+-- um segredo real já gravado pelo SQL privado de ativação.
+insert into public.push_dispatch_config (id, secret, endpoint)
+values (true, 'TROQUE-POR-UM-SEGREDO-FORTE-IGUAL-A-ENV-DA-VERCEL',
+        'https://SEU-SITE.vercel.app/api/push/dispatch')
+on conflict (id) do nothing;
+
+-- Conferência do segredo (só uso interno das RPCs abaixo).
+create or replace function public.push_dispatch_secret_ok(p_secret text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.push_dispatch_config
+    where id = true
+      and secret not like 'TROQUE%'
+      and length(secret) >= 32
+      and encode(sha256(convert_to(secret, 'UTF8')), 'hex')
+        = encode(sha256(convert_to(coalesce(p_secret, ''), 'UTF8')), 'hex')
+  );
+$$;
+revoke all on function public.push_dispatch_secret_ok(text) from public, anon, authenticated;
+
+-- Reivindica o evento (e varre pendentes recentes do mesmo dono, até 10,
+-- janela de 24h) de forma atômica. Quem já foi despachado ou está
+-- reivindicado há menos de 5 minutos não entra de novo.
+create or replace function public.claim_push_dispatch(p_secret text, p_activity_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_owner uuid;
+  v_event text;
+  v_events jsonb;
+begin
+  if not public.push_dispatch_secret_ok(p_secret) then
+    raise exception 'PUSH_SECRET_MISMATCH';
+  end if;
+  select owner_id, event into v_owner, v_event
+  from public.activity where id = p_activity_id;
+  if not found then
+    return jsonb_build_object('status', 'not_found', 'events', '[]'::jsonb);
+  end if;
+  if v_event not in ('post_approved', 'adjustment_requested') then
+    return jsonb_build_object('status', 'not_notification', 'events', '[]'::jsonb);
+  end if;
+
+  with claimed as (
+    update public.activity a
+       set push_claimed_at = now()
+     where a.id in (
+       select id from public.activity
+        where owner_id = v_owner
+          and event in ('post_approved', 'adjustment_requested')
+          and push_dispatched_at is null
+          and (push_claimed_at is null
+               or push_claimed_at < now() - interval '5 minutes')
+          and (id = p_activity_id or created_at > now() - interval '24 hours')
+        order by created_at
+        limit 10
+     )
+    returning a.*
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'activity_id', c.id,
+    'event', c.event,
+    'client_id', c.client_id,
+    'post_id', c.post_id,
+    'client_name', (select name from public.clients where id = c.client_id),
+    'post_title', (select title from public.posts where id = c.post_id),
+    'detail', c.detail,
+    'subscriptions', coalesce((
+      select jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'keys', s.keys))
+      from public.push_subscriptions s where s.owner_id = c.owner_id
+    ), '[]'::jsonb)
+  ) order by c.created_at), '[]'::jsonb)
+  into v_events
+  from claimed c;
+
+  return jsonb_build_object(
+    'status', case when jsonb_array_length(v_events) > 0 then 'claimed' else 'already' end,
+    'events', v_events
+  );
+end;
+$$;
+
+-- Finaliza: marca despachado e apaga assinaturas mortas (404/410).
+create or replace function public.finish_push_dispatch(
+  p_secret text, p_activity_ids uuid[], p_dead_endpoints text[]
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_dispatched int;
+  v_deleted int;
+begin
+  if not public.push_dispatch_secret_ok(p_secret) then
+    raise exception 'PUSH_SECRET_MISMATCH';
+  end if;
+  update public.activity
+     set push_dispatched_at = now(), push_claimed_at = null
+   where id = any (coalesce(p_activity_ids, '{}'::uuid[]));
+  get diagnostics v_dispatched = row_count;
+  delete from public.push_subscriptions
+   where endpoint = any (coalesce(p_dead_endpoints, '{}'::text[]));
+  get diagnostics v_deleted = row_count;
+  return jsonb_build_object('ok', true, 'dispatched', v_dispatched,
+                            'dead_deleted', v_deleted);
+end;
+$$;
+
+-- Falha no envio: libera a reivindicação pra próxima varredura tentar.
+create or replace function public.fail_push_dispatch(
+  p_secret text, p_activity_ids uuid[]
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.push_dispatch_secret_ok(p_secret) then
+    raise exception 'PUSH_SECRET_MISMATCH';
+  end if;
+  update public.activity
+     set push_claimed_at = null
+   where id = any (coalesce(p_activity_ids, '{}'::uuid[]))
+     and push_dispatched_at is null;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- As RPCs são chamadas pelo site com a anon key + segredo no parâmetro;
+-- sem o segredo certo elas só levantam PUSH_SECRET_MISMATCH.
+revoke all on function public.claim_push_dispatch(text, uuid) from public;
+revoke all on function public.finish_push_dispatch(text, uuid[], text[]) from public;
+revoke all on function public.fail_push_dispatch(text, uuid[]) from public;
+grant execute on function public.claim_push_dispatch(text, uuid) to anon, authenticated;
+grant execute on function public.finish_push_dispatch(text, uuid[], text[]) to anon, authenticated;
+grant execute on function public.fail_push_dispatch(text, uuid[]) to anon, authenticated;
+
+-- Trigger: aprovação/ajuste do cliente chama o endpoint do site.
+-- Qualquer falha aqui é engolida de propósito: push nunca pode derrubar
+-- a aprovação do cliente nem a gravação do histórico.
+create or replace function public.notify_push_dispatch()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_secret text;
+  v_endpoint text;
+begin
+  select secret, endpoint into v_secret, v_endpoint
+  from public.push_dispatch_config where id = true;
+  if v_secret is null or v_secret like 'TROQUE%' or length(v_secret) < 32
+     or v_endpoint is null or v_endpoint not like 'https://%'
+     or v_endpoint like '%SEU-SITE%' then
+    return new; -- push ainda não configurado: sino interno segue valendo
+  end if;
+  perform net.http_post(
+    url := v_endpoint,
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || v_secret
+    ),
+    body := jsonb_build_object('activity_id', new.id),
+    timeout_milliseconds := 8000
+  );
+  return new;
+exception when others then
+  return new;
+end;
+$$;
+revoke all on function public.notify_push_dispatch() from public, anon, authenticated;
+
+drop trigger if exists activity_push_dispatch on public.activity;
+create trigger activity_push_dispatch
+  after insert on public.activity
+  for each row
+  when (new.event in ('post_approved', 'adjustment_requested'))
+  execute function public.notify_push_dispatch();
+

@@ -35,8 +35,12 @@ Supabase e rollback em erro. Não há setinhas de etapa: status só muda
 arrastando ou editando o cliente/post. O sino no topo mostra notificações
 quando o cliente aprova ou solicita ajuste pelo link (badge de não lidas,
 painel com marcar todas como lidas e clique que leva à Aprovação; estado
-lido/não lido fica no navegador, sem schema novo; atualização por polling
-leve e ao voltar para a aba). Cliente pode ser editado e excluído livremente
+lido/não lido fica no navegador; atualização por polling leve e ao voltar
+para a aba). Além do sino, há **Web Push de verdade**: com o app
+instalado na tela inicial e ativado em Configurações → Notificações push,
+a aprovação/ajuste do cliente chega como notificação na tela do aparelho
+**mesmo com o app fechado**, e o toque abre a Aprovação no post certo
+(decisão manual do gestor não notifica). Cliente pode ser editado e excluído livremente
 — excluir pede digitar o nome e mostra o que cai em cascata (posts, ativos,
 métricas, links/comentários de aprovação e automações do cliente). Na
 A Início é um dashboard completo: faixa hero navy/violeta com saudação e
@@ -101,6 +105,12 @@ src/
     login/page.tsx           login do gestor (Supabase Auth)
     gestor/page.tsx          ecossistema completo do gestor (7 módulos)
     aprovar/[token]/page.tsx portal público do cliente (sem login)
+    api/push/dispatch/       disparo do push (trigger do banco → site)
+    api/push/test/           notificação de teste (sessão do gestor)
+    pwa-icons/[name]/        ícones PWA Kaules em PNG (192/512/maskable)
+  components/PushSettings.tsx Configurações → Notificações push
+  lib/push.ts                assinatura push no navegador
+  lib/pushServer.ts          envio Web Push (VAPID) no servidor
   components/PostPreview.tsx preview em moldura de celular
   components/controls.tsx    seletores próprios (lista/data/hora/mês/cor)
   components/icons.tsx       ícones outline (linha Lucide)
@@ -111,8 +121,12 @@ src/
                              limpeza de espaço), auth e serviços por entidade
   components/ImageUpload.tsx envio de imagem com compressão no navegador
   types/domain.ts            tipos e status oficiais
+public/
+  manifest.webmanifest       PWA (standalone, ícones Kaules, navy)
+  sw.js                      service worker do push (sem cache do app)
 supabase/
   schema.sql                 SQL completo para colar no Supabase
+                             (inclui Web Push com placeholder de segredo)
   storage-setup.sql          ativação do bucket media (rodar 1 vez)
   seed-demo-opcional.sql     exemplo opcional, separado do schema
 .env.example                 modelo das variáveis
@@ -240,10 +254,46 @@ WhatsApp. Gerar um link novo revoga automaticamente o anterior daquele cliente.
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase > Project Settings > API | endereço do seu banco |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase > Project Settings > API | chave pública; a segurança vem do RLS + RPC |
 | `NEXT_PUBLIC_SITE_URL` | URL do site na Vercel (ou localhost) | montar o link `/aprovar/[token]` copiado |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | `npx web-push generate-vapid-keys` | chave pública do Web Push (vai pro navegador) |
+| `VAPID_PRIVATE_KEY` | idem (par da pública) | chave privada do Web Push — **só servidor** |
+| `VAPID_SUBJECT` | URL do site (ou `mailto:`) | identificação do remetente push |
+| `PUSH_DISPATCH_SECRET` | segredo forte inventado por você | autentica o disparo banco → site; o mesmo valor vai em `push_dispatch_config` pelo SQL — **só servidor** |
 
-Não há variável de `service_role` neste pacote, de propósito. Se um dia você
-criar tarefas administrativas no servidor, ela deve ficar só em variável de
-servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
+Não há variável de `service_role` neste pacote, de propósito — nem para o
+push: o disparo usa RPCs `security definer` que conferem o
+`PUSH_DISPATCH_SECRET` dentro do banco. Chave privada VAPID e segredo do
+dispatch ficam só em variável de servidor na Vercel, nunca com prefixo
+`NEXT_PUBLIC_`, nunca no navegador e nunca no Git/ZIP.
+
+## Notificações push (app fechado)
+
+Como funciona: cliente aprova/pede ajuste pelo link → a RPC do portal grava
+em `activity` → um trigger no Supabase (pg_net) chama
+`POST /api/push/dispatch` com o segredo → o site reivindica o evento de
+forma idempotente (RPC `claim_push_dispatch`, sem duplicar), envia via
+Web Push (VAPID) para todos os aparelhos ativados do gestor, apaga
+assinaturas mortas (404/410) e marca o evento como despachado. O toque na
+notificação abre `/gestor?view=aprovacoes&post=…&client=…`, direto no post.
+
+Para ativar numa instalação:
+
+1. Rode o SQL (instalação nova: `supabase/schema.sql` trocando o
+   placeholder do segredo/endpoint na seção Web Push; instalação
+   existente: o SQL privado de ativação entregue pelo Muse, que já traz
+   os valores reais — **esse arquivo não vai pro GitHub nem pro ZIP**).
+2. Cadastre as 4 variáveis de push na Vercel e faça redeploy.
+3. No aparelho: adicione o Ecossistema à tela inicial (no iPhone é
+   obrigatório, iOS 16.4+; se já tinha atalho antigo, apague e adicione
+   de novo), abra pelo ícone, entre e ative em **Configurações →
+   Notificações push → Ativar neste aparelho**. Envie o teste.
+4. Feche o app e aprove um post por um link real: a notificação chega na
+   tela do aparelho.
+
+Sem o SQL rodado, a seção de push avisa o que falta e o resto do sistema
+(inclusive o sino interno) segue normal. Vários aparelhos por usuário são
+suportados; desativar é por aparelho. O ícone personalizado de
+Configurações → Identidade/Ícones continua valendo na tela inicial; o
+manifest mantém o ícone Kaules padrão.
 
 ## Segurança do Link Mágico
 
@@ -270,6 +320,17 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   localhost na Vercel. Corrija para a URL pública e faça redeploy.
 - **Mudei variável e nada mudou** — variável de ambiente só entra em deploy
   novo: Deployments > ⋯ > Redeploy.
+- **Push não ativa / “falta rodar o SQL”** — a tabela `push_subscriptions`
+  ainda não existe: rode o SQL de ativação no projeto Supabase certo e
+  toque em “Já rodei o SQL — verificar de novo” em Configurações →
+  Notificações push.
+- **No iPhone não aparece o botão de ativar** — push no iOS só existe com
+  o app na Tela de Início (iOS 16.4+), aberto pelo ícone. Adicione pelo
+  Safari (Compartilhar → Adicionar à Tela de Início) e volte às
+  Configurações por dentro do app.
+- **Teste não chega** — confira permissão de notificações do aparelho,
+  desative e ative de novo neste aparelho e veja se as variáveis VAPID
+  estão na Vercel com redeploy feito.
 
 ## Módulos do gestor
 
@@ -470,7 +531,7 @@ seletor global de cliente com Visão Agência.
 
 1. Rodar `supabase/storage-setup.sql` uma vez e testar o upload de uma arte.
 2. Testar com um cliente real: gerar o Link Mágico e aprovar pelo celular.
-3. Notificações externas (e-mail/WhatsApp) além do sino no painel.
+3. Ativar o Web Push no aparelho (Configurações → Notificações push) e testar com o app fechado; e-mail/WhatsApp seguem como ideia futura.
 
 - **Correção do portal (15/12/2026)** — link válido caía em "Não foi
   possível carregar agora": `get_approval_bundle` extraía a logo com
@@ -512,3 +573,19 @@ seletor global de cliente com Visão Agência.
   (`ecossistema-mobile-nav-v1` no navegador), independente da ordem da
   sidebar do desktop, com "Restaurar padrão da barra inferior". Quem nunca
   mexeu mantém Início/CRM/Planejar/Aprovar + Mais.
+
+- **Web Push de verdade + PWA (15/12/2026)** — manifest standalone com
+  ícones Kaules 192/512 + maskable (PNG servido por `/pwa-icons/*`, pois o
+  push pro GitHub pelo conector só aceita texto), service worker `sw.js`
+  (push, clique que foca/abre a Aprovação no post, badge quando suportado,
+  sem cache do app), seção **Configurações → Notificações push** com
+  estados por aparelho (não suportado / iOS precisa da tela inicial /
+  permissão negada / ativo; ativar, desativar e teste, permissão só após
+  gesto), tabela `push_subscriptions` com RLS do dono e disparo automático
+  por trigger pg_net → `/api/push/dispatch` autenticado por segredo forte
+  (env da Vercel + tabela trancada no banco, nunca no repo/ZIP), RPCs
+  idempotentes de claim/finish/fail, limpeza de assinaturas 404/410 e
+  varredura de pendentes de 24h. O SQL de ativação desta instalação é o
+  arquivo privado único `ecossistema-social-media-portal-e-push.sql`
+  (portal + push num Run só, com o segredo real — fora do GitHub/ZIP);
+  `supabase/schema.sql` traz a mesma seção com placeholder.

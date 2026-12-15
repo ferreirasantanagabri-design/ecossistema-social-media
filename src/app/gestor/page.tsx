@@ -13,6 +13,8 @@ import PostPreview, { formatDate } from '@/components/PostPreview';
 import ImageUpload from '@/components/ImageUpload';
 import LogoField from '@/components/LogoField';
 import IconSettings from '@/components/IconSettings';
+import PushSettings from '@/components/PushSettings';
+import { syncPushSubscriptionSilently } from '@/lib/push';
 import {
   STORAGE_SETUP_SQL, analyzeCleanup, formatBytes, runCleanup,
   type CleanupAnalysis, type CleanupLink, type CleanupSummary,
@@ -665,10 +667,12 @@ export default function GestorPage() {
   const [linkSelectError, setLinkSelectError] = useState('');
   const [previewPost, setPreviewPost] = useState<Post | null>(null);
 
+  const [dataLoaded, setDataLoaded] = useState(false);
   const load = useCallback(async () => {
     const [workspace, approvalLinks] = await Promise.all([loadWorkspace(), listApprovalLinks()]);
     activityRef.current = workspace.activity;
     setData(workspace); setLinks(approvalLinks as Array<Record<string, unknown>>);
+    setDataLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -1101,6 +1105,12 @@ export default function GestorPage() {
 
   const notifications = activity.filter((a) => NOTIFICATION_EVENTS.has(a.event));
   const unreadNotifications = notifications.filter((a) => !readNotifIds.includes(a.id));
+  function clearAppBadge() {
+    try {
+      const nav = navigator as Navigator & { clearAppBadge?: () => Promise<void> };
+      void nav.clearAppBadge?.();
+    } catch { /* badge é enfeite */ }
+  }
   function persistReadIds(ids: string[]) {
     const capped = [...new Set(ids)].slice(0, 300);
     setReadNotifIds(capped);
@@ -1111,6 +1121,7 @@ export default function GestorPage() {
   }
   function openNotification(item: Activity) {
     markNotificationRead(item.id);
+    clearAppBadge();
     setNotifOpen(false);
     const client = item.client_id ? clientById(item.client_id) : undefined;
     const post = item.post_id ? posts.find((p) => p.id === item.post_id) : undefined;
@@ -1139,6 +1150,53 @@ export default function GestorPage() {
       detail: item.detail ? `“${item.detail.length > 140 ? `${item.detail.slice(0, 140)}…` : item.detail}”` : 'Ajuste solicitado pelo cliente no Link Mágico.',
     };
   }
+
+  /* Deep link da notificação push (app fechado → toque → aqui):
+     /gestor?view=aprovacoes&post=<id>&client=<id> abre a Aprovação no
+     post certo; ?view=configuracoes vem do teste. Aplica uma vez, depois
+     que os dados carregam, e limpa a URL pra não reaplicar no refresh. */
+  const deepLinkAppliedRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkAppliedRef.current || !ready || !logged || !dataLoaded) return;
+    const params = new URLSearchParams(window.location.search);
+    const targetView = params.get('view');
+    if (!targetView) { deepLinkAppliedRef.current = true; return; }
+    deepLinkAppliedRef.current = true;
+    clearAppBadge();
+    const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
+      'aprovacoes', 'cofre', 'metricas', 'automacoes', 'configuracoes'];
+    if (validViews.includes(targetView as View)) setView(targetView as View);
+    const clientId = params.get('client');
+    const postId = params.get('post');
+    const client = clientId ? clientById(clientId) : undefined;
+    const post = postId ? posts.find((p) => p.id === postId) : undefined;
+    if (client) setFocusId(client.id);
+    if (post && (post.status === 'Aguardando Aprovação'
+      || post.status === 'Em Revisão (Ajuste Solicitado)')) {
+      setSelectedApprovalId(post.id);
+    } else if (post) {
+      setPreviewPost(post);
+    }
+    window.history.replaceState(null, '', '/gestor');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, logged, dataLoaded]);
+
+  /* Push: sincronização silenciosa da assinatura deste aparelho ao abrir
+     o painel (nunca pede permissão) + quando o service worker avisa que
+     o navegador trocou o endpoint. Sem SQL rodado, falha em silêncio e o
+     estado aparece explicado em Configurações → Notificações push. */
+  useEffect(() => {
+    if (!logged || !ownerIdState) return;
+    void syncPushSubscriptionSilently(ownerIdState);
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: string })?.type === 'ecossistema-push-resubscribed') {
+        void syncPushSubscriptionSilently(ownerIdState);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [logged, ownerIdState]);
 
   /* Gestão de espaço: análise do que pode limpar + limpeza manual com
      prévia/confirmação e rotina automática silenciosa (1x a cada 24h). */
@@ -3149,7 +3207,7 @@ export default function GestorPage() {
           <section className="reveal" key="configuracoes">
             <div className="section-head">
               <div><h1>Configurações</h1>
-                <p>Identidade e ícones, espaço, uploads e limpeza automática do seu Supabase.</p></div>
+                <p>Notificações push, identidade e ícones, espaço, uploads e limpeza automática do seu Supabase.</p></div>
               <button className="button ghost" disabled={cleanupChecking}
                 onClick={() => refreshCleanupAnalysis()}>
                 {cleanupChecking ? 'Verificando…' : 'Verificar agora'}
@@ -3255,6 +3313,9 @@ export default function GestorPage() {
                 Restaurar padrão da barra inferior
               </button>
             </article>
+
+            <PushSettings ownerId={ownerIdState}
+              onMessage={(text) => { setMessage(text); setError(''); }} />
 
             <IconSettings onMessage={(text) => { setMessage(text); setError(''); }} />
 
@@ -3398,7 +3459,7 @@ export default function GestorPage() {
             <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
               {unreadNotifications.length ? (
                 <button type="button" className="link-action violet"
-                  onClick={() => persistReadIds([...notifications.map((n) => n.id), ...readNotifIds])}>
+                  onClick={() => { clearAppBadge(); persistReadIds([...notifications.map((n) => n.id), ...readNotifIds]); }}>
                   Marcar todas como lidas
                 </button>
               ) : null}

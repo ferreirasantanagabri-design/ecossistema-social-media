@@ -58,23 +58,28 @@ export function applySystemIcon(src: string | null): void {
   }
 }
 
-/** Aplica (ou remove) favicon + apple-touch-icon personalizados. */
+/**
+ * Aplica favicon + apple-touch-icon: personalizado quando existe,
+ * padrão Kaules (/pwa-icons/*) quando removido. Um único link de cada
+ * tipo (ids app-favicon/app-apple-touch-icon, os mesmos do script
+ * inline do layout) — link duplicado faz o Safari pegar o errado.
+ */
 export function applyWebAppIcon(src: string | null): void {
   const head = document.head;
-  const ensure = (id: string, rel: string, sizes: string) => {
+  const ensure = (id: string, rel: string, sizes: string, href: string) => {
     let link = document.getElementById(id) as HTMLLinkElement | null;
-    if (!src) { link?.remove(); return; }
     if (!link) {
       link = document.createElement('link');
       link.id = id;
       link.rel = rel;
       head.appendChild(link);
     }
+    link.type = 'image/png';
     link.sizes = sizes;
-    link.href = src;
+    link.href = href;
   };
-  ensure('custom-favicon', 'icon', '512x512');
-  ensure('custom-apple-touch-icon', 'apple-touch-icon', '180x180');
+  ensure('app-favicon', 'icon', src ? '512x512' : '192x192', src ?? '/pwa-icons/icon-192.png');
+  ensure('app-apple-touch-icon', 'apple-touch-icon', '180x180', src ?? '/pwa-icons/apple-touch-icon.png');
 }
 
 export function saveCustomIcon(kind: CustomIconKind, src: string | null): void {
