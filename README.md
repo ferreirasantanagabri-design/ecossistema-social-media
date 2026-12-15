@@ -303,8 +303,9 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   recortada no conteúdo) é a marca padrão do sistema, discreta e
   elegante: reduzida (~136px) e sozinha no topo da barra lateral do
   desktop, com respiro ao redor (sem texto “Ecossistema / Social
-  Media OS”; recolhida, menor ainda), pequena (~88px) e centralizada
-  no topo do mobile acima da fileira de ações, sem roubar área de
+  Media OS”; recolhida, menor ainda), pequena (~78px) e centralizada
+  no topo do mobile acima da fileira de ações, com respiro equilibrado
+  acima/abaixo e o conjunto do topo um pouco mais pra cima, sem roubar área de
   visualização (no tema claro, sobre placa navy, porque a logo é
   branca) e em placa navy reduzida no login e na página inicial.
 - **Configurações → Identidade / Ícones** — dois ícones personalizados

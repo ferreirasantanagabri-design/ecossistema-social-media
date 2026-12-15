@@ -1664,12 +1664,18 @@ html.has-system-icon .brand-logo{background-image:var(--custom-system-icon)}
 .sidebar.collapsed .brand-logo{width:40px}
 .mobile-brand{display:none}
 @media(max-width:1023px){
-  .mobile-brand{display:flex;justify-content:center;padding:0 0 8px}
-  .mobile-brand-inner{display:block;padding:6px 14px;border-radius:14px}
-  .mobile-brand .brand-logo{width:88px}
+  /* respiro equilibrado: ~12px acima da logo, ~14px abaixo até a
+     fileira de ações; conjunto do topo um pouco mais pra cima */
+  .mobile-brand{display:flex;justify-content:center;padding:0 0 10px}
+  .mobile-brand-inner{display:block;padding:4px 12px;border-radius:12px}
+  .mobile-brand .brand-logo{width:78px}
   /* logo branca: no tema claro ela ganha placa navy pra não sumir */
   [data-theme='light'] .mobile-brand-inner{background:#11114e;
     box-shadow:0 8px 20px rgba(17,17,78,.22)}
+}
+@media(max-width:767px){
+  /* topo mobile um pouquinho mais pra cima, respeitando a safe-area */
+  .topbar{padding-top:calc(8px + env(safe-area-inset-top))}
 }
 .brand-plaque{width:164px;background-color:#11114e;border-radius:14px;
   padding:10px 16px;background-origin:content-box}
