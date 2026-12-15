@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import Icon from '@/components/icons';
+import BrandLogo from '@/components/BrandLogo';
 
 const MODULES = [
   ['users', 'CRM & Onboarding', 'Clientes, leads, onboarding, briefing e brandbook em um só lugar.'],
@@ -14,7 +15,7 @@ export default function HomePage() {
     <main className="hero">
       <div className="hero-inner">
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <div className="brand"><span className="brand-logos-themed" role="img" aria-label="Kaules Marketing"><span className="brand-logo logo-on-dark" /><span className="brand-logo logo-on-light" /></span></div>
+          <div className="brand"><BrandLogo variant="themed" /></div>
           <Link className="button secondary small" href="/login">Entrar</Link>
         </div>
         <div style={{ marginTop: 'clamp(2.5rem,8vw,5rem)' }} className="reveal">

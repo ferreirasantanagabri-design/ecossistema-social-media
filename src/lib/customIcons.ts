@@ -115,6 +115,8 @@ function storeCustomIcon(kind: CustomIconKind, src: string | null): void {
 
 /** Aplica (ou remove) o ícone do sistema em todo .brand-mark da página. */
 export function applySystemIcon(src: string | null): void {
+  // BrandLogo (img única) ouve e troca o src na hora.
+  window.dispatchEvent(new Event('ecossistema-system-icon'));
   const root = document.documentElement;
   if (src) {
     const safe = src.replace(/["\\]/g, (c) => encodeURIComponent(c));

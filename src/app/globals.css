@@ -1979,17 +1979,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 @keyframes shimmer{to{transform:translateX(100%)}}
 
 /* ---------- troca de tema suave + ícone sol/lua ---------- */
-html.theme-anim body,html.theme-anim .app,html.theme-anim .card,
-html.theme-anim .kpi,html.theme-anim .topbar,html.theme-anim .bottom-nav,
-html.theme-anim .modal,html.theme-anim .stage-col,html.theme-anim .post-mini,
-html.theme-anim .client-card,html.theme-anim .queue-card,html.theme-anim .empty,
-html.theme-anim .control-button,html.theme-anim .control-panel,
-html.theme-anim input,html.theme-anim textarea,html.theme-anim .chip,
-html.theme-anim .icon-btn,html.theme-anim .button,html.theme-anim .badge,
-html.theme-anim .portal,html.theme-anim .approval-card,html.theme-anim .portal-kpi,
-html.theme-anim .mobile-brand-inner{
-  transition:background-color 240ms var(--ease-soft),color 240ms var(--ease-soft),
-    border-color 240ms var(--ease-soft),box-shadow 240ms var(--ease-soft)}
+
 .theme-icon{display:inline-grid;place-items:center;
   animation:themeIconIn var(--dur-3) var(--ease-out) backwards}
 @keyframes themeIconIn{from{opacity:0;transform:rotate(-70deg) scale(.6)}
@@ -2206,3 +2196,58 @@ html.theme-anim .mobile-brand-inner{
 .week-col .post-mini{padding:10px}
 .week-col .post-mini .title{font-size:13px}
 .week-col .drag-handle{width:22px;height:26px;font-size:14px}
+
+/* =====================================================================
+   TOPO MOBILE SEM DUPLICAÇÃO (correção concreta 15/12, vídeo do iPhone)
+   Causa raiz encontrada no código:
+   1) DUAS logos sobrepostas (branca+navy / completa+abreviada) com
+      crossfade de opacidade — apareciam as duas, deslocadas, em
+      troca de tema/overscroll/repaint. Agora é UMA <img> só
+      (BrandLogo), src trocando instantaneamente, sem transição.
+   2) Troca de tema animava background/color de topbar, botões, busca
+      e cards (classe theme-anim) — frame lavado/texto duplicado.
+      Removida: tema troca instantâneo.
+   3) Header mobile era sticky + bottom nav com backdrop-filter:
+      camada composta que o Safari/iOS repinta duplicada no
+      overscroll. Mobile: header ESTÁTICO (rola com a página, sem
+      camada sticky), fundo sólido, zero backdrop-filter no topo e
+      na bottom nav, zero animação/transição/transform no header.
+   ===================================================================== */
+.brand-logo-img{display:block;object-fit:contain;image-rendering:auto;
+  filter:none!important;-webkit-mask-image:none!important;mask-image:none!important;
+  transition:none!important;animation:none!important;opacity:1!important;
+  transform:none!important;will-change:auto!important}
+.brand-logo-themed{width:156px;height:auto}
+.hero .brand-logo-themed{width:140px}
+.login-card .brand-logo-themed{margin-bottom:16px}
+.sidebar .brand{justify-content:center}
+.sidebar .brand-logo-sidebar{width:136px;height:auto}
+.sidebar.collapsed .brand-logo-sidebar{width:38px;height:62px;
+  object-fit:cover;object-position:50.8% 42.2%}
+.sidebar.collapsed .brand-logo-sidebar.is-custom{object-fit:contain}
+@media(max-width:1023px){
+  .mobile-brand{display:flex;justify-content:center;padding:0 0 10px}
+  .mobile-brand-inner{display:block;padding:4px 12px;border-radius:12px;
+    background:var(--bg);box-shadow:none}
+  .brand-logo-mobile{width:78px;height:auto}
+  html.has-system-icon[data-theme='light'] .mobile-brand-inner,
+  [data-theme='light'] html.has-system-icon .mobile-brand-inner{background:#11114e}
+}
+@media(max-width:767px){
+  /* header parado e sólido: nada de sticky, blur, fade ou slide */
+  .topbar{position:static;background:var(--bg);
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+    padding-top:calc(24px + env(safe-area-inset-top));
+    animation:none!important;transition:none!important;
+    transform:none!important;will-change:auto!important}
+  .topbar *,.topbar *::before,.topbar *::after{
+    animation:none!important;transition:none!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .topbar .button:active,.topbar .icon-btn:active,
+  .topbar .focus-pill:active{transform:none!important}
+  .bottom-nav{background:var(--surface);
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  /* sem rubber-band no topo: overscroll não duplica nem borra */
+  html,body{overscroll-behavior-y:none}
+}
+.theme-icon{animation:none!important}

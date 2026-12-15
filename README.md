@@ -653,3 +653,15 @@ seletor global de cliente com Visão Agência.
   borrava o topo da logo mobile nessa camada; logo desceu levemente
   (78px, centralizada) pra sair da zona da status bar. Labels da
   sidebar só entram com a largura assentada. Sem SQL novo.
+- **Blur no topo da logo mobile (15/12/2026)** — causa: duas logos
+  sobrepostas com crossfade de opacidade (branca+navy) + troca de tema
+  animando cores da topbar/botões/busca + header sticky e
+  `apple-mobile-web-app-status-bar-style: black-translucent` (barra de
+  status translúcida do iOS sobre o topo do web app). Agora é **uma
+  `<img>` só** (`src/components/BrandLogo.tsx`, src troca instantâneo
+  por tema; idem login/home/sidebar), tema troca sem transição, header
+  mobile estático e sólido sem `backdrop-filter`/animação, bottom nav
+  sólida, `overscroll-behavior-y:none`, status bar opaca (`default`) e
+  logo 78px centralizada com respiro maior acima (topo a ~28px). Sem
+  SQL novo. No iPhone, fechar/reabrir o web app; se a barra de status
+  continuar translúcida, remover e readicionar o atalho à tela inicial.

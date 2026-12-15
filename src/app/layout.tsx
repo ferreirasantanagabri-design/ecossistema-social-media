@@ -27,7 +27,9 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: 'Ecossistema',
-    statusBarStyle: 'black-translucent',
+    // 'default' (opaca), NÃO 'black-translucent': a barra translúcida
+    // do iOS fica sobre o topo do web app e borrava o topo da logo.
+    statusBarStyle: 'default',
   },
 };
 

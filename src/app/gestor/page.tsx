@@ -21,6 +21,7 @@ import {
   type CleanupAnalysis, type CleanupLink, type CleanupSummary,
 } from '@/services/storage';
 import Icon from '@/components/icons';
+import BrandLogo from '@/components/BrandLogo';
 import {
   MAX_PAGES, clampPages, mediaTextLines, resolvePostMedia, visibleChecklist, withPostPages,
 } from '@/lib/media';
@@ -970,10 +971,9 @@ export default function GestorPage() {
   }
   function toggleTheme() {
     const next = theme === 'light' ? 'dark' : 'light';
-    /* Transição de cores só durante a troca (classe temporária), para o
-       tema virar suave sem deixar transition permanente em tudo. */
-    document.documentElement.classList.add('theme-anim');
-    window.setTimeout(() => document.documentElement.classList.remove('theme-anim'), 460);
+    /* Troca de tema INSTANTÂNEA, sem transição de cores: animar
+       background/color da topbar/botões/busca gerava frame lavado e
+       texto duplicado no Safari/iOS. */
     setTheme(next); window.localStorage.setItem('ecossistema-theme', next);
   }
   async function copyText(text: string, ok: string) {
@@ -1825,7 +1825,7 @@ export default function GestorPage() {
   }
 
   if (!ready) return <main className="login-wrap"><div className="login-card" aria-busy="true">
-    <span className="brand-logos-themed" role="img" aria-label="Kaules Marketing"><span className="brand-logo logo-on-dark" /><span className="brand-logo logo-on-light" /></span>
+    <BrandLogo variant="themed" />
     <p className="muted" style={{ textAlign: 'center' }}>Carregando seu ecossistema…</p>
     <div className="skeleton-stack" aria-hidden="true">
       <span className="skeleton" style={{ width: '72%' }} />
@@ -1833,7 +1833,7 @@ export default function GestorPage() {
       <span className="skeleton" style={{ width: '54%' }} />
     </div></div></main>;
   if (!logged) return <main className="login-wrap"><div className="login-card">
-    <span className="brand-logos-themed" role="img" aria-label="Kaules Marketing"><span className="brand-logo logo-on-dark" /><span className="brand-logo logo-on-light" /></span>
+    <BrandLogo variant="themed" />
     <p className="eyebrow">Ecossistema Social Media</p>
     <h1>Área do gestor</h1>
     <p className="muted">{pendingTarget
@@ -1916,7 +1916,7 @@ export default function GestorPage() {
   return (
     <div className="app" data-theme={theme}>
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
-        <div className="brand"><span className="brand-logos" role="img" aria-label="Kaules Marketing"><span className="brand-logo brand-logo-full" /><span className="brand-logo brand-logo-mini" /></span></div>
+        <div className="brand"><BrandLogo variant="sidebar" collapsed={collapsed} /></div>
         <nav className="nav" aria-label="Módulos" ref={navListRef}>
           {navIndicator.style ? (
             <span aria-hidden="true"
@@ -1962,10 +1962,7 @@ export default function GestorPage() {
         <header className="topbar">
           <div className="mobile-brand" aria-hidden="true">
             <span className="mobile-brand-inner">
-              <span className="mobile-brand-logos">
-                <span className="brand-logo logo-on-dark" />
-                <span className="brand-logo logo-on-light" />
-              </span>
+              <BrandLogo variant="mobile" />
             </span>
           </div>
           <div className="topbar-row">
