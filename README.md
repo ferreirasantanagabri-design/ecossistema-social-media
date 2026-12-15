@@ -67,7 +67,7 @@ se o cliente em foco sair de Ativo o foco volta para Agência / Geral com
 aviso. O Kanban é despoluído
 (card só com o primordial: título, cliente, data e rede/formato; o resto vive
 na edição). Artes podem ser enviadas do aparelho com compressão automática
-antes do upload (máx. 1440px, WebP/JPEG mirando menos de 300 KB) para o
+antes do upload (máx. 1440px, WebP/JPEG qualidade alta, mirando menos de 800 KB) para o
 bucket `media` do Supabase Storage, e Configurações → Gestão de Espaço traz
 limpeza manual com prévia/confirmação e rotina automática silenciosa
 (1x/24h) de mídias de posts publicados há +30 dias e links expirados há

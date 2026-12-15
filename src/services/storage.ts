@@ -7,7 +7,7 @@ import { splitMediaUrls } from '@/lib/media';
  *  própria pasta `<owner_id>/...` — ver supabase/storage-setup.sql. */
 export const MEDIA_BUCKET = 'media';
 export const MAX_IMAGE_WIDTH = 1440;
-export const TARGET_IMAGE_BYTES = 300 * 1024;
+export const TARGET_IMAGE_BYTES = 800 * 1024;
 
 export const STORAGE_SETUP_SQL = `-- Ecossistema Social Media — setup do Supabase Storage (rodar 1 vez)
 -- Cole no SQL Editor do Supabase e clique em Run. É idempotente:
@@ -109,8 +109,10 @@ function setupHint(): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Compressão no navegador: largura máx. 1440px, WebP (fallback JPEG), */
-/* qualidade/escala iterativas mirando menos de 300 KB.                */
+/* Compressão no navegador: largura máx. 1440px, WebP (fallback JPEG). */
+/* Fidelidade primeiro: piso de qualidade alto e resolução nunca abaixo */
+/* de 1080px de largura (arte nativa de feed/Stories) — logo e texto da */
+/* arte não podem sair esmagados só para caber num alvo pequeno.       */
 /* ------------------------------------------------------------------ */
 
 export interface CompressedImage {
@@ -126,7 +128,7 @@ export interface CompressedImage {
 async function loadBitmap(file: File): Promise<{ source: CanvasImageSource; width: number; height: number; close?: () => void }> {
   if (typeof createImageBitmap === 'function') {
     try {
-      const bitmap = await createImageBitmap(file);
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
       return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
     } catch { /* cai para <img> abaixo */ }
   }
@@ -158,21 +160,25 @@ export async function compressImage(file: File): Promise<CompressedImage> {
   const { source, width: srcW, height: srcH, close } = await loadBitmap(file);
   try {
     if (!srcW || !srcH) throw new Error('Não consegui ler as dimensões dessa imagem.');
-    let scale = Math.min(1, MAX_IMAGE_WIDTH / srcW);
-    let best: { blob: Blob; width: number; height: number; mimeType: string } | null = null;
+    const initialScale = Math.min(1, MAX_IMAGE_WIDTH / srcW);
+    // Nunca reduzir abaixo de 1080px de largura se a arte já nasce maior:
+    // é a resolução nativa de feed (1080×1440) e Stories/Reels (1080×1920).
+    const minScale = Math.min(initialScale, 1080 / srcW);
+    const qualities = [0.92, 0.9, 0.88, 0.86]; // piso alto: logo/texto nítidos
+    let fallback: { blob: Blob; width: number; height: number; mimeType: string } | null = null;
 
-    // Reduz qualidade e, se ainda passar do alvo, a escala — sempre
-    // guardando o menor resultado válido.
-    for (let attempt = 0; attempt < 8; attempt += 1) {
+    for (let scale = initialScale; ; scale *= 0.92) {
       const width = Math.max(1, Math.round(srcW * scale));
       const height = Math.max(1, Math.round(srcH * scale));
       const canvas = document.createElement('canvas');
       canvas.width = width; canvas.height = height;
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Seu navegador não permitiu comprimir a imagem.');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      // Proporção exata da arte: escala uniforme, sem esticar.
       ctx.drawImage(source, 0, 0, width, height);
 
-      const qualities = [0.82, 0.72, 0.62, 0.52, 0.42];
       for (const quality of qualities) {
         let blob = await canvasToBlob(canvas, 'image/webp', quality);
         let mimeType = 'image/webp';
@@ -181,7 +187,6 @@ export async function compressImage(file: File): Promise<CompressedImage> {
           mimeType = 'image/jpeg';
         }
         if (!blob) continue;
-        if (!best || blob.size < best.blob.size) best = { blob, width, height, mimeType };
         if (blob.size <= TARGET_IMAGE_BYTES) {
           return {
             blob, width, height, mimeType,
@@ -189,15 +194,24 @@ export async function compressImage(file: File): Promise<CompressedImage> {
             originalBytes: file.size, bytes: blob.size,
           };
         }
+        // Fora do alvo: guarda só o piso de qualidade na menor escala
+        // permitida — nunca o menor arquivo a qualquer custo.
+        if (quality === qualities[qualities.length - 1]) {
+          fallback = { blob, width, height, mimeType };
+        }
       }
-      scale *= 0.8;
+      // Só passa do piso de resolução se nem o limite do bucket (5 MB)
+      // couber — aí reduzir é necessidade, não economia.
+      if (scale <= minScale + 1e-9
+        && (!fallback || fallback.blob.size <= 4.5 * 1024 * 1024)) break;
       if (Math.round(srcW * scale) < 320) break;
     }
-    if (!best) throw new Error('Não consegui comprimir essa imagem.');
+    if (!fallback) throw new Error('Não consegui comprimir essa imagem.');
     return {
-      blob: best.blob, width: best.width, height: best.height, mimeType: best.mimeType,
-      extension: best.mimeType === 'image/webp' ? 'webp' : 'jpg',
-      originalBytes: file.size, bytes: best.blob.size,
+      blob: fallback.blob, width: fallback.width, height: fallback.height,
+      mimeType: fallback.mimeType,
+      extension: fallback.mimeType === 'image/webp' ? 'webp' : 'jpg',
+      originalBytes: file.size, bytes: fallback.blob.size,
     };
   } finally {
     close?.();

@@ -2543,3 +2543,58 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   body.printing-doc .doc-sheet-head{print-color-adjust:exact;-webkit-print-color-adjust:exact}
   .doc-sheet-table tr,.doc-sheet-signatures,.doc-sheet-totals{break-inside:avoid}
 }
+
+/* ---------- Stories fiel por rede (IG/FB/TikTok) ---------- */
+/* Chrome sobre a arte 9:16: progresso segmentado, avatar+nome+tempo, X,
+   rodapé responder/comentar. Sem legenda de feed, sem CTA, sem play. */
+.stories-chrome{position:absolute;inset:0;z-index:4;pointer-events:none;color:#fff;
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:10px 12px 14px;
+  background:linear-gradient(180deg,rgba(0,0,0,.42),transparent 22%,transparent 76%,rgba(0,0,0,.45))}
+.stories-progress{display:flex;gap:4px}
+.stories-seg{flex:1;height:2.5px;border-radius:99px;background:rgba(255,255,255,.38);overflow:hidden}
+.stories-seg i{display:block;height:100%;background:#fff;border-radius:99px}
+.stories-head{display:flex;align-items:center;gap:9px;margin-top:10px;
+  text-shadow:0 1px 6px rgba(0,0,0,.55)}
+.stories-avatar{width:32px;height:32px;font-size:13px;flex:none;
+  border:1.5px solid rgba(255,255,255,.85)}
+.stories-who{display:flex;align-items:baseline;gap:7px;min-width:0;flex:1}
+.stories-who strong{font-size:13.5px;font-weight:800;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.stories-who small{font-size:12px;color:rgba(255,255,255,.82);font-weight:600;flex:none}
+.stories-facebook .stories-who{flex-direction:column;align-items:flex-start;gap:0}
+.stories-facebook .stories-who small{font-size:11px}
+.stories-head-icons{display:flex;align-items:center;gap:14px;flex:none;
+  filter:drop-shadow(0 1px 4px rgba(0,0,0,.5))}
+.stories-x-space{width:22px}
+.stories-foot{display:flex;align-items:center;gap:16px;margin-top:auto;
+  filter:drop-shadow(0 1px 5px rgba(0,0,0,.5))}
+.stories-reply{flex:1;min-width:0;border:1.4px solid rgba(255,255,255,.75);
+  border-radius:999px;padding:10px 15px;font-size:13px;font-weight:600;
+  color:rgba(255,255,255,.95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:rgba(0,0,0,.14)}
+.stories-foot svg{flex:none}
+.art-stories-sim{position:relative;z-index:1;align-self:center;width:100%}
+.phone-art.stories .art-expand{bottom:66px}
+.phone-art.stories .video-mute{bottom:118px}
+.phone-art.stories .art-arrow{top:50%}
+.stories-unsupported{position:absolute;top:12px;left:50%;transform:translateX(-50%);
+  z-index:4;pointer-events:none;white-space:nowrap;font-size:11px;font-weight:800;
+  color:#fff;background:rgba(17,17,30,.55);border:1px solid rgba(255,255,255,.35);
+  border-radius:999px;padding:5px 11px;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.art-fullscreen.stories-fs .art-fullscreen-head strong,
+.art-fullscreen.stories-fs .art-fullscreen-head small{display:none}
+.art-fullscreen.stories-fs .stories-chrome{
+  padding-top:calc(env(safe-area-inset-top) + 12px);
+  padding-bottom:calc(env(safe-area-inset-bottom) + 16px)}
+
+/* campos que recolhem no editor (Hashtags/CTA fora do Stories) */
+.field-collapse{max-height:140px;opacity:1;overflow:hidden;transition:max-height .32s cubic-bezier(.22,1,.36,1),opacity .22s ease,margin .32s cubic-bezier(.22,1,.36,1)}
+.field-collapse-inner{overflow:hidden;min-height:0}
+.field-collapse.closed{max-height:0;opacity:0;margin-bottom:-14px;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.field-collapse{transition:none}}
+
+/* cartão simulado de Stories respira entre chrome do topo e rodapé */
+.phone-art.stories .art-frame:not(.has-art){padding:82px 22px 88px;align-content:center}
+.stories-avatar{position:relative;overflow:hidden}
+.stories-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}

@@ -7,7 +7,7 @@ import {
 } from '@/services/storage';
 
 /** Enviar imagem do aparelho: comprime no navegador (máx. 1440px,
- *  WebP/JPEG mirando <300 KB) e sobe para o Supabase Storage. */
+ *  WebP/JPEG qualidade alta, mirando <800 KB) e sobe para o Supabase Storage. */
 export default function ImageUpload({ folder, disabled, onUploaded }: {
   folder: 'posts' | 'assets';
   disabled?: boolean;
@@ -52,7 +52,7 @@ export default function ImageUpload({ folder, disabled, onUploaded }: {
             : 'Enviar imagem do aparelho'}
       </button>
       <span className="muted small">
-        Comprime sozinha antes de subir (máx. 1440px, mirando menos de 300 KB).
+        Comprime sozinha antes de subir (máx. 1440px, qualidade alta, mirando menos de 800 KB).
         Vídeo continua por URL.
       </span>
       {info ? <p className="success" role="status">{info}</p> : null}

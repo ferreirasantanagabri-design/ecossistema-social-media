@@ -462,13 +462,22 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
         <label>Legenda / roteiro<textarea name="caption" rows={4} value={draft.caption}
           onChange={(e) => set('caption', e.target.value)}
           placeholder="Texto completo que o cliente vai aprovar…" /></label>
-        <div className="row">
-          <label>Hashtags<input name="hashtags" value={draft.hashtags}
-            onChange={(e) => set('hashtags', e.target.value)}
-            placeholder="#marketing #conteudo" /></label>
-          <label>CTA<input name="cta" value={draft.cta}
-            onChange={(e) => set('cta', e.target.value)}
-            placeholder="Ex.: Chame no WhatsApp" /></label>
+        {/* Stories não tem hashtags nem CTA: os campos recolhem (valores
+            digitados ficam guardados e voltam ao trocar de formato). */}
+        <div className={`field-collapse${draft.format === 'Stories' ? ' closed' : ''}`}
+          aria-hidden={draft.format === 'Stories'}>
+          <div className="field-collapse-inner">
+            <div className="row">
+              <label>Hashtags<input name="hashtags" value={draft.hashtags}
+                tabIndex={draft.format === 'Stories' ? -1 : undefined}
+                onChange={(e) => set('hashtags', e.target.value)}
+                placeholder="#marketing #conteudo" /></label>
+              <label>CTA<input name="cta" value={draft.cta}
+                tabIndex={draft.format === 'Stories' ? -1 : undefined}
+                onChange={(e) => set('cta', e.target.value)}
+                placeholder="Ex.: Chame no WhatsApp" /></label>
+            </div>
+          </div>
         </div>
         <div className="form" style={{ gap: 8 }}>
           <div className="media-row">
@@ -522,9 +531,11 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
             title: draft.title.trim() || 'Título do novo post',
             network: draft.network, format: draft.format, status: draft.status,
             scheduled_at: previewScheduled,
-            caption: draft.caption.trim() || 'A legenda que o cliente vai aprovar aparece aqui.',
-            hashtags: draft.hashtags.trim() || '#socialmedia',
-            cta: draft.cta.trim() || 'Chame no WhatsApp',
+            caption: draft.caption.trim() || (draft.format === 'Stories'
+              ? 'O texto do roteiro do Stories aparece aqui.'
+              : 'A legenda que o cliente vai aprovar aparece aqui.'),
+            hashtags: draft.format === 'Stories' ? '' : draft.hashtags.trim() || '#socialmedia',
+            cta: draft.format === 'Stories' ? '' : draft.cta.trim() || 'Chame no WhatsApp',
             media_url: draft.mediaUrl.trim() || null,
             checklist: withPostPages(
               draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
@@ -1766,9 +1777,9 @@ export default function GestorPage() {
     const blocks = pending.map((p, i) => [
       `${i + 1}. ${p.title}`,
       `📅 ${formatDate(p.scheduled_at)} · ${networkLabel(p.network)} · ${p.format}`,
-      p.caption ? `Legenda: ${p.caption}` : '',
-      p.hashtags ? `Hashtags: ${p.hashtags}` : '',
-      p.cta ? `CTA: ${p.cta}` : '',
+      p.caption ? `${p.format === 'Stories' ? 'Roteiro' : 'Legenda'}: ${p.caption}` : '',
+      p.format !== 'Stories' && p.hashtags ? `Hashtags: ${p.hashtags}` : '',
+      p.format !== 'Stories' && p.cta ? `CTA: ${p.cta}` : '',
       ...mediaTextLines(p),
     ].filter(Boolean).join('\n'));
     return `Olá, ${client.name}! ✨\n\nEstes conteúdos estão aguardando sua aprovação:\n\n${blocks.join('\n\n')}\n\nÉ só aprovar ou pedir ajuste pelo link que vou te enviar. Obrigado!`;
@@ -3550,7 +3561,7 @@ export default function GestorPage() {
                   <h2>Gestão de Espaço e Limpeza Automática (Supabase)</h2>
                   <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
                     Artes enviadas do aparelho são comprimidas antes do upload
-                    (máx. 1440px, WebP/JPEG mirando menos de 300 KB) e guardadas
+                    (máx. 1440px, WebP/JPEG qualidade alta, mirando menos de 800 KB) e guardadas
                     no bucket <strong>media</strong> do Storage. A limpeza remove só
                     o arquivo de posts <strong>Publicado há mais de 30 dias</strong>
                     {' '}(pela data de publicação; sem data, pela última atualização) —

@@ -136,6 +136,10 @@ export default function PostPreview({
 
   const activeNetwork = networks[Math.min(activeIdx, networks.length - 1)] ?? 'Instagram';
   const layout = layoutFor(activeNetwork);
+  // Stories tem chrome próprio por rede (progresso, avatar, responder) —
+  // nunca o layout de feed. LinkedIn/YouTube/Shorts não têm Stories.
+  const isStories = post.format === 'Stories';
+  const storiesSupported = layout === 'instagram' || layout === 'facebook' || layout === 'tiktok';
   const verticalFormat = post.format === 'Reels' || post.format === 'Stories';
   // TikTok: a tela é sempre 9:16 com rail + legenda + áudio sobrepostos,
   // pra qualquer formato. Post/carrossel/mini-carrossel tem arte
@@ -144,7 +148,9 @@ export default function PostPreview({
   // Vídeo 9:16 preenche tudo, sem barras.
   const photoFormat = post.format === 'Post' || isCarouselFormat(post.format);
   const tiktokLetterbox = layout === 'tiktok' && photoFormat;
-  const ratioClass = layout === 'youtube'
+  const ratioClass = isStories
+    ? 'vertical'
+    : layout === 'youtube'
     ? 'wide'
     : layout === 'tiktok' || layout === 'shorts' || verticalFormat
       ? 'vertical'
@@ -155,7 +161,7 @@ export default function PostPreview({
     || media.urls.some((url) => isVideoUrl(url));
   const hasRealVideo = media.kind === 'video'
     || (media.kind === 'images' && media.urls.some((url) => isVideoUrl(url)));
-  const showVideoOverlay = isVideoPost && !hasRealVideo && media.kind !== 'invalid';
+  const showVideoOverlay = isVideoPost && !isStories && !hasRealVideo && media.kind !== 'invalid';
   const hasRealArt = media.kind === 'canva' || media.kind === 'images' || media.kind === 'video';
   // O Canva não expõe a quantidade de páginas do design. Se o gestor não
   // informou (total=1), as setas/swipe continuam liberados para navegar
@@ -164,7 +170,7 @@ export default function PostPreview({
   const canExploreCanva = media.kind === 'canva' && total <= 1;
   const maxPage = total > 1 ? total : canExploreCanva ? 20 : 1;
   const showArrows = maxPage > 1;
-  const showBadge = total > 1 || isCarouselFormat(post.format);
+  const showBadge = !isStories && (total > 1 || isCarouselFormat(post.format));
   const allPins = pins ?? (pin ? [{ ...pin }] : []);
   const checklist = visibleChecklist(post.checklist);
   const displayHandle = handle || clientName;
@@ -374,7 +380,7 @@ export default function PostPreview({
       {avatarUrl ? <img src={avatarUrl} alt="" /> : clientName.slice(0, 1).toUpperCase()}
     </span>
   );
-  const captionText = [post.caption, post.hashtags].filter(Boolean).join('\n');
+  const captionText = [post.caption, isStories ? '' : post.hashtags].filter(Boolean).join('\n');
   const longCaption = captionText.length > 140;
   const textAbove = (
     <div className="net-text-above">
@@ -467,17 +473,25 @@ export default function PostPreview({
         {hasRealArt ? <span className="art-touch" aria-hidden="true" /> : null}
 
         {media.kind === 'none' ? (
-          <>
-            <span className="art-client">{clientName}</span>
-            <span>
+          isStories ? (
+            <span className="art-stories-sim">
               <span className="art-title" style={{ display: 'block' }}>{post.title}</span>
-              {post.caption && layout !== 'tiktok' && layout !== 'shorts'
-                ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 8 }}>{post.caption}</span> : null}
-              {post.cta && layout !== 'tiktok' && layout !== 'shorts' && layout !== 'youtube'
-                ? <span className="art-cta" style={{ display: 'inline-block', marginTop: 14, color }}>{post.cta}</span> : null}
+              {post.caption
+                ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 10 }}>{post.caption}</span> : null}
             </span>
-            <span className="art-foot">{dateLabel ?? formatDate(post.scheduled_at)} · {activeNetwork}</span>
-          </>
+          ) : (
+            <>
+              <span className="art-client">{clientName}</span>
+              <span>
+                <span className="art-title" style={{ display: 'block' }}>{post.title}</span>
+                {post.caption && layout !== 'tiktok' && layout !== 'shorts'
+                  ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 8 }}>{post.caption}</span> : null}
+                {post.cta && layout !== 'tiktok' && layout !== 'shorts' && layout !== 'youtube'
+                  ? <span className="art-cta" style={{ display: 'inline-block', marginTop: 14, color }}>{post.cta}</span> : null}
+              </span>
+              <span className="art-foot">{dateLabel ?? formatDate(post.scheduled_at)} · {activeNetwork}</span>
+            </>
+          )
         ) : null}
 
         {/* Overlay de player quando é vídeo sem arquivo direto (Canva/capa) */}
@@ -497,7 +511,7 @@ export default function PostPreview({
               onClick={(e) => { e.stopPropagation(); pauseRotation(PAUSE_INTERACTION_MS); setMuted((m) => !m); }}>
               <Icon name={muted ? 'volumeX' : 'volume'} size={16} />
             </button>
-            {layout === 'youtube' ? (
+            {!isStories && layout === 'youtube' ? (
               <span className="video-bar wide" aria-hidden="true">
                 <i style={{ width: `${Math.round(videoProgress * 100)}%` }} />
               </span>
@@ -508,7 +522,7 @@ export default function PostPreview({
       </div>
 
         {/* Chrome sobreposto TikTok — todos os formatos (tela 9:16) */}
-        {!inFullscreen && layout === 'tiktok' ? (
+        {!inFullscreen && !isStories && layout === 'tiktok' ? (
           <div className="net-overlay net-chrome" key="tt" aria-hidden="true">
             <div className="net-rail">
               <span className="rail-avatar">{avatar('avatar round')}<i>+</i></span>
@@ -527,7 +541,7 @@ export default function PostPreview({
         ) : null}
 
         {/* Chrome sobreposto YouTube Shorts */}
-        {!inFullscreen && layout === 'shorts' ? (
+        {!inFullscreen && !isStories && layout === 'shorts' ? (
           <div className="net-overlay net-chrome" key="sh" aria-hidden="true">
             <div className="net-rail">
               <span className="rail-item round"><Icon name="thumbsUp" size={22} /></span>
@@ -544,6 +558,47 @@ export default function PostPreview({
               <p>{post.title}</p>
             </div>
           </div>
+        ) : null}
+
+        {/* Chrome de Stories fiel a cada rede (editor/gestor/portal/fullscreen) */}
+        {isStories && storiesSupported ? (
+          <div className={`stories-chrome net-chrome stories-${layout}`} key={`stories-${layout}`} aria-hidden="true">
+            <div className="stories-progress">
+              {Array.from({ length: Math.min(Math.max(total, 1), 20) }, (_, i) => (
+                <span key={i} className="stories-seg">
+                  <i style={{ width: i < page - 1 ? '100%' : i === page - 1 ? '55%' : '0%' }} />
+                </span>
+              ))}
+            </div>
+            <div className="stories-head">
+              {avatar('avatar round stories-avatar')}
+              <span className="stories-who">
+                <strong>{layout === 'facebook' ? clientName : layout === 'tiktok' ? atHandle : displayHandle.replace(/^@/, '')}</strong>
+                <small>agora</small>
+              </span>
+              <span className="stories-head-icons">
+                {layout !== 'tiktok' ? <Icon name="more" size={20} /> : null}
+                {!inFullscreen ? <Icon name="x" size={22} /> : <span className="stories-x-space" />}
+              </span>
+            </div>
+            <div className="stories-foot">
+              <span className="stories-reply">
+                {layout === 'facebook' ? 'Comentar…' : layout === 'tiktok' ? 'Responder…' : `Responder a ${atHandle}…`}
+              </span>
+              {layout === 'facebook' ? (
+                <><Icon name="thumbsUp" size={25} /><Icon name="heart" size={25} /><Icon name="share" size={24} /></>
+              ) : layout === 'tiktok' ? (
+                <><Icon name="heart" size={26} /><Icon name="message" size={25} /><Icon name="share" size={24} /></>
+              ) : (
+                <><Icon name="heart" size={26} /><Icon name="send" size={25} /></>
+              )}
+            </div>
+          </div>
+        ) : null}
+        {isStories && !storiesSupported ? (
+          <span className="stories-unsupported" aria-hidden="true">
+            {activeNetwork} não tem Stories — arte 9:16
+          </span>
         ) : null}
 
         {tiktokLetterbox && total > 1 ? (
@@ -624,7 +679,7 @@ export default function PostPreview({
         ) : null}
 
         {/* Cabeçalho por rede (TikTok/Shorts/YouTube vivem sobre a arte) */}
-        {layout === 'instagram' ? (
+        {!isStories && layout === 'instagram' ? (
           <header className="phone-head net-chrome" key="ig">
             {avatar()}
             <div className="grow">
@@ -634,7 +689,7 @@ export default function PostPreview({
             <Icon name="more" size={20} />
           </header>
         ) : null}
-        {layout === 'linkedin' ? (
+        {!isStories && layout === 'linkedin' ? (
           <div key="li">
             <header className="phone-head net-chrome">
               {avatar('avatar square')}
@@ -647,7 +702,7 @@ export default function PostPreview({
             {captionText ? textAbove : null}
           </div>
         ) : null}
-        {layout === 'facebook' ? (
+        {!isStories && layout === 'facebook' ? (
           <div key="fb">
             <header className="phone-head net-chrome">
               {avatar('avatar round')}
@@ -665,7 +720,7 @@ export default function PostPreview({
 
         <div
           ref={artRef}
-          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
+          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
           style={{ background: tiktokLetterbox ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
@@ -685,7 +740,7 @@ export default function PostPreview({
           {artSurface(false)}
         </div>
 
-        {total > 1 && !tiktokLetterbox ? (
+        {total > 1 && !isStories && !tiktokLetterbox ? (
           <div className="art-dots" role="tablist" aria-label="Páginas do carrossel">
             {Array.from({ length: total }, (_, i) => (
               <button key={i} type="button" role="tab" aria-selected={page === i + 1}
@@ -716,7 +771,7 @@ export default function PostPreview({
           ) : null}
           {media.kind === 'canva' ? <p className="art-canva-hint">{CANVA_HINT}</p> : null}
 
-          {layout === 'instagram' ? (
+          {!isStories && layout === 'instagram' ? (
             <div className="net-chrome" key="ig-base" style={{ display: 'grid', gap: 8 }}>
               <div className="phone-actions">
                 <Icon name="heart" size={22} /><Icon name="message" size={22} /><Icon name="send" size={22} />
@@ -730,7 +785,7 @@ export default function PostPreview({
             </div>
           ) : null}
 
-          {layout === 'linkedin' ? (
+          {!isStories && layout === 'linkedin' ? (
             <div className="net-actionbar net-chrome" key="li-base" aria-hidden="true">
               <span><Icon name="thumbsUp" size={17} /> Gostei</span>
               <span><Icon name="message" size={17} /> Comentar</span>
@@ -739,7 +794,7 @@ export default function PostPreview({
             </div>
           ) : null}
 
-          {layout === 'facebook' ? (
+          {!isStories && layout === 'facebook' ? (
             <div className="net-actionbar net-chrome" key="fb-base" aria-hidden="true">
               <span><Icon name="thumbsUp" size={17} /> Curtir</span>
               <span><Icon name="message" size={17} /> Comentar</span>
@@ -767,7 +822,7 @@ export default function PostPreview({
       </div>
 
       {fullscreen ? createPortal(
-        <div ref={fullscreenRef} className="art-fullscreen" role="dialog" aria-modal="true"
+        <div ref={fullscreenRef} className={`art-fullscreen${isStories ? ' stories-fs' : ''}`} role="dialog" aria-modal="true"
           aria-label={`Design em tela cheia — ${post.title}`}
           onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>
           <div className="art-fullscreen-head">
@@ -783,7 +838,7 @@ export default function PostPreview({
             </button>
           </div>
           <div
-            className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
+            className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
             style={{ background: tiktokLetterbox ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
@@ -796,7 +851,7 @@ export default function PostPreview({
           >
             {artSurface(true)}
           </div>
-          {total > 1 && !tiktokLetterbox ? (
+          {total > 1 && !isStories && !tiktokLetterbox ? (
             <div className="art-dots dark" role="tablist" aria-label="Páginas do carrossel">
               {Array.from({ length: total }, (_, i) => (
                 <button key={i} type="button" role="tab" aria-selected={page === i + 1}
