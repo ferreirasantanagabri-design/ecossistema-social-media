@@ -1333,6 +1333,32 @@ body.drag-active *{cursor:grabbing!important}
 .logo-field-controls{display:grid;gap:8px;flex:1;min-width:0}
 @media(max-width:560px){.logo-field-row{flex-direction:column}.logo-preview{width:64px;height:64px}}
 
+/* Ícones personalizados (Configurações → Identidade / Ícones).
+   O ícone do sistema troca todo .brand-mark (sidebar, login, início)
+   via classe no <html> + variável, sem moldura forçada: imagem com
+   transparência aparece limpa sobre o fundo. */
+html.has-system-icon .brand-mark{background:transparent}
+html.has-system-icon .brand-mark svg{display:none!important}
+html.has-system-icon .brand-mark::before{content:'';width:100%;height:100%;
+  background-image:var(--custom-system-icon);background-size:contain;
+  background-position:center;background-repeat:no-repeat}
+.icon-settings-grid{display:grid;gap:16px}
+@media(min-width:900px){.icon-settings-grid{grid-template-columns:1fr 1fr}}
+.icon-option{display:grid;gap:12px;border:1px solid var(--border);border-radius:20px;
+  padding:16px;background:var(--surface2,transparent);min-width:0}
+.icon-option input[type='url']{flex:1;min-width:0}
+.icon-preview-system{flex:none;display:flex;align-items:center;gap:10px;background:#11114e;
+  color:#fff;border-radius:16px;padding:10px 14px 10px 10px;min-height:60px}
+.icon-preview-system img{width:40px;height:40px;object-fit:contain;flex:none}
+.icon-preview-system strong{display:block;font-size:15px;font-weight:800;line-height:1.2;white-space:nowrap}
+.icon-preview-system small{color:rgba(255,255,255,.6);font-size:11.5px;margin:0;white-space:nowrap}
+.icon-preview-ios{flex:none;display:grid;justify-items:center;gap:5px;width:84px}
+.icon-preview-ios-art{width:64px;height:64px;border-radius:15px;background:#11114e;color:#fff;
+  display:grid;place-items:center;overflow:hidden;box-shadow:0 6px 16px rgba(17,17,78,.25)}
+.icon-preview-ios-art img{width:100%;height:100%;object-fit:cover}
+.icon-preview-ios small{font-size:11.5px;font-weight:600;color:var(--dim);margin:0}
+@media(max-width:560px){.icon-option-head{flex-direction:column!important}}
+
 /* Menus reordenáveis da sidebar (desktop) */
 .nav button{cursor:pointer;touch-action:pan-y}
 .nav-grip{margin-left:auto;font-size:13px;line-height:1;opacity:0;transition:opacity .15s;color:rgba(255,255,255,.55);flex:none}

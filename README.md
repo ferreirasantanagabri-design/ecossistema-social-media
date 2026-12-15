@@ -299,6 +299,16 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
 - **Cofre & Prompts** — brandbook, logos, referências, artes por URL ou
   enviadas do aparelho (comprimidas) e prompts de IA por cliente, com busca
   e copiar.
+- **Configurações → Identidade / Ícones** — dois ícones personalizados
+  independentes, por upload do aparelho ou URL, com preview e restaurar
+  padrão: (1) **Ícone do sistema (desktop)**, ao lado de “Ecossistema” no
+  topo da barra lateral (também no login e na página inicial), com
+  transparência preservada e sem moldura; (2) **Ícone do web app
+  (Safari)**, o apple-touch-icon ao adicionar à tela inicial (e o
+  favicon), gerado quadrado 512×512 a partir da imagem. Ficam salvos
+  neste navegador/aparelho (localStorage, sem SQL novo) e valem na hora;
+  no Safari, depois de trocar é preciso remover o atalho antigo e
+  adicionar de novo para o iOS pegar o ícone novo.
 - **Configurações → Gestão de Espaço** — botão no rodapé do menu desktop
   (no mobile, dentro de “Mais”): estimativa do que pode limpar, botão
   “Liberar Espaço Agora” com prévia e confirmação (arquivos de posts

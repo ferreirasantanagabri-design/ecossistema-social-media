@@ -12,6 +12,7 @@ import {
 import PostPreview, { formatDate } from '@/components/PostPreview';
 import ImageUpload from '@/components/ImageUpload';
 import LogoField from '@/components/LogoField';
+import IconSettings from '@/components/IconSettings';
 import {
   STORAGE_SETUP_SQL, analyzeCleanup, formatBytes, runCleanup,
   type CleanupAnalysis, type CleanupLink, type CleanupSummary,
@@ -2939,7 +2940,7 @@ export default function GestorPage() {
           <section className="reveal" key="configuracoes">
             <div className="section-head">
               <div><h1>Configurações</h1>
-                <p>Espaço, uploads e limpeza automática do seu Supabase.</p></div>
+                <p>Identidade e ícones, espaço, uploads e limpeza automática do seu Supabase.</p></div>
               <button className="button ghost" disabled={cleanupChecking}
                 onClick={() => refreshCleanupAnalysis()}>
                 {cleanupChecking ? 'Verificando…' : 'Verificar agora'}
@@ -2978,6 +2979,8 @@ export default function GestorPage() {
                 </button>
               </div>
             </article>
+
+            <IconSettings onMessage={(text) => { setMessage(text); setError(''); }} />
 
             <article className="card" style={{ display: 'grid', gap: 16 }}>
               <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
