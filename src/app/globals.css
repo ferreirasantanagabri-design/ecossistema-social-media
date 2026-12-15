@@ -1346,8 +1346,8 @@ html.has-system-icon .brand-mark::before{content:'';width:100%;height:100%;
   padding:16px;background:var(--surface2,transparent);min-width:0}
 .icon-option input[type='url']{flex:1;min-width:0}
 .icon-preview-system{flex:none;display:flex;align-items:center;justify-content:center;background:#11114e;
-  color:#fff;border-radius:16px;padding:12px 16px;min-height:60px}
-.icon-preview-system img{width:150px;max-width:100%;height:auto;max-height:64px;object-fit:contain;flex:none}
+  color:#fff;border-radius:14px;padding:10px 14px;min-height:52px}
+.icon-preview-system img{width:112px;max-width:100%;height:auto;max-height:56px;object-fit:contain;flex:none}
 .icon-preview-system strong{display:block;font-size:15px;font-weight:800;line-height:1.2;white-space:nowrap}
 .icon-preview-system small{color:rgba(255,255,255,.6);font-size:11.5px;margin:0;white-space:nowrap}
 .icon-preview-ios{flex:none;display:grid;justify-items:center;gap:5px;width:84px}
@@ -1650,27 +1650,28 @@ textarea,.prompt-box{--scroll-track:transparent}
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
 
-/* ---------- identidade Kaules: logo grande, sem texto ----------
-   Desktop: só a logo preenchendo o topo da sidebar. Mobile: logo
-   centralizada no topo, acima da fileira de ações. O padrão é a
-   Kaules (public/kaules-logo.svg, recortada no conteúdo); ícone
+/* ---------- identidade Kaules: logo discreta, sem texto ----------
+   Desktop: só a logo, reduzida e com respiro, no topo da sidebar.
+   Mobile: logo pequena centralizada no topo, acima da fileira de
+   ações, sem roubar área de visualização. O padrão é a Kaules
+   (public/kaules-logo.svg, recortada no conteúdo); ícone
    personalizado de Configurações → Identidade / Ícones substitui. */
 .brand-logo{display:block;aspect-ratio:517.5/262.5;
   background:url('/kaules-logo.svg') center/contain no-repeat}
 html.has-system-icon .brand-logo{background-image:var(--custom-system-icon)}
-.sidebar .brand{justify-content:center;padding:4px 0 2px}
-.sidebar .brand-logo{width:min(214px,100%);transition:width .25s ease}
-.sidebar.collapsed .brand-logo{width:46px}
+.sidebar .brand{justify-content:center;padding:12px 0 8px}
+.sidebar .brand-logo{width:min(136px,100%);transition:width .25s ease}
+.sidebar.collapsed .brand-logo{width:40px}
 .mobile-brand{display:none}
 @media(max-width:1023px){
-  .mobile-brand{display:flex;justify-content:center;padding:2px 0 12px}
-  .mobile-brand-inner{display:block;padding:8px 18px;border-radius:16px}
-  .mobile-brand .brand-logo{width:132px}
+  .mobile-brand{display:flex;justify-content:center;padding:0 0 8px}
+  .mobile-brand-inner{display:block;padding:6px 14px;border-radius:14px}
+  .mobile-brand .brand-logo{width:88px}
   /* logo branca: no tema claro ela ganha placa navy pra não sumir */
   [data-theme='light'] .mobile-brand-inner{background:#11114e;
     box-shadow:0 8px 20px rgba(17,17,78,.22)}
 }
-.brand-plaque{width:196px;background-color:#11114e;border-radius:16px;
-  padding:12px 18px;background-origin:content-box}
-.hero .brand-plaque{width:176px}
+.brand-plaque{width:164px;background-color:#11114e;border-radius:14px;
+  padding:10px 16px;background-origin:content-box}
+.hero .brand-plaque{width:148px}
 .login-card .brand-plaque{margin-bottom:16px}

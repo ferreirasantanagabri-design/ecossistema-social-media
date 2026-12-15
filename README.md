@@ -300,11 +300,13 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   enviadas do aparelho (comprimidas) e prompts de IA por cliente, com busca
   e copiar.
 - **Identidade Kaules Marketing** — a logo (`public/kaules-logo.svg`,
-  recortada no conteúdo) é a marca padrão do sistema: grande e sozinha
-  no topo da barra lateral do desktop (sem texto “Ecossistema / Social
-  Media OS”; recolhida, cabe na largura estreita), centralizada no topo
-  do mobile acima da fileira de ações (no tema claro, sobre placa navy,
-  porque a logo é branca) e em placa navy no login e na página inicial.
+  recortada no conteúdo) é a marca padrão do sistema, discreta e
+  elegante: reduzida (~136px) e sozinha no topo da barra lateral do
+  desktop, com respiro ao redor (sem texto “Ecossistema / Social
+  Media OS”; recolhida, menor ainda), pequena (~88px) e centralizada
+  no topo do mobile acima da fileira de ações, sem roubar área de
+  visualização (no tema claro, sobre placa navy, porque a logo é
+  branca) e em placa navy reduzida no login e na página inicial.
 - **Configurações → Identidade / Ícones** — dois ícones personalizados
   independentes, por upload do aparelho ou URL, com preview e restaurar
   padrão: (1) **Ícone do sistema (desktop)**, que substitui a logo
