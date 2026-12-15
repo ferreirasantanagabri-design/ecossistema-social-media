@@ -2335,3 +2335,58 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .sidebar .brand-logo-sidebar.brand-logo-img.is-collapsed.is-custom{object-fit:contain}
   .sidebar .brand-logo-sidebar.brand-logo-img.logo-swapping{opacity:0!important}
 }
+
+/* =====================================================================
+   SIDEBAR MORPH + ÍCONES SEMPRE VISÍVEIS + SCROLL ABAIXO DO TOPO
+   (15/12, vídeo do Gabriel)
+   1) Ícones sumindo: regra antiga `.sidebar.collapsed .side-foot
+      button{justify-content:center}` tinha especificidade maior que
+      a nova e centralizava ícone+label no botão encolhendo — o
+      label largo empurrava o ícone (engrenagem) pra fora do clip.
+      Rodapé agora tem geometria fixa igual à nav e todo ícone fica
+      opacity 1, mesma posição, em todos os frames.
+   2) Logo: morph contínuo via rAF na mesma curva/duração da
+      sidebar (340ms), K como âncora — sem fade seco, sem corte.
+   3) Scrollbar começa ABAIXO do topo fixo: o conteúdo rola num
+      container próprio (.content-scroll) sob o header, no mobile
+      e no desktop; header e bottom nav ficam fora da rolagem.
+   ===================================================================== */
+:root{--side-dur:340ms}
+@media(min-width:1024px){
+  .sidebar .nav button svg,.sidebar .side-foot button svg{
+    opacity:1!important;flex:none;position:relative;z-index:2}
+  .sidebar.collapsed .side-foot button{width:226px;justify-content:flex-start;padding:9px 12px}
+  .side-foot button{transition:background-color var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft)}
+  /* labels: somem rápido ao recolher, voltam no fim ao expandir */
+  .nav-label,.side-foot span{transition:opacity 160ms var(--ease-soft) 170ms}
+  .sidebar.collapsed .nav-label,.sidebar.collapsed .side-foot span{
+    transition:opacity 110ms var(--ease-soft) 0ms}
+  /* palco do morph da logo */
+  .brand-morph{position:relative;display:block;width:226px;height:89px;flex:none}
+  .morph-img{position:absolute;display:block;object-fit:contain;
+    image-rendering:auto;pointer-events:none;will-change:transform,opacity}
+  .morph-full{left:45px;top:10px;width:136px;height:69px;transform-origin:22px 50%}
+  .morph-mini{left:3px;top:13.5px;width:38px;height:62px;transform-origin:50% 50%;object-fit:cover;object-position:50.8% 42.2%}
+  .morph-custom{left:45px;top:10px;width:136px;height:69px;transform-origin:50% 50%}
+}
+/* área rolável abaixo do topo fixo (gestor) */
+.app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.app .main{flex:1;min-height:0;display:flex;flex-direction:column;
+  padding:0 16px;overflow:hidden}
+.app .topbar{flex:none;position:relative;top:auto;z-index:40}
+.app .content-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;
+  margin:0 -16px;padding:0 16px 112px;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;scrollbar-gutter:stable}
+@media(min-width:1024px){
+  .app .main{padding:0 24px}
+  .app .content-scroll{margin:0 -24px;padding:0 24px 40px}
+}
+@media print{
+  .app{height:auto;overflow:visible}
+  .app .content-scroll{overflow:visible}
+}
+
+@media(min-width:1024px){
+  .nav .count{transition:right 260ms var(--side-ease) 80ms,top 260ms var(--side-ease) 80ms,transform 260ms var(--side-ease) 80ms}
+}

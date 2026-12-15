@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { readCustomIcon } from '@/lib/customIcons';
 
 /* Logo Kaules: UMA <img> só no DOM, sempre.
@@ -38,20 +38,46 @@ export default function BrandLogo({ variant, collapsed = false }: {
   // tema do cliente, a hidratação manteria o src do servidor.
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [custom, setCustom] = useState<string | null>(null);
-  // Sidebar: UMA imagem só; ao recolher/expandir ela apaga rápido
-  // (120ms), troca src+tamanho já invisível e volta — nunca as duas
-  // logos legíveis/sobrepostas, nunca a completa cortada no meio.
-  const [shownCollapsed, setShownCollapsed] = useState(collapsed);
-  const [swapping, setSwapping] = useState(false);
+  // Sidebar: morph contínuo casado com a largura (340ms, mesma
+  // curva cubic-bezier(.32,.72,0,1) da sidebar). O K é a âncora:
+  // ele desliza e encolhe sem pulo, a completa apaga só quando a
+  // abreviada já está no mesmo tamanho/posição do K — nunca corte,
+  // nunca salto, nunca as duas legíveis ao mesmo tempo.
+  const [progress, setProgress] = useState(collapsed ? 1 : 0);
+  const progressRef = useRef(collapsed ? 1 : 0);
+  const firstRef = useRef(true);
   useEffect(() => {
-    if (variant !== 'sidebar' || shownCollapsed === collapsed) return;
-    setSwapping(true);
-    const t = window.setTimeout(() => {
-      setShownCollapsed(collapsed);
-      setSwapping(false);
-    }, 130);
-    return () => window.clearTimeout(t);
-  }, [variant, collapsed, shownCollapsed]);
+    if (variant !== 'sidebar') return;
+    if (firstRef.current) { firstRef.current = false; return; }
+    const from = progressRef.current;
+    const to = collapsed ? 1 : 0;
+    if (from === to) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      progressRef.current = to; setProgress(to); return;
+    }
+    // solver da mesma curva da sidebar: cubic-bezier(.32,.72,0,1)
+    const bez = (t: number) => {
+      const x1 = 0.32, y1 = 0.72, x2 = 0, y2 = 1;
+      let lo = 0, hi = 1, u = t;
+      for (let i = 0; i < 24; i++) {
+        u = (lo + hi) / 2;
+        const x = 3 * (1 - u) ** 2 * u * x1 + 3 * (1 - u) * u ** 2 * x2 + u ** 3;
+        if (x < t) lo = u; else hi = u;
+      }
+      return 3 * (1 - u) ** 2 * u * y1 + 3 * (1 - u) * u ** 2 * y2 + u ** 3;
+    };
+    const dur = 340 * Math.abs(to - from);
+    const start = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / dur);
+      const v = from + (to - from) * bez(t);
+      progressRef.current = v; setProgress(v);
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [variant, collapsed]);
 
   useLayoutEffect(() => {
     const sync = () => {
@@ -72,9 +98,45 @@ export default function BrandLogo({ variant, collapsed = false }: {
 
   useEffect(() => { setTheme(currentTheme()); }, []);
 
-  const src = custom ?? (variant === 'sidebar'
-    ? (shownCollapsed ? MINI : FULL)
-    : (theme === 'light' ? NAVY : FULL));
+  if (variant === 'sidebar') {
+    const p = progress;
+    const lerp = (a: number, b: number) => a + (b - a) * p;
+    // âncora do K (coords do palco de 226px): 67 -> 22
+    const anchor = lerp(67, 22);
+    const fade = Math.min(1, Math.max(0, (p - 0.5) / 0.18));
+    if (custom) {
+      return (
+        <span className="brand-morph" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={custom} alt="" draggable={false} suppressHydrationWarning
+            className="morph-img morph-custom"
+            style={{ transform: `translateX(${anchor - 67}px) scale(${lerp(1, 0.55)})` }} />
+        </span>
+      );
+    }
+    return (
+      <span className="brand-morph" aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={FULL} alt="" draggable={false} suppressHydrationWarning
+          className="morph-img morph-full"
+          style={{
+            opacity: 1 - fade,
+            visibility: fade >= 1 ? 'hidden' : 'visible',
+            transform: `translateX(${anchor - 67}px) scale(${lerp(1, 0.46)})`,
+          }} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={MINI} alt="" draggable={false} suppressHydrationWarning
+          className="morph-img morph-mini"
+          style={{
+            opacity: fade,
+            visibility: fade <= 0 ? 'hidden' : 'visible',
+            transform: `translateX(${anchor - 22}px) scale(${lerp(0.51, 1)})`,
+          }} />
+      </span>
+    );
+  }
+
+  const src = custom ?? (theme === 'light' ? NAVY : FULL);
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -83,7 +145,7 @@ export default function BrandLogo({ variant, collapsed = false }: {
       alt="Kaules Marketing"
       draggable={false}
       suppressHydrationWarning
-      className={`brand-logo-img brand-logo-${variant}${shownCollapsed ? ' is-collapsed' : ''}${swapping ? ' logo-swapping' : ''}${custom ? ' is-custom' : ''}`}
+      className={`brand-logo-img brand-logo-${variant}${custom ? ' is-custom' : ''}`}
     />
   );
 }

@@ -915,8 +915,8 @@ export default function GestorPage() {
     const onMove = (ev: PointerEvent) => {
       insert = insertAt(ev.clientY);
       setMobileDrag({ value, x: ev.clientX, y: ev.clientY, insert });
-      if (ev.clientY < 90) window.scrollBy(0, -14);
-      else if (ev.clientY > window.innerHeight - 110) window.scrollBy(0, 14);
+      if (ev.clientY < 90) document.querySelector('.content-scroll')?.scrollBy(0, -14);
+      else if (ev.clientY > window.innerHeight - 110) document.querySelector('.content-scroll')?.scrollBy(0, 14);
     };
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
@@ -1044,8 +1044,8 @@ export default function GestorPage() {
     };
     const scrollTimer = window.setInterval(() => {
       if (!active) return;
-      if (lastY < 90) window.scrollBy(0, -14);
-      else if (lastY > window.innerHeight - 90) window.scrollBy(0, 14);
+      if (lastY < 90) document.querySelector('.content-scroll')?.scrollBy(0, -14);
+      else if (lastY > window.innerHeight - 90) document.querySelector('.content-scroll')?.scrollBy(0, 14);
     }, 30);
     const onMove = (ev: PointerEvent) => {
       lastY = ev.clientY;
@@ -1123,7 +1123,7 @@ export default function GestorPage() {
   useEffect(() => {
     if (firstViewRef.current) { firstViewRef.current = false; return; }
     if (crmHighlight || kanbanHighlight || planDayHighlight) return;
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    document.querySelector('.content-scroll')?.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
   useEffect(() => {
@@ -1555,8 +1555,8 @@ export default function GestorPage() {
       const over = el && el.dataset.dropKind === drag.kind ? (el.dataset.dropValue ?? '') : '';
       drag.over = over;
       setDragOver(over ? `${drag.kind}:${over}` : '');
-      if (e.clientY < 120) window.scrollBy(0, -16);
-      else if (e.clientY > window.innerHeight - 150) window.scrollBy(0, 16);
+      if (e.clientY < 120) document.querySelector('.content-scroll')?.scrollBy(0, -16);
+      else if (e.clientY > window.innerHeight - 150) document.querySelector('.content-scroll')?.scrollBy(0, 16);
     }
     function activateDrag() {
       const drag = dragRef.current;
@@ -1568,8 +1568,8 @@ export default function GestorPage() {
       drag.scrollTimer = window.setInterval(() => {
         const current = dragRef.current;
         if (!current?.active) return;
-        if (current.y < 120) window.scrollBy(0, -16);
-        else if (current.y > window.innerHeight - 150) window.scrollBy(0, 16);
+        if (current.y < 120) document.querySelector('.content-scroll')?.scrollBy(0, -16);
+        else if (current.y > window.innerHeight - 150) document.querySelector('.content-scroll')?.scrollBy(0, 16);
         else return;
         const el = document.elementFromPoint(current.x, current.y)?.closest<HTMLElement>('[data-drop-kind]');
         const over = el && el.dataset.dropKind === current.kind ? (el.dataset.dropValue ?? '') : '';
@@ -2091,7 +2091,7 @@ export default function GestorPage() {
           ) : null}
         </header>
 
-        <div className="content">
+        <div className="content-scroll"><div className="content">
         {view === 'dashboard' && (
           <section className="reveal" key="dashboard">
             <div className="dash-hero">
@@ -3598,7 +3598,7 @@ export default function GestorPage() {
             </article>
           </section>
         )}
-        </div>
+        </div></div>
       </main>
 
       {notifPanel.mounted ? (<>

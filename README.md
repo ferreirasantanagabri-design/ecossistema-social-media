@@ -676,3 +676,4 @@ seletor global de cliente com Visão Agência.
   meio, badge e indicador ativo acompanham na mesma curva — sem
   duplicação nos frames, inclusive com cliques rápidos repetidos.
   Sem SQL novo.
+- **Sidebar morph + scroll abaixo do topo (15/12)** — ícones da sidebar sempre visíveis ao recolher/expandir (rodapé com geometria fixa), logo completa↔abreviada em morph contínuo casado com a largura (340ms, mesma curva, K como âncora), e o conteúdo do gestor rola em container próprio abaixo do topo fixo — a barra de rolagem começa abaixo do header, no mobile e no desktop.
