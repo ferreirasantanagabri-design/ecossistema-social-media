@@ -1584,7 +1584,7 @@ export default function GestorPage() {
   return (
     <div className="app" data-theme={theme}>
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
-        <div className="brand"><span className="brand-logo" role="img" aria-label="Kaules Marketing" /></div>
+        <div className="brand"><span className="brand-logos" role="img" aria-label="Kaules Marketing"><span className="brand-logo brand-logo-full" /><span className="brand-logo brand-logo-mini" /></span></div>
         <nav className="nav" aria-label="Módulos" ref={navListRef}>
           {orderedNav.map(([value, icon, label], index) => (
             <button key={value} data-nav-value={value}

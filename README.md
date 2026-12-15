@@ -302,8 +302,12 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
 - **Identidade Kaules Marketing** — a logo (`public/kaules-logo.svg`,
   recortada no conteúdo) é a marca padrão do sistema, discreta e
   elegante: reduzida (~136px) e sozinha no topo da barra lateral do
-  desktop, com respiro ao redor (sem texto “Ecossistema / Social
-  Media OS”; recolhida, menor ainda), pequena (~78px) e centralizada
+  desktop expandida, com respiro ao redor (sem texto “Ecossistema /
+  Social Media OS”); com a barra recolhida (visualização simples),
+  entra a logo abreviada (`public/kaules-logo-abreviada.svg`, símbolo
+  K, ~38px centralizada na área estreita, crossfade suave ao
+  recolher/expandir; ícone personalizado vale nos dois estados),
+  pequena (~78px) e centralizada
   no topo do mobile acima da fileira de ações, com respiro equilibrado
   acima/abaixo e o conjunto do topo um pouco mais pra cima, sem roubar área de
   visualização (no tema claro, sobre placa navy, porque a logo é
