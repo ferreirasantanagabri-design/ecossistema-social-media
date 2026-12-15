@@ -429,9 +429,32 @@ manifest mantém o ícone Kaules padrão.
   externas nunca são apagados.
 - **Métricas** — CRUD mensal, evolução do alcance em barras, resumo executivo
   copiável e imprimir/salvar PDF.
-- **Automações** — regras Se → Então por cliente ou para todos, com disparo
-  real nos eventos do fluxo (post criado, mudança de etapa, aprovação, ajuste,
-  cliente criado, métricas salvas) e histórico de disparos.
+- **Automações (em Configurações)** — regras Se → Então por cliente ou para
+  todos, com disparo real nos eventos do fluxo (post criado, mudança de
+  etapa, aprovação, ajuste, cliente criado, métricas salvas) e histórico de
+  disparos. Saíram dos menus (sidebar, barra inferior, Mais e listas de
+  reordenação); link antigo `?view=automacoes` cai em Configurações.
+- **Contratos e Orçamentos** — dois menus próprios (reordenáveis no desktop,
+  configuráveis na barra inferior mobile), respeitando o cliente em foco.
+  CRUD completo: cliente com logo, título, status (contrato
+  Rascunho/Enviado/Aprovado/Ativo/Vencido; orçamento
+  Rascunho/Enviado/Aprovado/Recusado/Vencido), itens de serviço
+  (descrição/qtd/valor unitário, total ao vivo), desconto %, vigência ou
+  validade com calendariozinho, condições de pagamento, cláusulas/termos e
+  observações internas que **nunca imprimem**. Busca e filtro por status.
+  Folha A4 limpa pra imprimir/salvar PDF (logo Kaules, cliente, tabela,
+  subtotal/desconto/total, validade/vigência, pagamento, cláusulas e
+  assinatura nos contratos), compartilhar (Web Share ou cópia) e texto
+  pronto pra WhatsApp. Painel **Modelo do documento** por tipo: fonte,
+  posição/tamanho da logo, cor de destaque, cabeçalho/rodapé, emissor,
+  cláusulas e pagamento padrão, com preview ao vivo — e campo de
+  texto-modelo com variáveis (`{{cliente}}`, `{{total}}`, `{{validade}}`…)
+  preenchidas automaticamente, pronto pra receber o modelo do Gabriel.
+  **Sem SQL novo**: documento é linha em `assets` (kind
+  Contrato/Orçamento, JSON tipado no content, RLS do dono, cascade com o
+  cliente) e o modelo padrão é linha reservada em `automations`
+  (trigger `document_template`, filtrada da UI de Automações e sem
+  disparo). Começa vazio, sem dados inventados.
 
 - **Preview dinâmico por rede** — no editor e no Portal de Aprovação, um post
   pode ter várias redes marcadas no seletor dropdown "Redes sociais" (mesmo
@@ -679,3 +702,11 @@ seletor global de cliente com Visão Agência.
 - **Sidebar morph + scroll abaixo do topo (15/12)** — ícones da sidebar sempre visíveis ao recolher/expandir (rodapé com geometria fixa), logo completa↔abreviada em morph contínuo casado com a largura (340ms, mesma curva, K como âncora), e o conteúdo do gestor rola em container próprio abaixo do topo fixo — a barra de rolagem começa abaixo do header, no mobile e no desktop.
 - **Rodapé mobile colado + largura restaurada (15/12)** — regressão do container de scroll: no iPhone o `100dvh` ficava mais curto que a tela e a bottom nav subia, deixando faixa preta embaixo, e o conteúdo estreitou (padding 16px + `scrollbar-gutter:stable`). Agora a `.app` é fixa em `inset:0` (viewport visual exato), a bottom nav entra no fluxo como último item colada no rodapé real com a safe-area dentro dela, a área rolável segue entre o topo fixo e a nav (scrollbar abaixo do header) e o padding lateral mobile voltou a 12px sem gutter reservado — hero numa linha em 390px.
 - **Topo mobile um pouco mais alto (15/12)** — após readicionar o web app e o rodapé voltar ao lugar, a parte fixa do topo mobile subiu um pouco nos dois temas: respiro acima da logo de 28px para 16px (margem segura da status bar opaca, sem reintroduzir o blur no topo da logo), logo→ações 10px→6px, fileira→busca 8px→6px e padding inferior do header 10px→8px — header ~20px mais baixo, ganhando área de conteúdo. Logo segue 78px centralizada, header sólido sem backdrop-filter, scrollbar começando abaixo do header e bottom nav colada no rodapé.
+- **Automações em Configurações + Contratos/Orçamentos (15/12)** — a pedido
+  do Gabriel: Automações eliminadas dos menus e funcionando dentro de
+  Configurações (ordens salvas desktop/mobile migradas sem quebrar, deep
+  link antigo redirecionado); novos menus Contratos e Orçamentos com CRUD,
+  folha A4 pra imprimir/PDF/compartilhar/WhatsApp e painel de modelo
+  personalizável com variáveis automáticas. Sem SQL novo (assets +
+  automations reservadas, RLS do dono). Testes Chromium com Supabase
+  mockado desktop+mobile 31/31, overflow 0.

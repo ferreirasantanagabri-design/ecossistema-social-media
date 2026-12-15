@@ -57,6 +57,8 @@ const PATHS: Record<string, React.ReactNode> = {
   volumeX: (<><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></>),
   expand: (<><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></>),
   music: (<><path d="M9 18V6l10-2v11" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="15" r="2.5" /></>),
+  fileText: (<><path d="M6 2.5h8L19.5 8v13.5h-13.5z" /><path d="M13.5 2.5V8h6M9 13h6M9 17h6" /></>),
+  receipt: (<><path d="M5 2.5h14V21l-2.3-1.6L14.4 21l-2.4-1.6L9.6 21l-2.3-1.6L5 21z" /><path d="M8.5 7.5h7M8.5 11.5h7M8.5 15.5h4" /></>),
 };
 
 export default function Icon({ name, size = 20 }: { name: string; size?: number }) {

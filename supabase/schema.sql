@@ -671,3 +671,9 @@ create trigger activity_push_dispatch
   when (new.event in ('post_approved', 'adjustment_requested'))
   execute function public.notify_push_dispatch();
 
+-- Contratos/Orçamentos (15/12/2026): SEM tabela nova. Documento é linha em
+-- public.assets (kind 'Contrato'/'Orçamento', content com prefixo
+-- '__ECOSSISTEMA_DOC_V1__' + JSON tipado) e o modelo padrão por tipo é linha
+-- reservada em public.automations (trigger_event 'document_template',
+-- action com prefixo '__ECOSSISTEMA_DOC_TEMPLATE_V1__' + JSON). RLS do dono
+-- já cobre os dois; nenhum SQL extra precisa ser rodado.

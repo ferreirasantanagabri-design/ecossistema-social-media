@@ -13,6 +13,12 @@ import PostPreview, { formatDate } from '@/components/PostPreview';
 import ImageUpload from '@/components/ImageUpload';
 import LogoField from '@/components/LogoField';
 import IconSettings from '@/components/IconSettings';
+import DocumentsSection from '@/components/Documents';
+import { saveDocument, saveDocumentTemplate } from '@/services/documents';
+import {
+  isDocumentAsset, isTemplateAutomation, parseDocument, parseTemplate,
+  type BusinessDocument, type DocKind, type DocumentTemplate,
+} from '@/lib/documents';
 import PushSettings from '@/components/PushSettings';
 import { syncPushSubscriptionSilently } from '@/lib/push';
 import { PUSH_BODY_ADJUSTMENT, PUSH_BODY_APPROVED, truncateElegant } from '@/lib/pushFormat';
@@ -33,14 +39,14 @@ import {
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
-type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'cofre' | 'metricas' | 'automacoes' | 'configuracoes';
+type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'cofre' | 'metricas' | 'contratos' | 'orcamentos' | 'configuracoes';
 type PlanMode = 'calendario' | 'kanban' | 'lista';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
   ['crm', 'kanban', 'CRM & Onboarding'],
   ['planejamento', 'calendar', 'Planejamento'], ['aprovacoes', 'clipboard', 'Aprovação'],
   ['cofre', 'folder', 'Cofre Criativo'], ['metricas', 'chart', 'Métricas & Relatórios'],
-  ['automacoes', 'workflow', 'Automações'],
+  ['contratos', 'fileText', 'Contratos'], ['orcamentos', 'receipt', 'Orçamentos'],
 ];
 const NAV_ORDER_KEY = 'ecossistema-nav-order-v1';
 const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
@@ -48,7 +54,7 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
    o restante fica no menu Mais. Ordem própria do mobile, independente da
    sidebar do desktop. */
 const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
-  'clientes', 'cofre', 'metricas', 'automacoes'];
+  'clientes', 'cofre', 'metricas', 'contratos', 'orcamentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -59,7 +65,8 @@ const DASH_LABELS: Record<string, string> = {
 const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
-  aprovacoes: 'Aprovar', cofre: 'Cofre', metricas: 'Métricas', automacoes: 'Automações',
+  aprovacoes: 'Aprovar', cofre: 'Cofre', metricas: 'Métricas',
+  contratos: 'Contratos', orcamentos: 'Orçamentos',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
 /* Cores de etapa e semânticas idênticas às do Ecossistema interno. */
@@ -987,7 +994,26 @@ export default function GestorPage() {
   const scopedClients = focusClient ? [focusClient] : clients;
   const scopedPosts = useMemo(
     () => posts.filter((p) => focusId === 'all' || p.client_id === focusId), [posts, focusId]);
-  const scopedAssets = assets.filter((a) => focusId === 'all' || a.client_id === focusId);
+  /* Linhas reservadas de modelo de documento vivem em automations mas
+     não são automações: fora da UI, das contagens e do disparo. */
+  const realAutomations = automations.filter((a) => !isTemplateAutomation(a));
+  const docTemplates: Record<DocKind, DocumentTemplate> = {
+    contrato: parseTemplate(automations.find((a) => isTemplateAutomation(a)
+      && a.name.endsWith('CONTRATO__')), 'contrato'),
+    orcamento: parseTemplate(automations.find((a) => isTemplateAutomation(a)
+      && a.name.endsWith('ORCAMENTO__')), 'orcamento'),
+  };
+  const docTemplateIds: Record<DocKind, string | undefined> = {
+    contrato: automations.find((a) => isTemplateAutomation(a) && a.name.endsWith('CONTRATO__'))?.id,
+    orcamento: automations.find((a) => isTemplateAutomation(a) && a.name.endsWith('ORCAMENTO__'))?.id,
+  };
+  const allDocuments = assets.map(parseDocument)
+    .filter((doc): doc is BusinessDocument => Boolean(doc));
+  const scopedDocuments = (kind: DocKind) => allDocuments.filter(
+    (doc) => doc.kind === kind && (focusId === 'all' || doc.clientId === focusId));
+  /* Contratos/orçamentos moram em assets mas não são itens do Cofre. */
+  const scopedAssets = assets.filter((a) => !isDocumentAsset(a)
+    && (focusId === 'all' || a.client_id === focusId));
   const scopedMetrics = metrics.filter((m) => focusId === 'all' || m.client_id === focusId);
   const scopedComments = comments.filter((c) => focusId === 'all' || c.client_id === focusId);
   const clientById = useCallback((id: string) => clients.find((c) => c.id === id), [clients]);
@@ -1117,7 +1143,7 @@ export default function GestorPage() {
     if (item.client_id && clientById(item.client_id)) {
       setFocusId(item.client_id); setView('clientes'); return;
     }
-    setView('automacoes');
+    setView('configuracoes');
   }
   const firstViewRef = useRef(true);
   useEffect(() => {
@@ -1215,8 +1241,10 @@ export default function GestorPage() {
     const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
     const params = new URLSearchParams(query);
     const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
-      'aprovacoes', 'cofre', 'metricas', 'automacoes', 'configuracoes'];
-    const targetView = params.get('view');
+      'aprovacoes', 'cofre', 'metricas', 'contratos', 'orcamentos', 'configuracoes'];
+    /* Link antigo de Automações cai em Configurações, onde ela mora agora. */
+    const targetView = params.get('view') === 'automacoes'
+      ? 'configuracoes' : params.get('view');
     const clientId = params.get('client');
     const postId = params.get('post');
     const nextView = validViews.includes(targetView as View)
@@ -1427,14 +1455,14 @@ export default function GestorPage() {
           : `“${post.title}” → ${status}`,
         post.client_id, post.id);
       const updated = { ...post, status };
-      let fired = await runAutomations(automations, 'post_status_changed',
+      let fired = await runAutomations(realAutomations, 'post_status_changed',
         { clientId: post.client_id, post: updated, detail: `“${post.title}” mudou para ${status}` });
       if (status === 'Aprovado') {
-        fired = [...fired, ...await runAutomations(automations, 'post_approved',
+        fired = [...fired, ...await runAutomations(realAutomations, 'post_approved',
           { clientId: post.client_id, post: updated, detail: `“${post.title}” foi aprovado${manual ? ' manualmente pelo gestor' : ''}` })];
       }
       if (status === 'Em Revisão (Ajuste Solicitado)') {
-        fired = [...fired, ...await runAutomations(automations, 'adjustment_requested',
+        fired = [...fired, ...await runAutomations(realAutomations, 'adjustment_requested',
           { clientId: post.client_id, post: updated, detail: `Ajuste solicitado em “${post.title}”${manual ? ' (registro manual do gestor)' : ''}` })];
       }
       return fired.length
@@ -1460,14 +1488,14 @@ export default function GestorPage() {
         await updatePostFields(post.id, { status });
         await logActivity('post_status_changed', `“${post.title}” → ${status} (arrastado no Kanban)`, post.client_id, post.id);
         const updated = { ...post, status };
-        let fired = await runAutomations(automations, 'post_status_changed',
+        let fired = await runAutomations(realAutomations, 'post_status_changed',
           { clientId: post.client_id, post: updated, detail: `“${post.title}” mudou para ${status}` });
         if (status === 'Aprovado') {
-          fired = [...fired, ...await runAutomations(automations, 'post_approved',
+          fired = [...fired, ...await runAutomations(realAutomations, 'post_approved',
             { clientId: post.client_id, post: updated, detail: `“${post.title}” foi aprovado` })];
         }
         if (status === 'Em Revisão (Ajuste Solicitado)') {
-          fired = [...fired, ...await runAutomations(automations, 'adjustment_requested',
+          fired = [...fired, ...await runAutomations(realAutomations, 'adjustment_requested',
             { clientId: post.client_id, post: updated, detail: `Ajuste solicitado em “${post.title}”` })];
         }
         await load();
@@ -2441,7 +2469,7 @@ export default function GestorPage() {
                   </article>
               </DashBlock>
 
-              <DashBlock {...dashBlockProps('atividade', () => setView('automacoes'))}>
+              <DashBlock {...dashBlockProps('atividade', () => setView('configuracoes'))}>
                   <article className="card">
                     <h2 style={{ marginBottom: 12 }}>Atividade recente</h2>
                     {activity.length === 0
@@ -3294,78 +3322,50 @@ export default function GestorPage() {
           </section>
         )}
 
-        {view === 'automacoes' && (
-          <section className="reveal" key="automacoes">
-            <div className="section-head">
-              <div><h1>Motor de Automações</h1>
-                <p>Regras Se acontecer X → Faça Y, disparando de verdade no fluxo e registradas no histórico.</p></div>
-              <button className="button" onClick={() => setAutoModal({})}>
-                <Icon name="plus" size={17} /> Nova automação</button>
-            </div>
-            {automations.length === 0
-              ? <Empty title="Nenhuma automação criada"
-                  text="Exemplo: quando um post for aprovado, mover automaticamente para Agendado."
-                  action={<button className="button" style={{ marginTop: 16 }} onClick={() => setAutoModal({})}>Criar primeira automação</button>} />
-              : <div className="grid two">
-                {automations.map((auto) => {
-                  const runs = activity.filter((a) => a.detail?.startsWith(`${auto.name}:`)).length;
-                  return (
-                    <article key={auto.id} className={`card auto-card ${auto.enabled ? '' : 'paused'}`}>
-                      <div className="row" style={{ flexWrap: 'nowrap' }}>
-                        <span className="auto-icon"><Icon name="zap" size={20} /></span>
-                        <strong className="grow" style={{ fontSize: 15 }}>{auto.name}</strong>
-                        <button type="button" role="switch" aria-checked={auto.enabled}
-                          aria-label={`${auto.enabled ? 'Pausar' : 'Ativar'} ${auto.name}`}
-                          className={`switch ${auto.enabled ? 'on' : ''}`}
-                          onClick={() => run(async () => {
-                            await saveAutomation({ ...auto, enabled: !auto.enabled });
-                          }, auto.enabled ? 'Automação pausada.' : 'Automação ativada.')}>
-                          <i />
-                        </button>
-                      </div>
-                      <p style={{ margin: 0, fontSize: 14 }}>
-                        Se <span className="badge" style={{ background: '#6c5cff22', color: 'var(--accent2)' }}>
-                          {AUTOMATION_TRIGGERS.find((t) => t.value === auto.trigger_event)?.label ?? auto.trigger_event}
-                        </span>{' '}→ {AUTOMATION_ACTIONS.find((a) => a.value === auto.action)?.label ?? auto.action}
-                      </p>
-                      <small style={{ margin: 0 }}>
-                        {auto.client_id ? clientById(auto.client_id)?.name : 'Todos os clientes'}
-                        {' · '}Executada {runs} vez(es) · {auto.enabled ? 'ativa' : 'pausada'}
-                      </small>
-                      <div className="row">
-                        <button className="button ghost small" onClick={() => setAutoModal({ automation: auto })}>Editar</button>
-                        <button className="button danger small"
-                          onClick={() => remove('automations', auto.id, `a automação ${auto.name}`)}>Excluir</button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>}
-            <div className="section-head" style={{ marginTop: 28 }}>
-              <div><h2>Histórico de disparos</h2>
-                <p>Automações executadas e alertas gerados no painel.</p></div>
-            </div>
-            {activity.filter((a) => a.event.startsWith('automation')).length === 0
-              ? <p className="muted">Nenhum disparo ainda. Mude um post de etapa ou aprove um conteúdo para ver a regra agir.</p>
-              : <div className="grid" style={{ gap: 12 }}>
-                {activity.filter((a) => a.event.startsWith('automation')).slice(0, 10).map((item) => (
-                  <div key={item.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                    <span className="activity-dot"><Icon name="zap" size={15} /></span>
-                    <div className="grow"><span style={{ fontSize: 14 }}>{item.detail}</span>
-                      <small>{formatDate(item.created_at)}</small></div>
-                    <span className={`badge ${item.event === 'automation_alert' ? 'amber' : 'green'}`}>
-                      {item.event === 'automation_alert' ? 'alerta' : 'executada'}
-                    </span>
-                  </div>))}
-              </div>}
-          </section>
-        )}
+        {(view === 'contratos' || view === 'orcamentos') && (() => {
+          const kind: DocKind = view === 'contratos' ? 'contrato' : 'orcamento';
+          return (
+            <DocumentsSection key={kind} kind={kind} clients={clients}
+              focusClient={focusClient} documents={scopedDocuments(kind)}
+              template={docTemplates[kind]} busy={busy}
+              notify={(text) => { setMessage(text); setError(''); }}
+              fail={(text) => setError(text)}
+              onSave={async (doc) => {
+                setBusy(true); setError(''); setMessage('');
+                try {
+                  await saveDocument(doc);
+                  await load();
+                  setMessage(doc.id
+                    ? `${kind === 'contrato' ? 'Contrato' : 'Orçamento'} atualizado.`
+                    : `${kind === 'contrato' ? 'Contrato' : 'Orçamento'} criado.`);
+                  return true;
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Não consegui salvar o documento.');
+                  return false;
+                } finally { setBusy(false); }
+              }}
+              onDelete={(doc) => remove('assets', doc.id,
+                `o ${kind === 'contrato' ? 'contrato' : 'orçamento'} ${doc.title}`)}
+              onSaveTemplate={async (template) => {
+                setBusy(true); setError(''); setMessage('');
+                try {
+                  await saveDocumentTemplate(kind, template, docTemplateIds[kind]);
+                  await load();
+                  setMessage(`Modelo de ${kind === 'contrato' ? 'contratos' : 'orçamentos'} salvo como padrão.`);
+                  return true;
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Não consegui salvar o modelo.');
+                  return false;
+                } finally { setBusy(false); }
+              }} />
+          );
+        })()}
 
         {view === 'configuracoes' && (
           <section className="reveal" key="configuracoes">
             <div className="section-head">
               <div><h1>Configurações</h1>
-                <p>Notificações push, identidade e ícones, espaço, uploads e limpeza automática do seu Supabase.</p></div>
+                <p>Automações, notificações push, identidade e ícones, espaço, uploads e limpeza automática do seu Supabase.</p></div>
               <button className="button ghost" disabled={cleanupChecking}
                 onClick={() => refreshCleanupAnalysis()}>
                 {cleanupChecking ? 'Verificando…' : 'Verificar agora'}
@@ -3476,6 +3476,72 @@ export default function GestorPage() {
               onMessage={(text) => { setMessage(text); setError(''); }} />
 
             <IconSettings onMessage={(text) => { setMessage(text); setError(''); }} />
+
+            <article className="card" style={{ display: 'grid', gap: 16, marginBottom: 16 }}>
+            <div className="section-head">
+              <div><h2>Automações</h2>
+                <p>Regras Se acontecer X → Faça Y, disparando de verdade no fluxo e registradas no histórico. Saíram dos menus e moram aqui, em Configurações.</p></div>
+              <button className="button" onClick={() => setAutoModal({})}>
+                <Icon name="plus" size={17} /> Nova automação</button>
+            </div>
+            {realAutomations.length === 0
+              ? <Empty title="Nenhuma automação criada"
+                  text="Exemplo: quando um post for aprovado, mover automaticamente para Agendado."
+                  action={<button className="button" style={{ marginTop: 16 }} onClick={() => setAutoModal({})}>Criar primeira automação</button>} />
+              : <div className="grid two">
+                {realAutomations.map((auto) => {
+                  const runs = activity.filter((a) => a.detail?.startsWith(`${auto.name}:`)).length;
+                  return (
+                    <article key={auto.id} className={`card auto-card ${auto.enabled ? '' : 'paused'}`}>
+                      <div className="row" style={{ flexWrap: 'nowrap' }}>
+                        <span className="auto-icon"><Icon name="zap" size={20} /></span>
+                        <strong className="grow" style={{ fontSize: 15 }}>{auto.name}</strong>
+                        <button type="button" role="switch" aria-checked={auto.enabled}
+                          aria-label={`${auto.enabled ? 'Pausar' : 'Ativar'} ${auto.name}`}
+                          className={`switch ${auto.enabled ? 'on' : ''}`}
+                          onClick={() => run(async () => {
+                            await saveAutomation({ ...auto, enabled: !auto.enabled });
+                          }, auto.enabled ? 'Automação pausada.' : 'Automação ativada.')}>
+                          <i />
+                        </button>
+                      </div>
+                      <p style={{ margin: 0, fontSize: 14 }}>
+                        Se <span className="badge" style={{ background: '#6c5cff22', color: 'var(--accent2)' }}>
+                          {AUTOMATION_TRIGGERS.find((t) => t.value === auto.trigger_event)?.label ?? auto.trigger_event}
+                        </span>{' '}→ {AUTOMATION_ACTIONS.find((a) => a.value === auto.action)?.label ?? auto.action}
+                      </p>
+                      <small style={{ margin: 0 }}>
+                        {auto.client_id ? clientById(auto.client_id)?.name : 'Todos os clientes'}
+                        {' · '}Executada {runs} vez(es) · {auto.enabled ? 'ativa' : 'pausada'}
+                      </small>
+                      <div className="row">
+                        <button className="button ghost small" onClick={() => setAutoModal({ automation: auto })}>Editar</button>
+                        <button className="button danger small"
+                          onClick={() => remove('automations', auto.id, `a automação ${auto.name}`)}>Excluir</button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>}
+            <div className="section-head" style={{ marginTop: 28 }}>
+              <div><h2>Histórico de disparos</h2>
+                <p>Automações executadas e alertas gerados no painel.</p></div>
+            </div>
+            {activity.filter((a) => a.event.startsWith('automation')).length === 0
+              ? <p className="muted">Nenhum disparo ainda. Mude um post de etapa ou aprove um conteúdo para ver a regra agir.</p>
+              : <div className="grid" style={{ gap: 12 }}>
+                {activity.filter((a) => a.event.startsWith('automation')).slice(0, 10).map((item) => (
+                  <div key={item.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                    <span className="activity-dot"><Icon name="zap" size={15} /></span>
+                    <div className="grow"><span style={{ fontSize: 14 }}>{item.detail}</span>
+                      <small>{formatDate(item.created_at)}</small></div>
+                    <span className={`badge ${item.event === 'automation_alert' ? 'amber' : 'green'}`}>
+                      {item.event === 'automation_alert' ? 'alerta' : 'executada'}
+                    </span>
+                  </div>))}
+              </div>}
+        
+            </article>
 
             <article className="card" style={{ display: 'grid', gap: 16 }}>
               <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
@@ -3755,11 +3821,13 @@ export default function GestorPage() {
         const client = deleteClientTarget;
         const cascade: Array<[string, number]> = [
           ['post(s) do planejamento', posts.filter((p) => p.client_id === client.id).length],
-          ['ativo(s) / prompt(s) do cofre', assets.filter((a) => a.client_id === client.id).length],
+          ['ativo(s) / prompt(s) do cofre', assets.filter((a) => a.client_id === client.id && !isDocumentAsset(a)).length],
+          ['contrato(s)', allDocuments.filter((d) => d.clientId === client.id && d.kind === 'contrato').length],
+          ['orçamento(s)', allDocuments.filter((d) => d.clientId === client.id && d.kind === 'orcamento').length],
           ['registro(s) de métricas', metrics.filter((m) => m.client_id === client.id).length],
           ['link(s) de aprovação', links.filter((l) => l.client_id === client.id).length],
           ['comentário(s) de aprovação', comments.filter((c) => c.client_id === client.id).length],
-          ['automação(ões) exclusiva(s) deste cliente', automations.filter((a) => a.client_id === client.id).length],
+          ['automação(ões) exclusiva(s) deste cliente', realAutomations.filter((a) => a.client_id === client.id).length],
         ];
         const confirmed = deleteConfirmText.trim() === client.name;
         return (
@@ -3889,7 +3957,7 @@ export default function GestorPage() {
                 }
                 if (!client) {
                   await logActivity('client_created', `Cliente ${saved.name} criado`, saved.id);
-                  const fired = await runAutomations(automations, 'client_created',
+                  const fired = await runAutomations(realAutomations, 'client_created',
                     { clientId: saved.id, detail: `Cliente ${saved.name} criado` });
                   if (fired.length) return `Cliente criado. Automação: ${fired.join(', ')}.`;
                 }
@@ -3976,7 +4044,7 @@ export default function GestorPage() {
                 });
                 if (!post) {
                   await logActivity('post_created', `Post “${saved.title}” criado`, saved.client_id, saved.id);
-                  const fired = await runAutomations(automations, 'post_created',
+                  const fired = await runAutomations(realAutomations, 'post_created',
                     { clientId: saved.client_id, post: saved, detail: `Post “${saved.title}” criado` });
                   if (fired.length) return `Post criado. Automação: ${fired.join(', ')}.`;
                 }
@@ -4025,7 +4093,7 @@ export default function GestorPage() {
                   clicks: n('clicks'), leads: n('leads'),
                 });
                 await logActivity('metric_saved', `Métricas de ${get('month')} salvas`, saved.client_id);
-                const fired = await runAutomations(automations, 'metric_saved',
+                const fired = await runAutomations(realAutomations, 'metric_saved',
                   { clientId: saved.client_id, detail: `Métricas de ${get('month')} salvas` });
                 return fired.length ? `Métricas salvas. Automação: ${fired.join(', ')}.` : 'Métricas salvas.';
               }).then(() => setMetricModal(null));
