@@ -665,3 +665,14 @@ seletor global de cliente com Visão Agência.
   logo 78px centralizada com respiro maior acima (topo a ~28px). Sem
   SQL novo. No iPhone, fechar/reabrir o web app; se a barra de status
   continuar translúcida, remover e readicionar o atalho à tela inicial.
+- **Topo mobile fixo + sidebar fluida (15/12/2026)** — logo aprovada pelo
+  Gabriel; header mobile voltou a ser **fixo (sticky)** mantendo a posição
+  (logo 78px, topo a 28px), sem reintroduzir o blur: fundo 100% sólido,
+  zero `backdrop-filter`, uma logo só, status bar opaca, sem animação no
+  topo. Sidebar recolher/expandir refeita com geometria interna fixa
+  (226px): ícones nunca mudam de x, labels só apagam e são recortados,
+  largura da sidebar e margem do conteúdo animam sincronizadas em 300ms
+  `cubic-bezier(.32,.72,0,1)`, logo troca por fade de imagem única no
+  meio, badge e indicador ativo acompanham na mesma curva — sem
+  duplicação nos frames, inclusive com cliques rápidos repetidos.
+  Sem SQL novo.

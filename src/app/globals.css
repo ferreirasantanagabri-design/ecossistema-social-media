@@ -2251,3 +2251,87 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   html,body{overscroll-behavior-y:none}
 }
 .theme-icon{animation:none!important}
+
+/* =====================================================================
+   TOPO MOBILE FIXO + SIDEBAR FLUIDA (15/12, pedidos do Gabriel)
+   1) Logo mobile aprovada (78px, topo a 28px) e header volta a ser
+      FIXO (sticky) como antes — mas sem as causas do blur: fundo
+      100% sólido do tema, zero backdrop-filter/translucidez, uma
+      logo só sem crossfade, status bar opaca, sem animação no topo.
+      Conteúdo rola atrás do fundo sólido, sem vazar nem ghostar.
+   2) Sidebar recolher/expandir 100% fluida: geometria interna FIXA
+      (226px) — ícones nunca mudam de x, labels só apagam e são
+      recortados pela largura, nada de justify/padding/gap/max-width
+      animando (era isso que duplicava/deslocava tudo nos frames).
+      Só largura da sidebar + margem do conteúdo animam, na mesma
+      curva/duração; logo (caixa+posição) e badge acompanham na
+      mesma curva; indicador ativo encolhe junto.
+   ===================================================================== */
+:root{--side-dur:300ms;--side-ease:cubic-bezier(.32,.72,0,1)}
+@media(max-width:767px){
+  .topbar{position:sticky;top:0;z-index:40;background:var(--bg);
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+@media(min-width:1024px){
+  .sidebar{transition:width var(--side-dur) var(--side-ease)}
+  .main{transition:margin-left var(--side-dur) var(--side-ease)}
+  .sidebar .brand,.sidebar .nav,.sidebar .side-foot{width:226px;flex:none}
+  /* logo: caixa fixa de altura, só tamanho/posição animam */
+  .sidebar .brand{height:89px;padding:0;align-items:center;justify-content:flex-start}
+  .sidebar .brand-logo-sidebar.brand-logo-img{width:136px;height:69px;margin-left:45px;
+    object-fit:contain;
+    transition:width var(--side-dur) var(--side-ease),
+      height var(--side-dur) var(--side-ease),
+      margin-left var(--side-dur) var(--side-ease)!important}
+  .sidebar.collapsed .brand-logo-sidebar.brand-logo-img{width:38px;height:62px;
+    margin-left:3px;object-fit:cover}
+  .sidebar.collapsed .brand-logo-sidebar.brand-logo-img.is-custom{object-fit:contain}
+  /* nav: botão de geometria fixa, ícone sempre no mesmo x */
+  .nav button{width:226px;justify-content:flex-start;padding:10px 12px;gap:12px;
+    overflow:hidden;white-space:nowrap;
+    transition:color var(--dur-2) var(--ease-soft),
+      background-color var(--dur-1) var(--ease-soft)}
+  .nav button svg,.side-foot button svg{flex:none}
+  .nav-label,.side-foot span{max-width:none;overflow:visible;white-space:nowrap;
+    opacity:1;transition:opacity 140ms var(--ease-soft) 130ms}
+  .sidebar.collapsed .nav-label,.sidebar.collapsed .side-foot span{
+    opacity:0;max-width:none;transition:opacity 90ms var(--ease-soft) 0ms}
+  .nav-grip{display:block}
+  .sidebar.collapsed .nav-grip{opacity:0!important}
+  .sidebar.collapsed .nav button{gap:12px}
+  /* badge: viaja do fim da linha pro canto do ícone, mesma curva */
+  .nav .count{position:absolute;right:36px;top:50%;margin:0;animation:none;
+    transform:translateY(-50%);
+    transition:right var(--side-dur) var(--side-ease),
+      top var(--side-dur) var(--side-ease),
+      transform var(--side-dur) var(--side-ease)}
+  .sidebar.collapsed .nav .count{right:174px;top:2px;transform:translateY(0)}
+  /* indicador ativo encolhe junto com a sidebar */
+  .nav-indicator{width:226px;
+    transition:transform 220ms var(--ease-out),
+      width var(--side-dur) var(--side-ease),
+      opacity var(--dur-1) var(--ease-soft)}
+  .sidebar.collapsed .nav-indicator{width:44px}
+  /* rodapé: largura anima, ícone fixo, label recorta/apaga */
+  .side-foot button{width:226px;justify-content:flex-start;padding:9px 12px;gap:10px;
+    overflow:hidden;white-space:nowrap;
+    transition:width var(--side-dur) var(--side-ease),
+      background-color var(--dur-1) var(--ease-soft),
+      color var(--dur-1) var(--ease-soft)}
+  .sidebar.collapsed .side-foot button{width:44px;padding:9px 12px}
+  .side-hint{max-height:none;opacity:1;transition:opacity 120ms var(--ease-soft)}
+  .sidebar.collapsed .side-hint{opacity:0;max-height:none}
+}
+@media(min-width:1024px){
+  /* regra antiga centralizava o botão recolhido e o ícone pulava de x */
+  .sidebar.collapsed .nav button{justify-content:flex-start;padding:10px 12px}
+}
+@media(min-width:1024px){
+  /* logo sidebar: fade de imagem única, troca invisível no meio */
+  .sidebar .brand-logo-sidebar.brand-logo-img{width:136px;height:69px;margin-left:45px;
+    object-fit:contain;transition:opacity 120ms var(--ease-soft)!important}
+  .sidebar .brand-logo-sidebar.brand-logo-img.is-collapsed{width:38px;height:62px;
+    margin-left:3px;object-fit:cover}
+  .sidebar .brand-logo-sidebar.brand-logo-img.is-collapsed.is-custom{object-fit:contain}
+  .sidebar .brand-logo-sidebar.brand-logo-img.logo-swapping{opacity:0!important}
+}

@@ -1921,7 +1921,7 @@ export default function GestorPage() {
           {navIndicator.style ? (
             <span aria-hidden="true"
               className={`nav-indicator${navIndicator.animate ? ' animate' : ''}`}
-              style={{ ...navIndicator.style, opacity: navIndicator.visible ? 1 : 0 }} />
+              style={{ ...navIndicator.style, width: undefined, opacity: navIndicator.visible ? 1 : 0 }} />
           ) : null}
           {orderedNav.map(([value, icon, label], index) => (
             <button key={value} data-nav-value={value}
@@ -1951,8 +1951,9 @@ export default function GestorPage() {
             title="Configurações" aria-label="Configurações"
             onClick={() => setView('configuracoes')}>
             <Icon name="settings" size={19} /><span>Configurações</span></button>
-          <button onClick={() => setCollapsed(!collapsed)}>
-            <Icon name="panel" size={19} /><span>{collapsed ? 'Expandir' : 'Recolher'}</span></button>
+          <button onClick={() => setCollapsed(!collapsed)}
+            title={collapsed ? 'Expandir' : 'Recolher'} aria-label={collapsed ? 'Expandir' : 'Recolher'}>
+            <Icon name="panel" size={19} /><span>Recolher</span></button>
           <button onClick={() => run(async () => { await signOut(); setLogged(false); }, 'Você saiu.')}>
             <Icon name="logout" size={19} /><span>Sair</span></button>
         </div>

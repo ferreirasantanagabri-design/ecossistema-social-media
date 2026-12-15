@@ -38,6 +38,20 @@ export default function BrandLogo({ variant, collapsed = false }: {
   // tema do cliente, a hidratação manteria o src do servidor.
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [custom, setCustom] = useState<string | null>(null);
+  // Sidebar: UMA imagem só; ao recolher/expandir ela apaga rápido
+  // (120ms), troca src+tamanho já invisível e volta — nunca as duas
+  // logos legíveis/sobrepostas, nunca a completa cortada no meio.
+  const [shownCollapsed, setShownCollapsed] = useState(collapsed);
+  const [swapping, setSwapping] = useState(false);
+  useEffect(() => {
+    if (variant !== 'sidebar' || shownCollapsed === collapsed) return;
+    setSwapping(true);
+    const t = window.setTimeout(() => {
+      setShownCollapsed(collapsed);
+      setSwapping(false);
+    }, 130);
+    return () => window.clearTimeout(t);
+  }, [variant, collapsed, shownCollapsed]);
 
   useLayoutEffect(() => {
     const sync = () => {
@@ -59,7 +73,7 @@ export default function BrandLogo({ variant, collapsed = false }: {
   useEffect(() => { setTheme(currentTheme()); }, []);
 
   const src = custom ?? (variant === 'sidebar'
-    ? (collapsed ? MINI : FULL)
+    ? (shownCollapsed ? MINI : FULL)
     : (theme === 'light' ? NAVY : FULL));
 
   return (
@@ -69,7 +83,7 @@ export default function BrandLogo({ variant, collapsed = false }: {
       alt="Kaules Marketing"
       draggable={false}
       suppressHydrationWarning
-      className={`brand-logo-img brand-logo-${variant}${collapsed ? ' is-collapsed' : ''}${custom ? ' is-custom' : ''}`}
+      className={`brand-logo-img brand-logo-${variant}${shownCollapsed ? ' is-collapsed' : ''}${swapping ? ' logo-swapping' : ''}${custom ? ' is-custom' : ''}`}
     />
   );
 }
