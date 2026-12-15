@@ -51,7 +51,28 @@ const themeScript = `(function(){try{
 //   (/pwa-icons/*). Um único link de cada tipo, sempre — senão o Safari
 //   pode pegar o padrão e ignorar o personalizado (ou vice-versa).
 const iconsScript = `(function(){try{
-  var sys=localStorage.getItem('ecossistema-icon-system-v2');
+  // Migração segura do ícone do sistema (v1/v2 -> v3), igual a
+  // migrateLegacySystemIcon em src/lib/customIcons.ts: personalizado
+  // de verdade é preservado; a logo Kaules antiga salva como
+  // "personalizado" (SVG com máscara/filtro que o Safari borra no
+  // tamanho pequeno) é descartada pra valer o padrão em PNG nítido.
+  var markers=['02d843559e','596ba3048f','5687e6ace1','d0e91a7188',
+    '83478a7429','38b49e5ebf','648b71d72d','b7d8b3a741','874cdf9837',
+    'cdeb4bbd6e','57e48cbb92'];
+  var isKaules=function(v){
+    if(/kaules-logo/i.test(v))return true;
+    if(!/^data:image\\/svg\\+xml/i.test(v))return false;
+    try{var p=v.slice(v.indexOf(',')+1);
+      var svg=/;base64,/i.test(v)?atob(p):decodeURIComponent(p);
+      return markers.some(function(m){return svg.indexOf(m)>=0});
+    }catch(e){return false}};
+  var sys=localStorage.getItem('ecossistema-icon-system-v3');
+  ['ecossistema-icon-system-v2','ecossistema-icon-system-v1'].forEach(function(k){
+    var legacy=localStorage.getItem(k);
+    if(legacy){localStorage.removeItem(k);
+      if(!sys&&legacy.trim()&&!isKaules(legacy))sys=legacy;}});
+  if(sys&&isKaules(sys)){localStorage.removeItem('ecossistema-icon-system-v3');sys=null;}
+  if(sys)localStorage.setItem('ecossistema-icon-system-v3',sys);
   if(sys){var r=document.documentElement;
     r.style.setProperty('--custom-system-icon','url("'+sys.replace(/["\\\\]/g,function(c){return encodeURIComponent(c)})+'")');
     r.classList.add('has-system-icon');}

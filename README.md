@@ -360,12 +360,12 @@ manifest mantém o ícone Kaules padrão.
 - **Cofre & Prompts** — brandbook, logos, referências, artes por URL ou
   enviadas do aparelho (comprimidas) e prompts de IA por cliente, com busca
   e copiar.
-- **Identidade Kaules Marketing** — a logo (`public/kaules-logo-v2.svg`,
-  recortada no conteúdo) é a marca padrão do sistema, discreta e
+- **Identidade Kaules Marketing** — a logo (PNG transparente em alta resolução,
+  `/brand/kaules-logo-v3.png`, 1035px, recortada no conteúdo) é a marca padrão do sistema, discreta e
   elegante: reduzida (~136px) e sozinha no topo da barra lateral do
   desktop expandida, com respiro ao redor (sem texto “Ecossistema /
   Social Media OS”); com a barra recolhida (visualização simples),
-  entra a logo abreviada (`public/kaules-logo-abreviada-v2.svg`, símbolo
+  entra a logo abreviada (`/brand/kaules-logo-abreviada-v3.png`, símbolo
   K, ~38px centralizada na área estreita, crossfade suave ao
   recolher/expandir; ícone personalizado vale nos dois estados),
   pequena (~78px) e centralizada
@@ -373,13 +373,20 @@ manifest mantém o ícone Kaules padrão.
   acima/abaixo e o conjunto do topo um pouco mais pra cima, sem roubar área de
   visualização — no mobile a logo acompanha o tema com crossfade
   automático, no mesmo tamanho/posição: branca no tema escuro e navy
-  (`public/kaules-logo-escura-v2.svg`, recortada no conteúdo) direto sobre
+  (`/brand/kaules-logo-escura-v3.png`, recortada no conteúdo) direto sobre
   o fundo claro, sem placa; ícone personalizado salvo continua valendo
   nos dois temas (mantendo a placa navy no claro, pois a arte enviada
   pode ser clara) — e sem placa no login e na página inicial (navy no
-  claro, branca no escuro). Os arquivos levam sufixo `-v2` como
-  cache-bust (o web app/Safari servia os SVG antigos de mesmo nome) e o
-  alpha do raminho no topo do K foi reforçado sem mudar geometria/cor.
+  claro, branca no escuro). As logos são PNG em alta resolução
+  servidos pela rota `/brand/[name]` (base64 em
+  `src/lib/brandLogos.ts`, mesmo motivo dos ícones PWA: o push pelo
+  conector só aceita texto), com nome versionado `-v3` como
+  cache-bust e alpha do raminho no topo do K reforçado na geração,
+  sem mudar geometria/cor/posição/dimensão. Ícone do sistema salvo
+  em chave antiga é migrado com segurança: personalizado de verdade
+  é preservado; a própria logo Kaules antiga salva como
+  "personalizado" (SVG com máscara/filtro) é descartada pra valer o
+  padrão em PNG nítido.
 - **Configurações → Identidade / Ícones** — dois ícones personalizados
   independentes, por upload do aparelho ou URL, com preview e restaurar
   padrão: (1) **Ícone do sistema (desktop)**, que substitui a logo
@@ -594,11 +601,15 @@ seletor global de cliente com Visão Agência.
   `supabase/schema.sql` traz a mesma seção com placeholder.
 
 - **Logo nítida + login sem placa + animações sem ghosting (15/12/2026)** —
-  os SVG da Kaules (`public/kaules-logo*-v2.svg`) foram reconstruídos sem
-  máscara/filtro: o símbolo K + raminho era raster dentro de máscara e o
-  Safari borrava/dissolvia o topo no tamanho pequeno (topo mobile). Agora o
-  K é imagem RGBA direta e o texto segue vetor, mesma geometria, tamanhos e
-  posições aprovados (mobile 78px centralizada, desktop 136px/abreviada).
+  o símbolo K + raminho era raster dentro de máscara/filtro e o Safari
+  borrava/dissolvia o topo no tamanho pequeno (topo mobile); mesmo
+  reconstruído sem máscara/filtro e com cache-bust, continuou borrado no
+  iPhone. A renderização virou PNG transparente em alta resolução
+  (`/brand/kaules-logo*-v3.png`, 1035px na completa, alpha do raminho
+  reforçado), mesma geometria, tamanhos e posições aprovados (mobile 78px
+  centralizada, desktop 136px/abreviada), com migração segura do ícone
+  salvo antigo (personalizado de verdade preservado; Kaules antiga salva
+  como personalizado descartada).
   Login, página inicial e telas de entrada do gestor perderam a placa navy:
   logo navy no tema claro e branca no escuro, com crossfade e ícone
   personalizado de Configurações respeitado. Sistema de movimento refeito

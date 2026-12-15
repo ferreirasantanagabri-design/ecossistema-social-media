@@ -1,6 +1,6 @@
 /**
  * Ícones PWA do Ecossistema (logo Kaules abreviada branca sobre navy
- * #11114e), gerados a partir de public/kaules-logo-abreviada-v2.svg.
+ * #11114e), gerados a partir da logo abreviada (/brand/kaules-logo-abreviada-v3.png).
  *
  * Ficam embutidos em base64 e são servidos pela rota /pwa-icons/[name]
  * porque o push para o GitHub pelo conector só aceita arquivos de texto

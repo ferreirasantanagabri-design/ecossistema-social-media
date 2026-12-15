@@ -4,7 +4,8 @@
  * (localStorage, sem SQL novo):
  *  - "system": a logo grande no topo da sidebar desktop e
  *    centralizada no topo do mobile (.brand-logo; padrão é a Kaules
- *    Marketing de public/kaules-logo-v2.svg, também no login/inicial).
+ *    Marketing em PNG de alta resolução, /brand/kaules-logo-v3.png,
+ *    também no login/inicial).
  *    Aplicado via classe + variável CSS no <html>, então o script
  *    inline do layout já pinta certo antes do React hidratar.
  *  - "webapp": favicon + apple-touch-icon (ícone ao adicionar à tela
@@ -19,15 +20,79 @@
 export type CustomIconKind = 'system' | 'webapp';
 
 export const CUSTOM_ICON_KEYS: Record<CustomIconKind, string> = {
-  // v2: a v1 guardava a logo quadrada com respiro; o padrão agora é a
-  // Kaules recortada (public/kaules-logo-v2.svg) preenchendo o espaço.
-  system: 'ecossistema-icon-system-v2',
+  // v3: migração segura das chaves antigas (v1/v2) — ver
+  // migrateLegacySystemIcon. Ícone personalizado de verdade é
+  // preservado; só sai o que for a própria logo Kaules antiga salva
+  // como "personalizado" (SVG com máscara/filtro que o Safari borra
+  // no tamanho pequeno, sobrepondo o padrão novo em PNG).
+  system: 'ecossistema-icon-system-v3',
   webapp: 'ecossistema-icon-webapp-v1',
 };
+
+const LEGACY_SYSTEM_KEYS = ['ecossistema-icon-system-v2', 'ecossistema-icon-system-v1'];
+
+// IDs internos dos arquivos Kaules originais (brand kit completo,
+// navy e abreviado) — assinatura pra reconhecer a logo antiga salva.
+const KAULES_SVG_MARKERS = [
+  '02d843559e', '596ba3048f', '5687e6ace1', // completa
+  'd0e91a7188', '83478a7429', '38b49e5ebf', // navy
+  '648b71d72d', // abreviada
+  'b7d8b3a741', '874cdf9837', 'cdeb4bbd6e', '57e48cbb92', // filtros originais
+];
+
+/** true se o valor salvo é a própria logo Kaules (antiga), não um
+ *  ícone personalizado de verdade. */
+export function isLegacyKaulesIcon(src: string): boolean {
+  if (/kaules-logo/i.test(src)) return true;
+  if (!/^data:image\/svg\+xml/i.test(src)) return false;
+  try {
+    const payload = src.slice(src.indexOf(',') + 1);
+    const svg = /;base64,/i.test(src) ? atob(payload) : decodeURIComponent(payload);
+    return KAULES_SVG_MARKERS.some((marker) => svg.includes(marker));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Migra o ícone do sistema das chaves antigas pra v3, uma vez:
+ * - personalizado de verdade → preservado na chave nova;
+ * - logo Kaules antiga salva como personalizado → descartada, pra
+ *   valer o padrão novo (PNG nítido) em vez do SVG borrado;
+ * - chaves antigas sempre removidas.
+ * O script inline do layout faz o mesmo antes da pintura.
+ */
+export function migrateLegacySystemIcon(): string | null {
+  try {
+    const current = window.localStorage.getItem(CUSTOM_ICON_KEYS.system);
+    let migrated: string | null = null;
+    for (const key of LEGACY_SYSTEM_KEYS) {
+      const legacy = window.localStorage.getItem(key);
+      if (legacy) {
+        window.localStorage.removeItem(key);
+        if (!current && !migrated && legacy.trim() && !isLegacyKaulesIcon(legacy)) {
+          migrated = legacy;
+        }
+      }
+    }
+    if (current && current.trim()) {
+      if (isLegacyKaulesIcon(current)) {
+        window.localStorage.removeItem(CUSTOM_ICON_KEYS.system);
+        return migrated;
+      }
+      return current;
+    }
+    if (migrated) window.localStorage.setItem(CUSTOM_ICON_KEYS.system, migrated);
+    return migrated;
+  } catch {
+    return null;
+  }
+}
 
 const MAX_STORED_CHARS = 900_000; // ~675 KB em base64; folga pra quota de ~5 MB
 
 export function readCustomIcon(kind: CustomIconKind): string | null {
+  if (kind === 'system') return migrateLegacySystemIcon();
   try {
     const value = window.localStorage.getItem(CUSTOM_ICON_KEYS[kind]);
     return value && value.trim() ? value : null;
@@ -40,6 +105,9 @@ function storeCustomIcon(kind: CustomIconKind, src: string | null): void {
   try {
     if (src) window.localStorage.setItem(CUSTOM_ICON_KEYS[kind], src);
     else window.localStorage.removeItem(CUSTOM_ICON_KEYS[kind]);
+    if (kind === 'system') {
+      for (const key of LEGACY_SYSTEM_KEYS) window.localStorage.removeItem(key);
+    }
   } catch {
     throw new Error('Não coube no armazenamento deste navegador. Tente uma imagem menor ou mais simples (PNG/SVG leve).');
   }
