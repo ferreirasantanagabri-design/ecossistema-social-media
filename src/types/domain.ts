@@ -34,7 +34,7 @@ export interface Asset { id: string; owner_id: string; client_id: string; kind: 
 export interface Metric { id: string; owner_id: string; client_id: string; month: string; reach: number; engagement: number; followers: number; clicks: number; leads: number; created_at: string; updated_at: string }
 export interface Automation { id: string; owner_id: string; client_id: string | null; name: string; trigger_event: string; action: string; enabled: boolean; created_at: string; updated_at: string }
 export interface Activity { id: string; owner_id: string; client_id: string | null; post_id: string | null; event: string; detail: string | null; created_at: string }
-export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'>; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[] }
+export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[] }
 export const AUTOMATION_TRIGGERS = [
   { value: 'post_created', label: 'Um post for criado' },
   { value: 'post_status_changed', label: 'Um post mudar de etapa' },

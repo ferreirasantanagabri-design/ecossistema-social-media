@@ -90,7 +90,9 @@ export default function ApprovalPage() {
       <header className="portal-head"
         style={{ background: `linear-gradient(135deg, ${client.color}, #11114e 140%)` }}>
         <div className="head-row">
-          <span className="avatar">{client.name.slice(0, 1).toUpperCase()}</span>
+          <span className={`avatar${client.logoUrl ? ' has-logo' : ''}`}>
+            {client.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={client.logoUrl} alt="" /> : client.name.slice(0, 1).toUpperCase()}
+          </span>
           <div className="grow">
             <p className="micro">Portal de Aprovação · Link Mágico</p>
             <h1>{client.name}</h1>
@@ -145,7 +147,7 @@ export default function ApprovalPage() {
                     <small>{networkLabel(post.network)} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
                     <span className="badge pink" style={{ marginTop: 8 }}><i />Aguardando Aprovação</span>
                   </div>
-                  <PostPreview post={post} clientName={client.name} handle={client.handle}
+                  <PostPreview post={post} clientName={client.name} handle={client.handle} avatarUrl={client.logoUrl ?? undefined}
                     color={client.color} pinMode={adjusting} variant="portal"
                     pins={[
                       ...postComments.filter((c) => c.pin_x !== null)

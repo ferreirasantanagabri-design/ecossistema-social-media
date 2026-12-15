@@ -233,6 +233,64 @@ export async function uploadImage(
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Logo do cliente (transparência preservada)                          */
+/* ------------------------------------------------------------------ */
+
+/** Logo: NUNCA converte para JPEG/fundo branco. SVG sobe como está
+ *  (vetor); PNG/WebP/GIF são redimensionados em canvas e codificados
+ *  em WebP (mantém alpha) ou, sem suporte, PNG (mantém alpha). */
+export async function uploadLogo(
+  file: File,
+  onStage?: (stage: 'comprimindo' | 'enviando') => void,
+): Promise<UploadedImage> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Envie uma imagem de logo (PNG, WebP ou SVG com fundo transparente).');
+  }
+  onStage?.('comprimindo');
+  let blob: Blob; let extension: string; let mimeType: string;
+  let width = 0; let height = 0;
+  if (file.type === 'image/svg+xml') {
+    if (file.size > 1024 * 1024) throw new Error('Esse SVG passa de 1 MB. Exporte uma versão menor da logo.');
+    blob = file; extension = 'svg'; mimeType = 'image/svg+xml';
+  } else {
+    const { source, width: srcW, height: srcH, close } = await loadBitmap(file);
+    try {
+      if (!srcW || !srcH) throw new Error('Não consegui ler as dimensões dessa logo.');
+      const scale = Math.min(1, 1080 / Math.max(srcW, srcH));
+      width = Math.max(1, Math.round(srcW * scale));
+      height = Math.max(1, Math.round(srcH * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Seu navegador não permitiu preparar a logo.');
+      ctx.clearRect(0, 0, width, height); // fundo transparente, sem preencher
+      ctx.drawImage(source, 0, 0, width, height);
+      let out = await canvasToBlob(canvas, 'image/webp', 0.92);
+      if (out && out.type === 'image/webp') { mimeType = 'image/webp'; extension = 'webp'; }
+      else { out = await canvasToBlob(canvas, 'image/png', 1); mimeType = 'image/png'; extension = 'png'; }
+      if (!out) throw new Error('Não consegui preparar essa logo.');
+      blob = out;
+    } finally { close?.(); }
+  }
+  const owner = await ownerId();
+  const path = `${owner}/assets/logo-${crypto.randomUUID()}.${extension}`;
+  onStage?.('enviando');
+  const sb = getSupabaseBrowser();
+  const { error } = await sb.storage.from(MEDIA_BUCKET).upload(path, blob, {
+    contentType: mimeType, cacheControl: '31536000', upsert: false,
+  });
+  if (error) {
+    if (isBucketMissing(error)) throw new StorageSetupError(setupHint());
+    throw new Error(`Não consegui enviar a logo: ${error.message}`);
+  }
+  const { data } = sb.storage.from(MEDIA_BUCKET).getPublicUrl(path);
+  return {
+    url: data.publicUrl, path,
+    originalBytes: file.size, bytes: blob.size, width, height,
+  };
+}
+
 /** Extrai o caminho interno se a URL for do nosso bucket e da pasta do
  *  usuário. URL externa (Drive/Canva/etc.) retorna null — nunca é apagada. */
 export function parseOwnStoragePath(url: string | null | undefined, owner: string): string | null {

@@ -1276,3 +1276,57 @@ body.drag-active *{cursor:grabbing!important}
   .focus-pill .focus-avatar{width:28px;height:28px;border-radius:10px}
   .focus-pill .name{font-size:12.5px}
 }
+
+/* ---------- Aprovação: abrir post rápido + nada cortado + X alinhado ---------- */
+/* Gabriel: botão fácil para abrir instruções/design do post sem rolar até
+   o fim; coluna de comentários cortada na direita; X da tela cheia torto. */
+.queue-card{cursor:pointer}
+.queue-card:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.queue-open{width:100%;min-height:42px;border-radius:14px;font-weight:800}
+.preview-open{width:min(100%,340px);margin:0 auto;min-height:46px;border-radius:16px;
+  font-weight:800;font-size:14.5px}
+/* 3 colunas só quando cabe de verdade (sidebar 256 + padding): abaixo de
+   1500px as laterais encolhem com minmax(0,...) e o preview nunca empurra
+   os comentários para fora; o phone também respeita a coluna. */
+.approval-layout>*{min-width:0}
+@media(min-width:1100px){
+  .approval-layout{grid-template-columns:minmax(0,290px) minmax(0,1fr) minmax(0,320px);
+    align-items:start}
+}
+@media(min-width:1500px){
+  .approval-layout{grid-template-columns:minmax(0,320px) minmax(0,1fr) minmax(0,360px)}
+}
+.phone{width:min(340px,100%)}
+.comment-bubble{min-width:0;overflow-wrap:anywhere}
+.comment-bubble .row{min-width:0}
+.comment-bubble p{overflow-wrap:anywhere}
+/* X da tela cheia: margens simétricas (topo = direita), safe-area,
+   ícone perfeitamente centrado no alvo de 44px, sem halo/fundo. */
+.art-fullscreen-head{top:calc(env(safe-area-inset-top) + 12px);left:16px;right:12px;
+  align-items:center}
+.art-fullscreen-head .grow{min-width:0}
+.art-fullscreen-close{width:44px;height:44px;flex:none;margin-left:auto;padding:0;
+  display:grid;place-items:center;line-height:0}
+.art-fullscreen-close svg{display:block;margin:0}
+.art-fullscreen-head{width:auto}
+.art-fullscreen-head{align-items:flex-start}
+.art-fullscreen-head .grow{padding-top:3px}
+
+/* Logo do cliente: sem moldura/tile, transparência sobre o fundo */
+.avatar.has-logo,.focus-pill .focus-avatar.has-logo,.portal-head .avatar.has-logo{
+  background:transparent!important;border:0!important;border-radius:0!important;
+  overflow:visible;box-shadow:none}
+.avatar.has-logo img,.focus-pill .focus-avatar.has-logo img{
+  width:100%;height:100%;object-fit:contain;border-radius:0!important}
+.rail-avatar .avatar.has-logo{border:0!important}
+.logo-field{display:grid;gap:8px}
+.logo-field-label{font-size:13px;font-weight:700;color:var(--dim)}
+.logo-field-row{display:flex;gap:12px;align-items:flex-start}
+.logo-preview{width:72px;height:72px;flex:none;display:grid;place-items:center;border-radius:16px;
+  border:1px solid var(--border);overflow:hidden;padding:6px;
+  background:repeating-conic-gradient(#d9d9e8 0% 25%,#f4f4fa 0% 50%) 0 0/16px 16px}
+[data-theme='dark'] .logo-preview{
+  background:repeating-conic-gradient(#2a2a4d 0% 25%,#15152e 0% 50%) 0 0/16px 16px}
+.logo-preview img{max-width:100%;max-height:100%;object-fit:contain}
+.logo-field-controls{display:grid;gap:8px;flex:1;min-width:0}
+@media(max-width:560px){.logo-field-row{flex-direction:column}.logo-preview{width:64px;height:64px}}

@@ -248,7 +248,11 @@ begin
   select jsonb_build_object(
     'client', (
       select jsonb_build_object('id', c.id, 'name', c.name, 'handle', c.handle,
-                                'niche', c.niche, 'color', c.color)
+                                'niche', c.niche, 'color', c.color,
+                                'logoUrl', case
+                                  when c.notes like '__ECOSSISTEMA_META_V1__{%'
+                                  then (substring(c.notes from 23)::jsonb ->> 'logoUrl')
+                                  else null end)
       from public.clients c where c.id = v_link.client_id
     ),
     'pending', coalesce((

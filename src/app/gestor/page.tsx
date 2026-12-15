@@ -11,6 +11,7 @@ import {
 } from '@/services/data';
 import PostPreview, { formatDate } from '@/components/PostPreview';
 import ImageUpload from '@/components/ImageUpload';
+import LogoField from '@/components/LogoField';
 import {
   STORAGE_SETUP_SQL, analyzeCleanup, formatBytes, runCleanup,
   type CleanupAnalysis, type CleanupLink, type CleanupSummary,
@@ -1101,7 +1102,8 @@ export default function GestorPage() {
             <div className="focus-wrap">
               <button type="button" className="focus-pill" onClick={() => setFocusOpen(!focusOpen)}
                 aria-haspopup="listbox" aria-expanded={focusOpen}>
-                <span className="focus-avatar" style={focusClient ? { background: focusClient.color } : undefined}>
+                <span className={`focus-avatar${focusMeta?.logoUrl ? ' has-logo' : ''}`}
+                  style={focusClient && !focusMeta?.logoUrl ? { background: focusClient.color } : undefined}>
                   {focusClient
                     ? (focusMeta?.logoUrl
                       // eslint-disable-next-line @next/next/no-img-element
@@ -1125,7 +1127,7 @@ export default function GestorPage() {
                     const meta = parseClientMeta(c.notes);
                     return (
                       <button key={c.id} type="button" onClick={() => { setFocusId(c.id); setFocusOpen(false); }}>
-                        <span className="avatar small" style={{ background: c.color }}>
+                        <span className={`avatar small${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: c.color }}>
                           {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(c.name)}
                         </span>
                         <span className="grow"><strong style={{ fontSize: 14 }}>{c.name}</strong>
@@ -1361,7 +1363,7 @@ export default function GestorPage() {
                             <button type="button" className="client-card" style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
                               onClick={() => { setFocusId(client.id); setView('planejamento'); }}>
                               <header>
-                                <span className="avatar" style={{ background: client.color }}>
+                                <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: client.color }}>
                                   {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(client.name)}
                                 </span>
                                 <span className="grow"><strong style={{ fontSize: 14 }}>{client.name}</strong>
@@ -1438,7 +1440,7 @@ export default function GestorPage() {
                             <article key={client.id} className={`client-card draggable-card ${focusId === client.id ? 'selected' : ''}`}
                               onPointerDown={(e) => startDrag(e, 'client', client.id, client.name, stage)}>
                               <header>
-                                <span className="avatar" style={{ background: client.color }}>
+                                <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: client.color }}>
                                   {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(client.name)}
                                 </span>
                                 <div className="grow"><strong style={{ fontSize: 14 }}>{client.name}</strong>
@@ -1764,13 +1766,21 @@ export default function GestorPage() {
                     const client = clientById(post.client_id);
                     const open = comments.filter((c) => c.post_id === post.id && !c.resolved).length;
                     return (
-                      <button key={post.id} type="button"
+                      <div key={post.id} role="button" tabIndex={0}
                         className={`queue-card ${selectedApproval?.id === post.id ? 'selected' : ''}`}
-                        onClick={() => { setSelectedApprovalId(post.id); setManualOpen(false); }}>
+                        onClick={() => { setSelectedApprovalId(post.id); setManualOpen(false); }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedApprovalId(post.id); setManualOpen(false);
+                          }
+                        }}>
                         <span className="row" style={{ flexWrap: 'nowrap' }}>
-                          <span className="avatar small" style={{ background: client?.color ?? '#11114e' }}>
-                            {initials(client?.name ?? 'C')}
-                          </span>
+                          {(() => { const qLogo = parseClientMeta(client?.notes ?? null).logoUrl; return (
+                          <span className={`avatar small${qLogo ? ' has-logo' : ''}`}
+                            style={qLogo ? undefined : { background: client?.color ?? '#11114e' }}>
+                            {qLogo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={qLogo} alt="" /> : initials(client?.name ?? 'C')}
+                          </span>); })()}
                           <span className="grow"><strong style={{ fontSize: 14 }}>{post.title}</strong>
                             <small>{client?.name} · {networkLabel(post.network)} · {post.format}</small></span>
                         </span>
@@ -1779,13 +1789,22 @@ export default function GestorPage() {
                           <StatusBadge status={post.status} />
                           {open ? <span className="badge pink">{open} comentário(s) aberto(s)</span> : null}
                         </span>
-                      </button>
+                        <button type="button" className="button queue-open"
+                          aria-label={`Abrir post ${post.title} — instruções, design e informações`}
+                          onClick={(e) => { e.stopPropagation(); setPostModal({ post }); }}>
+                          <Icon name="pencil" size={15} /> Abrir post
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
 
                 <div className="grid" style={{ gap: 14, alignContent: 'start' }}>
                   {selectedApproval ? (<>
+                    <button type="button" className="button preview-open"
+                      onClick={() => setPostModal({ post: selectedApproval })}>
+                      <Icon name="pencil" size={16} /> Abrir post — instruções e design
+                    </button>
                     <PostPreview post={selectedApproval}
                       clientName={clientById(selectedApproval.client_id)?.name ?? 'Cliente'}
                       handle={clientById(selectedApproval.client_id)?.handle}
@@ -1830,8 +1849,6 @@ export default function GestorPage() {
                       ) : null}
                     </div>
                     <div className="row" style={{ justifyContent: 'center' }}>
-                      <button className="button ghost small" onClick={() => setPostModal({ post: selectedApproval })}>
-                        Editar post</button>
                       {clientById(selectedApproval.client_id) ? (
                         <button className="button ghost small"
                           onClick={() => copyText(approvalText(clientById(selectedApproval.client_id) as Client), 'Texto de aprovação copiado!')}>
@@ -2396,7 +2413,7 @@ export default function GestorPage() {
                 return (
                   <button key={c.id} type="button" className="link-picker-row" disabled={busy}
                     onClick={() => { setLinkPickerOpen(false); openLinkModal(c); }}>
-                    <span className="avatar" style={{ background: c.color }}>
+                    <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: c.color }}>
                       {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(c.name)}
                     </span>
                     <span className="grow">
@@ -2604,7 +2621,7 @@ export default function GestorPage() {
                 </div>
                 <div className="row">
                   <label>Persona<input name="persona" defaultValue={client?.persona ?? ''} /></label>
-                  <label>Logo (URL)<input name="logoUrl" type="url" defaultValue={meta.logoUrl ?? ''} placeholder="https://…" /></label>
+                  <LogoField key={client?.id ?? 'novo'} initialValue={meta.logoUrl ?? ''} />
                   <label>Referências<input name="references" defaultValue={meta.references ?? ''} placeholder="Perfis e links de inspiração" /></label>
                 </div>
               </div>
@@ -2789,7 +2806,11 @@ export default function GestorPage() {
             <div className="form">
               <div className="client-card" style={{ boxShadow: 'none' }}>
                 <header>
-                  <span className="avatar" style={{ background: client.color }}>{initials(client.name)}</span>
+                  {(() => { const lLogo = parseClientMeta(client.notes).logoUrl; return (
+                  <span className={`avatar${lLogo ? ' has-logo' : ''}`}
+                    style={lLogo ? undefined : { background: client.color }}>
+                    {lLogo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={lLogo} alt="" /> : initials(client.name)}
+                  </span>); })()}
                   <div className="grow"><strong style={{ fontSize: 14 }}>{client.name}</strong>
                     <small>{client.handle || client.niche || 'Cliente'} · {pending.length} post(s) com status “Aguardando Aprovação”</small></div>
                   <span className={`badge ${pending.length ? 'pink' : ''}`}>{pending.length} aguardando</span>

@@ -347,7 +347,8 @@ export default function PostPreview({
   }
 
   const avatar = (className = 'avatar') => (
-    <span className={className} style={{ background: color }}>
+    <span className={`${className}${avatarUrl ? ' has-logo' : ''}`}
+      style={avatarUrl ? undefined : { background: color }}>
       {avatarUrl ? <img src={avatarUrl} alt="" /> : clientName.slice(0, 1).toUpperCase()}
     </span>
   );
