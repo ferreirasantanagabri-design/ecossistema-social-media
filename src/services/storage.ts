@@ -16,7 +16,7 @@ export const STORAGE_SETUP_SQL = `-- Ecossistema Social Media — setup do Supab
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'media', 'media', true, 5242880,
-  array['image/webp', 'image/jpeg', 'image/png', 'image/gif']
+  array['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml']
 )
 on conflict (id) do update
   set public = true,
@@ -88,6 +88,18 @@ function isBucketMissing(error: { message?: string } | null | undefined): boolea
   const message = (error?.message ?? '').toLowerCase();
   return message.includes('bucket not found')
     || (message.includes('bucket') && message.includes('not found'));
+}
+
+function isMimeUnsupported(error: { message?: string } | null | undefined): boolean {
+  return (error?.message ?? '').toLowerCase().includes('mime type')
+    && (error?.message ?? '').toLowerCase().includes('not supported');
+}
+
+function mimeHint(): string {
+  return 'O bucket “media” ainda não aceita esse formato (ex.: logo SVG). '
+    + 'Rode de novo o SQL de ativação em Configurações → Gestão de Espaço '
+    + '(colar no SQL Editor do Supabase e Run) — ele atualiza os formatos aceitos sem apagar nada. '
+    + 'Depois tente o envio outra vez.';
 }
 
 function setupHint(): string {
@@ -223,6 +235,7 @@ export async function uploadImage(
   });
   if (error) {
     if (isBucketMissing(error)) throw new StorageSetupError(setupHint());
+    if (isMimeUnsupported(error)) throw new StorageSetupError(mimeHint());
     throw new Error(`Não consegui enviar a imagem: ${error.message}`);
   }
   const { data } = sb.storage.from(MEDIA_BUCKET).getPublicUrl(path);
@@ -282,6 +295,7 @@ export async function uploadLogo(
   });
   if (error) {
     if (isBucketMissing(error)) throw new StorageSetupError(setupHint());
+    if (isMimeUnsupported(error)) throw new StorageSetupError(mimeHint());
     throw new Error(`Não consegui enviar a logo: ${error.message}`);
   }
   const { data } = sb.storage.from(MEDIA_BUCKET).getPublicUrl(path);

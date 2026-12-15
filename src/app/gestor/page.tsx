@@ -36,6 +36,11 @@ const NAV: Array<[View, string, string]> = [
   ['cofre', 'folder', 'Cofre Criativo'], ['metricas', 'chart', 'Métricas & Relatórios'],
   ['automacoes', 'workflow', 'Automações'],
 ];
+const NAV_ORDER_KEY = 'ecossistema-nav-order-v1';
+const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
+const NAV_SHORT: Partial<Record<View, string>> = {
+  dashboard: 'Início', crm: 'CRM', planejamento: 'Planejar', aprovacoes: 'Aprovar',
+};
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
 /* Cores de etapa e semânticas idênticas às do Ecossistema interno. */
 const STATUS_COLOR: Record<string, string> = {
@@ -392,6 +397,9 @@ export default function GestorPage() {
   const [focusOpen, setFocusOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [navOrder, setNavOrder] = useState<View[]>(DEFAULT_NAV_ORDER);
+  const [navDrag, setNavDrag] = useState<null | { value: View; x: number; y: number; insert: number }>(null);
+  const navListRef = useRef<HTMLElement | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -447,6 +455,13 @@ export default function GestorPage() {
       const read = JSON.parse(window.localStorage.getItem('ecossistema-notifications-read-v1') ?? '[]');
       if (Array.isArray(read)) setReadNotifIds(read.filter((id) => typeof id === 'string'));
     } catch { /* estado lido ilegível: começa do zero */ }
+    try {
+      const savedOrder = JSON.parse(window.localStorage.getItem(NAV_ORDER_KEY) ?? '[]');
+      if (Array.isArray(savedOrder)) {
+        const valid = savedOrder.filter((v): v is View => DEFAULT_NAV_ORDER.includes(v));
+        if (valid.length) setNavOrder([...valid, ...DEFAULT_NAV_ORDER.filter((v) => !valid.includes(v))]);
+      }
+    } catch { /* ordem salva ilegível: fica a padrão */ }
     const saved = window.localStorage.getItem('ecossistema-theme');
     if (saved === 'dark' || saved === 'light') setTheme(saved);
     else if (window.matchMedia('(prefers-color-scheme: dark)').matches) setTheme('dark');
@@ -541,6 +556,61 @@ export default function GestorPage() {
       setMessage(typeof result === 'string' && result ? result : fallback);
     } catch (err) { setError(err instanceof Error ? err.message : 'Algo deu errado.'); }
     finally { setBusy(false); }
+  }
+  const orderedNav = navOrder
+    .map((value) => NAV.find(([v]) => v === value))
+    .filter((item): item is [View, string, string] => Boolean(item));
+  function persistNavOrder(order: View[]) {
+    setNavOrder(order);
+    try { window.localStorage.setItem(NAV_ORDER_KEY, JSON.stringify(order)); } catch { /* sem storage */ }
+  }
+  function moveNavItem(value: View, insert: number) {
+    const from = navOrder.indexOf(value);
+    if (from < 0) return;
+    const next = navOrder.filter((v) => v !== value);
+    const target = Math.max(0, Math.min(next.length, insert > from ? insert - 1 : insert));
+    next.splice(target, 0, value);
+    if (next.join() !== navOrder.join()) persistNavOrder(next);
+  }
+  function navPointerDown(e: React.PointerEvent<HTMLButtonElement>, value: View) {
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    if (e.button !== 0) return;
+    const startX = e.clientX; const startY = e.clientY;
+    let active = false;
+    const insertAt = (y: number) => {
+      const buttons = navListRef.current?.querySelectorAll<HTMLButtonElement>('[data-nav-value]');
+      if (!buttons?.length) return navOrder.length;
+      let index = buttons.length;
+      buttons.forEach((btn, i) => {
+        const r = btn.getBoundingClientRect();
+        if (index === buttons.length && y < r.top + r.height / 2) index = i;
+      });
+      return index;
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 7) return;
+      active = true;
+      document.body.classList.add('drag-active');
+      setNavDrag({ value, x: ev.clientX, y: ev.clientY, insert: insertAt(ev.clientY) });
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.classList.remove('drag-active');
+      if (active) {
+        suppressClickRef.current = Date.now() + 350;
+        moveNavItem(value, insertAt(ev.clientY));
+      }
+      setNavDrag(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+  function navKeyDown(e: React.KeyboardEvent, value: View) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const from = navOrder.indexOf(value);
+    moveNavItem(value, e.key === 'ArrowUp' ? from - 1 : from + 2);
   }
   function toggleTheme() {
     const next = theme === 'light' ? 'dark' : 'light';
@@ -1075,16 +1145,31 @@ export default function GestorPage() {
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
         <div className="brand"><span className="brand-mark"><Icon name="sparkles" size={21} /></span>
           <div><strong>Ecossistema</strong><small>Social Media OS</small></div></div>
-        <nav className="nav" aria-label="Módulos">
-          {NAV.map(([value, icon, label]) => (
-            <button key={value} className={view === value ? 'active' : ''} onClick={() => setView(value)}>
+        <nav className="nav" aria-label="Módulos" ref={navListRef}>
+          {orderedNav.map(([value, icon, label], index) => (
+            <button key={value} data-nav-value={value}
+              className={`${view === value ? 'active' : ''}${navDrag?.value === value ? ' nav-dragging' : ''}${navDrag && navDrag.insert === index ? ' nav-insert-before' : ''}${navDrag && navDrag.insert === orderedNav.length && index === orderedNav.length - 1 ? ' nav-insert-after' : ''}`}
+              title={collapsed ? `${label} — arraste para reordenar` : 'Arraste para reordenar o menu'}
+              aria-label={label}
+              onPointerDown={(e) => navPointerDown(e, value)}
+              onKeyDown={(e) => navKeyDown(e, value)}
+              onClick={() => { if (Date.now() >= suppressClickRef.current) setView(value); }}>
               <Icon name={icon} size={20} /><span className="nav-label">{label}</span>
               {value === 'aprovacoes' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
+              <span className="nav-grip" aria-hidden="true">⠿</span>
             </button>
           ))}
         </nav>
+        {navDrag ? (() => {
+          const item = NAV.find(([v]) => v === navDrag.value);
+          return item ? (
+            <div className="nav-drag-ghost" style={{ left: navDrag.x, top: navDrag.y }} aria-hidden="true">
+              <Icon name={item[1]} size={18} />{collapsed ? '' : item[2]}
+            </div>
+          ) : null;
+        })() : null}
         <div className="side-foot">
-          <p className="side-hint">Atalho: tecla N cria um novo post.</p>
+          <p className="side-hint">Arraste os menus para reordenar. Atalho: tecla N cria um novo post.</p>
           <button className={view === 'configuracoes' ? 'active' : ''}
             title="Configurações" aria-label="Configurações"
             onClick={() => setView('configuracoes')}>
@@ -2187,6 +2272,24 @@ export default function GestorPage() {
               </button>
             </div>
 
+            <article className="card" style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
+              <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                <span className="auto-icon"><Icon name="panel" size={20} /></span>
+                <div className="grow">
+                  <h2>Ordem dos menus</h2>
+                  <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
+                    No desktop, arraste os itens da barra lateral para a posição que quiser
+                    (ou use Alt + ↑/↓ com o item focado). A ordem fica salva neste navegador
+                    e também vale para a barra inferior e o menu Mais do celular.
+                  </p>
+                </div>
+                <button className="button ghost" disabled={navOrder.join() === DEFAULT_NAV_ORDER.join()}
+                  onClick={() => { persistNavOrder(DEFAULT_NAV_ORDER); setMessage('Ordem padrão dos menus restaurada.'); }}>
+                  Restaurar ordem padrão
+                </button>
+              </div>
+            </article>
+
             <article className="card" style={{ display: 'grid', gap: 16 }}>
               <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                 <span className="auto-icon"><Icon name="database" size={20} /></span>
@@ -2368,11 +2471,10 @@ export default function GestorPage() {
         </div>
       </>) : null}
       <nav className="bottom-nav" aria-label="Módulos">
-        {([['dashboard', 'home', 'Início'], ['crm', 'users', 'CRM'],
-          ['planejamento', 'calendar', 'Planejar'], ['aprovacoes', 'clipboard', 'Aprovar']] as Array<[View, string, string]>)
-          .map(([value, icon, label]) => (
+        {orderedNav.filter(([value]) => ['dashboard', 'crm', 'planejamento', 'aprovacoes'].includes(value))
+          .map(([value, icon]) => (
             <button key={value} className={view === value ? 'active' : ''} onClick={() => setView(value)}>
-              <Icon name={icon} size={21} />{label}
+              <Icon name={icon} size={21} />{NAV_SHORT[value]}
               {value === 'aprovacoes' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
             </button>
           ))}
@@ -2432,8 +2534,8 @@ export default function GestorPage() {
       {moreOpen ? (
         <Modal title="Mais módulos" onClose={() => setMoreOpen(false)}>
           <div className="more-sheet">
-            {([['cofre', 'folder', 'Cofre Criativo'], ['metricas', 'chart', 'Métricas & Relatórios'],
-              ['automacoes', 'workflow', 'Automações']] as Array<[View, string, string]>).map(([value, icon, label]) => (
+            {orderedNav.filter(([value]) => ['cofre', 'metricas', 'automacoes'].includes(value))
+              .map(([value, icon, label]) => (
               <button key={value} type="button" onClick={() => { setView(value); setMoreOpen(false); }}>
                 <Icon name={icon} size={20} /> {label}
               </button>

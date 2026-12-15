@@ -359,7 +359,9 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
 - **Logo do cliente com fundo transparente, sem moldura** — no formulário do
   cliente, a logo entra por URL ou upload do aparelho (PNG/WebP/SVG; o upload
   preserva a transparência — WebP/PNG com alpha ou SVG como está, nunca JPEG
-  nem fundo branco — e usa o mesmo bucket `media` do Storage). Preview sobre
+  nem fundo branco — e usa o mesmo bucket `media` do Storage, cujo
+  `allowed_mime_types` inclui `image/svg+xml`; quem já tinha ativado o bucket
+  antes disso roda o SQL de ativação de novo, sem apagar nada). Preview sobre
   fundo xadrez e botão "Remover logo". Com logo, ela aparece **sem tile
   colorido, sem borda e sem raio** (object-fit: contain sobre o fundo do
   sistema) no seletor de clientes, pill Cliente em foco, cards do CRM e do
@@ -368,6 +370,14 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   após rodar uma vez o SQL opcional
   `ecossistema-social-media-logo-portal.sql` (ou o `supabase/schema.sql`
   atualizado); sem ele, o portal mostra a inicial.
+
+- **Menus reordenáveis** — no desktop, arraste os itens da barra lateral
+  (expandida ou recolhida) para a posição que quiser, com fantasma e linha de
+  inserção violeta; clique curto continua navegando e Alt + ↑/↓ move o item
+  focado. Configurações/Recolher/Sair ficam fixos no rodapé. A ordem fica
+  salva no navegador (localStorage), vale também para a barra inferior e o
+  menu Mais do celular, e pode ser restaurada em Configurações → Ordem dos
+  menus → "Restaurar ordem padrão".
 
 Sidebar retrátil no desktop, navegação inferior no mobile, modo claro/escuro e
 seletor global de cliente com Visão Agência.
