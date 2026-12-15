@@ -318,7 +318,7 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   mínimo 1; gravado na coluna `network` como lista separada por vírgula, sem
   SQL novo). Opções: Instagram, TikTok, LinkedIn, YouTube (player horizontal
   16:9), Shorts (YouTube) (sempre vertical 9:16) e Facebook. Threads saiu
-  das opções: posts antigos com Threads são lidos como Instagram. No TikTok, Post/Carrossel/Mini-carrossel é foto 1080×1440 (3:4) com cabeçalho e ações abaixo da arte; o layout de vídeo 9:16 com rail e áudio original só vale pra modalidade vídeo. O preview
+  das opções: posts antigos com Threads são lidos como Instagram. No TikTok a tela é sempre 9:16 com rail, legenda e áudio original sobrepostos, pra qualquer formato: arte 1080×1440 (3:4) de Post/Carrossel/Mini-carrossel entra centralizada com barras pretas em cima e embaixo (letterbox), e vídeo 9:16 preenche a tela toda, sem barras. O preview
   alterna o layout a cada 5 segundos, com pílulas centralizadas no topo para
   fixar uma rede; hover, toque, carrossel e pin pausam a rotação (retoma após
   alguns segundos sem interação) e `prefers-reduced-motion` desliga a rotação.

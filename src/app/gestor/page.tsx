@@ -159,12 +159,16 @@ function Modal({ title, subtitle, wide, onClose, children }: {
     <div className="modal-back" role="dialog" aria-modal="true" aria-label={title}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={`modal${wide ? ' wide' : ''}`}>
-        <div className="modal-head">
-          <div><h2>{title}</h2>
-            {subtitle ? <p>{subtitle}</p> : null}</div>
-          <button className="icon-btn plain" onClick={onClose} aria-label="Fechar"><Icon name="x" size={20} /></button>
+        {/* Casca arredondada recorta; quem rola é o filho interno, pra
+            barra ficar dentro do modal, sem vazar nos cantos. */}
+        <div className="modal-scroll">
+          <div className="modal-head">
+            <div><h2>{title}</h2>
+              {subtitle ? <p>{subtitle}</p> : null}</div>
+            <button className="icon-btn plain" onClick={onClose} aria-label="Fechar"><Icon name="x" size={20} /></button>
+          </div>
+          {children}
         </div>
-        {children}
       </div>
     </div>
   );

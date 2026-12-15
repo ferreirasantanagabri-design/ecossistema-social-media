@@ -936,7 +936,7 @@ body.drag-active *{cursor:grabbing!important}
 .net-yt-base>strong{font-size:15px;line-height:1.35}
 .net-channel-row.dark b{display:block;font-size:13px}
 .net-channel-row.dark small{color:#6b6b82;font-size:11.5px}
-.phone-art.tiktok-video .art-arrow.next,.phone-art.layout-shorts .art-arrow.next{right:58px}
+.phone-art.layout-tiktok .art-arrow.next,.phone-art.layout-shorts .art-arrow.next{right:58px}
 .art-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
 .video-overlay{position:absolute;inset:0;z-index:3;pointer-events:none;display:grid;place-items:center}
 .video-play{width:58px;height:58px;border-radius:50%;background:rgba(17,17,30,.55);
@@ -949,7 +949,7 @@ body.drag-active *{cursor:grabbing!important}
 .video-mute{position:absolute;right:12px;bottom:14px;z-index:6;width:34px;height:34px;
   border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(17,17,30,.6);
   color:#fff;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(3px)}
-.phone-art.tiktok-video .video-mute,.phone-art.layout-shorts .video-mute{bottom:auto;top:48px}
+.phone-art.layout-tiktok .video-mute,.phone-art.layout-shorts .video-mute{bottom:auto;top:48px}
 @media(prefers-reduced-motion:reduce){
   .net-chrome{animation:none}
   .rail-disc{animation:none}
@@ -990,7 +990,7 @@ body.drag-active *{cursor:grabbing!important}
   border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(17,17,78,.55);
   color:#fff;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(4px)}
 .art-expand:hover{background:rgba(17,17,78,.85)}
-.phone-art.tiktok-video .art-expand,.phone-art.layout-shorts .art-expand{bottom:118px}
+.phone-art.layout-tiktok .art-expand,.phone-art.layout-shorts .art-expand{bottom:118px}
 .video-mute{width:44px;height:44px;right:10px;bottom:62px;z-index:7}
 .phone-art .pin{pointer-events:none}
 .art-dots{gap:2px;padding:2px 10px}
@@ -1069,7 +1069,7 @@ body.drag-active *{cursor:grabbing!important}
   filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
 .art-expand svg{width:13px;height:13px}
 .art-arrow.prev{left:2px}.art-arrow.next{right:2px}
-.phone-art.tiktok-video .art-arrow.next,.phone-art.layout-shorts .art-arrow.next{right:52px}
+.phone-art.layout-tiktok .art-arrow.next,.phone-art.layout-shorts .art-arrow.next{right:52px}
 .art-expand{right:4px;bottom:4px}
 .art-arrow:hover:not(:disabled),.art-expand:hover{background:transparent}
 .art-arrow:disabled{opacity:.35}
@@ -1543,6 +1543,59 @@ body.drag-active *{cursor:grabbing!important}
 .control-hint{margin:8px 2px 0;color:var(--dim);font-size:12px;font-weight:600;line-height:1.45}
 .logo-sample{cursor:crosshair}
 
-/* TikTok foto/carrossel: cabeçalho + ações abaixo da arte 3:4, sem rail sobre o design */
-.tt-follow{background:#fe2c55;color:#fff;border-radius:8px;padding:6px 14px;
-  font-size:12px;font-weight:800;flex:none}
+/* Moldura da arte dentro da tela do mockup. Normalmente ocupa a tela
+   toda; no TikTok com arte 1080×1440 (3:4) ela é a faixa central de
+   75% da tela 9:16 — sobram barras pretas iguais (12,5%) em cima e
+   embaixo, como no app focado em vídeo. Rail/legenda/áudio, setas,
+   selo e pin vivem fora da moldura, sobre a tela 9:16. */
+.art-frame{position:absolute;inset:0;overflow:hidden;display:grid;
+  align-content:space-between;gap:14px;padding:20px;color:#fff}
+.art-frame.has-art{padding:0}
+.phone-art.tiktok-letterbox{background:#000}
+.phone-art.tiktok-letterbox .art-frame{top:12.5%;bottom:auto;height:75%}
+.phone-art.tiktok-letterbox.pin-mode .art-frame{outline:2px dashed var(--pink);
+  outline-offset:-8px}
+/* bolinhas do carrossel na base da arte letterbox: só os pontos,
+   sem fundo/halo, legíveis sobre a arte ou a barra preta */
+.art-dots-overlay{position:absolute;left:0;right:0;bottom:calc(12.5% + 34px);
+  z-index:7;background:transparent;padding:0;pointer-events:none}
+.art-dots-overlay button{pointer-events:auto;height:26px;max-width:34px;
+  background:transparent;border:0;box-shadow:none}
+.art-dots-overlay button span{box-shadow:0 1px 4px rgba(0,0,0,.7)}
+
+/* ---------- scrollbars dentro da área (auditoria) ----------
+   Causa do vazamento: o próprio card arredondado era o elemento
+   rolável, então a barra nascia grudada na borda e vazava nos cantos
+   do raio. Correção em todos os painéis/seções roláveis:
+   - modal: casca com radius + overflow hidden, rolagem no filho
+     .modal-scroll (vale editor, cliente, link, configurações, excluir);
+   - menu Cliente em foco: casca recorta, lista interna rola;
+   - painéis de seletores, notificações, lista de conteúdos do link,
+     lista de horários, textareas, prompt e sidebar: trilha
+     transparente (sem faixa quadrada sobre o raio), thumb em pílula
+     recuado da borda e scrollbar-gutter estável pra conteúdo não
+     deslocar quando a barra aparece; padding direito compensado. */
+.modal{overflow:hidden;padding:0;display:flex;flex-direction:column}
+.modal-scroll{overflow-y:auto;overflow-x:hidden;min-height:0;
+  padding:20px 10px 20px 20px;overscroll-behavior:contain;
+  scrollbar-gutter:stable;--scroll-track:transparent}
+.focus-menu{overflow:hidden;display:flex;flex-direction:column}
+.focus-menu-list{min-height:0;scrollbar-gutter:stable;--scroll-track:transparent;
+  padding-right:2px}
+.control-panel{overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;
+  --scroll-track:transparent;padding:6px 2px 6px 8px}
+.control-panel.date-panel{padding:14px 6px 14px 14px}
+.control-panel.time-panel{padding:10px 4px 10px 10px;overflow:hidden}
+.time-list{scrollbar-gutter:stable;--scroll-track:transparent;padding-right:0}
+.notif-list{scrollbar-gutter:stable;--scroll-track:transparent;
+  padding:8px 2px 8px 8px}
+.link-select-list{scrollbar-gutter:stable;--scroll-track:transparent;
+  padding-right:0}
+textarea,.prompt-box{--scroll-track:transparent}
+.prompt-box{scrollbar-gutter:stable}
+@media(min-width:1024px){
+  .sidebar{scrollbar-gutter:stable;--scroll-track:transparent;padding-right:6px}
+}
+
+/* expandir do TikTok no topo (abaixo do selo), sem cobrir o rail */
+.phone-art.layout-tiktok .art-expand{bottom:auto;top:34px;right:4px}

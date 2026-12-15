@@ -76,9 +76,11 @@ function layoutFor(network: string): Layout {
 /**
  * Preview unificado (editor, gestor e portal):
  * - Arte real Canva/imagens/vídeo ou cartão navy simulado sem arte.
- * - Feed/Carrossel 1080×1440 (3:4) em todas as redes, TikTok incluso
- *   (post/carrossel de fotos); 9:16 só na modalidade vídeo
- *   (Reels/Stories/Vídeo no TikTok, Shorts); YouTube horizontal 16:9.
+ * - Feed/Carrossel 1080×1440 (3:4); Reels/Stories/Vídeo 9:16; YouTube
+ *   horizontal 16:9. TikTok é sempre tela 9:16 com rail/legenda/áudio
+ *   sobrepostos: arte 3:4 (post/carrossel/mini-carrossel) entra
+ *   centralizada com barras pretas em cima e embaixo (letterbox),
+ *   vídeo 9:16 preenche a tela toda, sem barras.
  * - Várias redes: alterna o layout do mockup a cada 5s (fade/slide),
  *   com pílulas no topo; hover, toque, carrossel, pin ou clique numa
  *   rede pausam a rotação para não atrapalhar a leitura.
@@ -135,15 +137,16 @@ export default function PostPreview({
   const activeNetwork = networks[Math.min(activeIdx, networks.length - 1)] ?? 'Instagram';
   const layout = layoutFor(activeNetwork);
   const verticalFormat = post.format === 'Reels' || post.format === 'Stories';
-  // TikTok: post/carrossel/mini-carrossel é FOTO 1080×1440 (3:4), como nas
-  // outras redes. O layout de vídeo 9:16 (rail + áudio original) só vale
-  // pra modalidade vídeo (Vídeo/Reels/Stories/Live).
+  // TikTok: a tela é sempre 9:16 com rail + legenda + áudio sobrepostos,
+  // pra qualquer formato. Post/carrossel/mini-carrossel tem arte
+  // 1080×1440 (3:4): ela entra centralizada na tela 9:16 com barras
+  // pretas em cima e embaixo (letterbox), sem esticar nem cortar.
+  // Vídeo 9:16 preenche tudo, sem barras.
   const photoFormat = post.format === 'Post' || isCarouselFormat(post.format);
-  const tiktokPhoto = layout === 'tiktok' && photoFormat;
-  const tiktokVideo = layout === 'tiktok' && !photoFormat;
+  const tiktokLetterbox = layout === 'tiktok' && photoFormat;
   const ratioClass = layout === 'youtube'
     ? 'wide'
-    : tiktokVideo || layout === 'shorts' || verticalFormat
+    : layout === 'tiktok' || layout === 'shorts' || verticalFormat
       ? 'vertical'
       : layout === 'linkedin' && post.format === 'Vídeo'
         ? 'ratio-43'
@@ -352,10 +355,16 @@ export default function PostPreview({
     if (pinMode && onPin && !g.moved && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
       pauseRotation(PAUSE_INTERACTION_MS);
       const rect = event.currentTarget.getBoundingClientRect();
-      onPin({
-        x: Math.round(((event.clientX - rect.left) / rect.width) * 100),
-        y: Math.round(((event.clientY - rect.top) / rect.height) * 100),
-      });
+      const x = ((event.clientX - rect.left) / rect.width) * 100;
+      let y = ((event.clientY - rect.top) / rect.height) * 100;
+      if (tiktokLetterbox) {
+        // Arte 3:4 ocupa os 75% centrais da tela 9:16 (barras de 12,5%
+        // em cima/embaixo): pin é coordenada da arte, toque na barra
+        // preta não marca.
+        y = ((y - 12.5) / 75) * 100;
+        if (y < 0 || y > 100) return;
+      }
+      onPin({ x: Math.round(x), y: Math.round(y) });
     }
   }
 
@@ -383,6 +392,10 @@ export default function PostPreview({
 
   const artSurface = (inFullscreen: boolean) => (
     <>
+      {/* Moldura da arte: tela toda nas redes normais; no TikTok com arte
+          3:4, faixa central de 75% da tela 9:16 (barras pretas fora). */}
+      <div className={`art-frame${hasRealArt ? ' has-art' : ''}`}
+        style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}>
         {media.kind === 'canva' && canvaEmbed ? (
           <iframe
             key={`${canvaEmbed.split('#')[0]}-${page}`}
@@ -458,9 +471,9 @@ export default function PostPreview({
             <span className="art-client">{clientName}</span>
             <span>
               <span className="art-title" style={{ display: 'block' }}>{post.title}</span>
-              {post.caption && !tiktokVideo && layout !== 'shorts'
+              {post.caption && layout !== 'tiktok' && layout !== 'shorts'
                 ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 8 }}>{post.caption}</span> : null}
-              {post.cta && !tiktokVideo && layout !== 'shorts' && layout !== 'youtube'
+              {post.cta && layout !== 'tiktok' && layout !== 'shorts' && layout !== 'youtube'
                 ? <span className="art-cta" style={{ display: 'inline-block', marginTop: 14, color }}>{post.cta}</span> : null}
             </span>
             <span className="art-foot">{dateLabel ?? formatDate(post.scheduled_at)} · {activeNetwork}</span>
@@ -492,8 +505,10 @@ export default function PostPreview({
           </>
         ) : null}
 
-        {/* Chrome sobreposto TikTok — só na modalidade vídeo */}
-        {!inFullscreen && tiktokVideo ? (
+      </div>
+
+        {/* Chrome sobreposto TikTok — todos os formatos (tela 9:16) */}
+        {!inFullscreen && layout === 'tiktok' ? (
           <div className="net-overlay net-chrome" key="tt" aria-hidden="true">
             <div className="net-rail">
               <span className="rail-avatar">{avatar('avatar round')}<i>+</i></span>
@@ -528,6 +543,19 @@ export default function PostPreview({
               </span>
               <p>{post.title}</p>
             </div>
+          </div>
+        ) : null}
+
+        {tiktokLetterbox && total > 1 ? (
+          <div className="art-dots dark art-dots-overlay" role="tablist" aria-label="Páginas do carrossel">
+            {Array.from({ length: total }, (_, i) => (
+              <button key={i} type="button" role="tab" aria-selected={page === i + 1}
+                className={page === i + 1 ? 'active' : ''}
+                aria-label={`Ir para a página ${i + 1} de ${total}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); goTo(i + 1); }}><span /></button>
+            ))}
           </div>
         ) : null}
 
@@ -569,7 +597,8 @@ export default function PostPreview({
         ) : null}
 
         {allPins.map((p, i) => (
-          <i key={i} className={`pin${p.resolved ? ' resolved' : ''}`} style={{ left: `${p.x}%`, top: `${p.y}%` }}>{i + 1}</i>
+          <i key={i} className={`pin${p.resolved ? ' resolved' : ''}`}
+            style={{ left: `${p.x}%`, top: tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : `${p.y}%` }}>{i + 1}</i>
         ))}
     </>
   );
@@ -605,16 +634,6 @@ export default function PostPreview({
             <Icon name="more" size={20} />
           </header>
         ) : null}
-        {tiktokPhoto ? (
-          <header className="phone-head net-chrome" key="tt-photo">
-            {avatar('avatar round')}
-            <div className="grow">
-              <strong>{atHandle}</strong>
-              <small>TikTok · {post.format}{total > 1 ? ` · ${total} fotos` : ''}</small>
-            </div>
-            <span className="tt-follow">Seguir</span>
-          </header>
-        ) : null}
         {layout === 'linkedin' ? (
           <div key="li">
             <header className="phone-head net-chrome">
@@ -646,8 +665,8 @@ export default function PostPreview({
 
         <div
           ref={artRef}
-          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${tiktokPhoto ? ' tiktok-photo' : tiktokVideo ? ' tiktok-video' : ''}`}
-          style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
+          style={{ background: tiktokLetterbox ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
@@ -666,7 +685,7 @@ export default function PostPreview({
           {artSurface(false)}
         </div>
 
-        {total > 1 ? (
+        {total > 1 && !tiktokLetterbox ? (
           <div className="art-dots" role="tablist" aria-label="Páginas do carrossel">
             {Array.from({ length: total }, (_, i) => (
               <button key={i} type="button" role="tab" aria-selected={page === i + 1}
@@ -705,21 +724,6 @@ export default function PostPreview({
               {post.caption ? (
                 <p className="phone-caption" style={{ margin: 0 }}>
                   <span className="handle">{displayHandle}</span> {post.caption}
-                </p>
-              ) : null}
-              {post.hashtags ? <p className="phone-tags" style={{ margin: 0 }}>{post.hashtags}</p> : null}
-            </div>
-          ) : null}
-
-          {tiktokPhoto ? (
-            <div className="net-chrome" key="tt-photo-base" style={{ display: 'grid', gap: 8 }}>
-              <div className="phone-actions" aria-hidden="true">
-                <Icon name="heart" size={22} /><Icon name="message" size={22} />
-                <Icon name="bookmark" size={21} /><Icon name="share" size={21} />
-              </div>
-              {post.caption ? (
-                <p className="phone-caption" style={{ margin: 0 }}>
-                  <span className="handle">{atHandle}</span> {post.caption}
                 </p>
               ) : null}
               {post.hashtags ? <p className="phone-tags" style={{ margin: 0 }}>{post.hashtags}</p> : null}
@@ -779,8 +783,8 @@ export default function PostPreview({
             </button>
           </div>
           <div
-            className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${tiktokPhoto ? ' tiktok-photo' : tiktokVideo ? ' tiktok-video' : ''}`}
-            style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
+            style={{ background: tiktokLetterbox ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
               ? 'Design em tela cheia. Toque para marcar o ponto do ajuste; deslize para ver as páginas.'
@@ -792,7 +796,7 @@ export default function PostPreview({
           >
             {artSurface(true)}
           </div>
-          {total > 1 ? (
+          {total > 1 && !tiktokLetterbox ? (
             <div className="art-dots dark" role="tablist" aria-label="Páginas do carrossel">
               {Array.from({ length: total }, (_, i) => (
                 <button key={i} type="button" role="tab" aria-selected={page === i + 1}
