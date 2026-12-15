@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import PostPreview, { formatDateFull } from '@/components/PostPreview';
 import Icon from '@/components/icons';
@@ -22,6 +22,25 @@ function friendlyError(message: string): string {
   return 'Não foi possível carregar agora. Tente de novo em instantes.';
 }
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
+function AnimatedNumber({ value }: { value: number }) {
+  const [shown, setShown] = useState(0);
+  const fromRef = useRef(0);
+  useEffect(() => {
+    const from = fromRef.current;
+    if (from === value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      fromRef.current = value; setShown(value); return undefined;
+    }
+    const start = performance.now(); let raf = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / 760);
+      setShown(Math.round(from + (value - from) * (1 - Math.pow(1 - t, 4))));
+      if (t < 1) raf = requestAnimationFrame(tick); else fromRef.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{num(shown)}</>;
+}
 const STATUS_COLOR: Record<string, string> = {
   'Aguardando Aprovação': '#db2777', Aprovado: '#16a34a', Agendado: '#2563eb', Publicado: '#0d9488',
 };
@@ -35,6 +54,8 @@ export default function ApprovalPage() {
   const [errorRetryable, setErrorRetryable] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [notice, setNotice] = useState('');
+  const [noticeKind, setNoticeKind] = useState<'approve' | 'adjust'>('approve');
+  const [decided, setDecided] = useState<null | { id: string; kind: 'approve' | 'adjust' }>(null);
   const [busy, setBusy] = useState('');
   const [comments, setComments] = useState<Record<string, string>>({});
   const [pins, setPins] = useState<Record<string, { x: number; y: number }>>({});
@@ -71,8 +92,19 @@ export default function ApprovalPage() {
         await requestAdjustmentByToken(token, postId, comments[postId].trim(), pins[postId] ?? null);
         setNotice('Ajuste solicitado! Seu comentário já chegou para a equipe.');
       }
+      setNoticeKind(kind);
+      /* Feedback animado no próprio card (check / ajuste) antes de ele
+         sair da fila — a decisão não some de repente da tela. */
+      setDecided({ id: postId, kind });
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        await new Promise((resolve) => setTimeout(resolve, 680));
+      }
       await load();
-    } catch (err) { setError(friendlyError(err instanceof Error ? err.message : '')); }
+      setDecided(null);
+    } catch (err) {
+      setDecided(null);
+      setError(friendlyError(err instanceof Error ? err.message : ''));
+    }
     finally { setBusy(''); }
   }
 
@@ -90,8 +122,13 @@ export default function ApprovalPage() {
     </div></main>
   );
   if (!bundle) return (
-    <main className="portal"><div className="portal-inner" style={{ paddingTop: 48 }}>
+    <main className="portal"><div className="portal-inner" style={{ paddingTop: 48 }} aria-busy="true">
       <p className="muted" style={{ textAlign: 'center' }}>Carregando seu ecossistema…</p>
+      <div className="skeleton-stack" aria-hidden="true">
+        <span className="skeleton tall" />
+        <span className="skeleton" style={{ width: '64%' }} />
+        <span className="skeleton tall" />
+      </div>
     </div></main>
   );
 
@@ -133,6 +170,8 @@ export default function ApprovalPage() {
           </button>
         </div>
         <nav className="portal-tabs no-print" aria-label="Áreas do portal">
+          <span aria-hidden="true" className="portal-tabs-indicator"
+            style={{ transform: `translateX(${['aprovar', 'calendario', 'relatorios'].indexOf(tab) * 100}%)` }} />
           <button className={tab === 'aprovar' ? 'active' : ''} onClick={() => setTab('aprovar')}>
             Para Aprovar{pending.length ? ` (${pending.length})` : ''}
           </button>
@@ -146,7 +185,19 @@ export default function ApprovalPage() {
       </header>
 
       <div className="portal-inner portal-body">
-        {notice ? <p className="success" role="status">{notice}</p> : null}
+        {notice ? (
+          <p className={`success feedback-notice ${noticeKind}`} role="status">
+            <span className="feedback-check" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                {noticeKind === 'approve'
+                  ? <path className="feedback-check-path" d="M4 12.5l5 5L20 6.5" />
+                  : <path className="feedback-check-path" d="M17 3l4 4L8 20l-5 1 1-5L17 3z" />}
+              </svg>
+            </span>
+            {notice}
+          </p>
+        ) : null}
         {error ? <p className="error" role="alert">{error}</p> : null}
 
         {tab === 'aprovar' && (
@@ -165,7 +216,22 @@ export default function ApprovalPage() {
               const postComments = bundleComments.filter((c) => c.post_id === post.id);
               const adjusting = Boolean(adjustOpen[post.id]);
               return (
-                <section key={post.id} className="approval-card" aria-label={`Conteúdo ${postIndex + 1} de ${pending.length}: ${post.title}`}>
+                <section key={post.id}
+                  className={`approval-card${decided?.id === post.id ? ` decided ${decided.kind}` : ''}`}
+                  aria-label={`Conteúdo ${postIndex + 1} de ${pending.length}: ${post.title}`}>
+                  {decided?.id === post.id ? (
+                    <div className="decision-overlay" aria-hidden="true">
+                      <span className="decision-seal">
+                        <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor"
+                          strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          {decided.kind === 'approve'
+                            ? <path className="feedback-check-path" d="M4 12.5l5 5L20 6.5" />
+                            : <path className="feedback-check-path" d="M17 3l4 4L8 20l-5 1 1-5L17 3z" />}
+                        </svg>
+                      </span>
+                      <strong>{decided.kind === 'approve' ? 'Aprovado!' : 'Ajuste enviado!'}</strong>
+                    </div>
+                  ) : null}
                   <div>
                     <span className="content-count">Conteúdo {postIndex + 1} de {pending.length}</span>
                     <h2 style={{ fontSize: 17, marginTop: 8 }}>{post.title}</h2>
@@ -214,7 +280,7 @@ export default function ApprovalPage() {
                     </div>
                   ) : null}
                   {adjusting ? (
-                    <div className="form no-print">
+                    <div className="form no-print adjust-form">
                       <label>
                         {pins[post.id] ? 'O que deve mudar no ponto marcado?' : 'Qual ajuste você quer neste post?'}
                         <textarea rows={3} autoFocus
@@ -296,7 +362,7 @@ export default function ApprovalPage() {
                 return (
                   <div key={label} className="portal-kpi reveal">
                     <small>{label}</small>
-                    <strong style={{ color }}>{num(value)}</strong>
+                    <strong style={{ color }}><AnimatedNumber value={value} /></strong>
                     {delta !== null
                       ? <span className={`delta ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% vs. mês anterior</span>
                       : <span className="muted small">mês mais recente</span>}

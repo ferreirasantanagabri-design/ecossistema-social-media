@@ -24,11 +24,11 @@ export const metadata: Metadata = {
   },
 };
 
-// Aplica o tema salvo no <html> antes da pintura (só no gestor), para a
+// Aplica o tema salvo (ou o do sistema) no <html> antes da pintura, para a
 // barra de rolagem do viewport — que pertence a html/body, fora da div.app —
-// já nascer no tema certo, sem faixa clara no dark.
+// já nascer no tema certo, sem faixa clara no dark. Vale também no portal
+// do cliente, que acompanha o tema do aparelho de quem abre o link.
 const themeScript = `(function(){try{
-  if(!location.pathname.startsWith('/gestor'))return;
   var saved=localStorage.getItem('ecossistema-theme');
   var theme=saved==='dark'||saved==='light'?saved:
     (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { currentUser, signOut } from '@/services/auth';
 import { generateApprovalLink, listApprovalLinks, revokeApprovalLinks } from '@/services/approvals';
@@ -110,17 +110,17 @@ function isLate(post: Post): boolean {
     && post.status !== 'Publicado' && post.status !== 'Aprovado' && post.status !== 'Agendado');
 }
 function AnimatedNumber({ value }: { value: number }) {
-  const [shown, setShown] = useState(value);
-  const fromRef = useRef(value);
+  const [shown, setShown] = useState(0);
+  const fromRef = useRef(0);
   useEffect(() => {
     const from = fromRef.current;
     if (from === value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       fromRef.current = value; setShown(value); return;
     }
-    const start = performance.now(); const duration = 650; let raf = 0;
+    const start = performance.now(); const duration = 760; let raf = 0;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
+      const eased = 1 - Math.pow(1 - t, 4);
       setShown(Math.round(from + (value - from) * eased));
       if (t < 1) raf = requestAnimationFrame(tick); else fromRef.current = value;
     };
@@ -160,20 +160,117 @@ function DashBlock({ id, label, order, dragging, insertBefore, insertAfter, onOp
     </div>
   );
 }
+/** Indicador que desliza até o item ativo (menu, bottom nav, segmented):
+ *  mede o botão ativo e anima só transform/opacity. Na primeira medição
+ *  aparece já no lugar, sem deslizar desde o canto. */
+function useSlidingIndicator(
+  containerRef: React.RefObject<HTMLElement | null>,
+  activeSelector: string,
+  deps: unknown[],
+) {
+  const [style, setStyle] = useState<React.CSSProperties | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [animate, setAnimate] = useState(false);
+  useLayoutEffect(() => {
+    function measure() {
+      const container = containerRef.current;
+      const el = container?.querySelector<HTMLElement>(activeSelector);
+      if (!container || !el) { setVisible(false); return; }
+      setStyle({
+        width: el.offsetWidth, height: el.offsetHeight,
+        transform: `translate(${el.offsetLeft}px, ${el.offsetTop}px)`,
+      });
+      setVisible(true);
+      requestAnimationFrame(() => setAnimate(true));
+    }
+    measure();
+    window.addEventListener('resize', measure);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (observer && containerRef.current) observer.observe(containerRef.current);
+    const fontTimer = window.setTimeout(measure, 350);
+    return () => {
+      window.removeEventListener('resize', measure);
+      observer?.disconnect();
+      window.clearTimeout(fontTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return { style, visible, animate };
+}
+
+function Segmented<T extends string>({ value, onChange, options, ariaLabel, secondary }: {
+  value: T; onChange: (value: T) => void;
+  options: Array<[T, string | null, string]>; ariaLabel: string; secondary?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const indicator = useSlidingIndicator(ref, 'button.active', [value]);
+  return (
+    <div ref={ref} className={`segmented${secondary ? ' secondary' : ''}`} role="tablist" aria-label={ariaLabel}>
+      {indicator.style ? (
+        <span aria-hidden="true"
+          className={`segmented-indicator${indicator.animate ? ' animate' : ''}`}
+          style={{ ...indicator.style, opacity: indicator.visible ? 1 : 0 }} />
+      ) : null}
+      {options.map(([optionValue, icon, label]) => (
+        <button key={optionValue} type="button" role="tab" aria-selected={value === optionValue}
+          className={value === optionValue ? 'active' : ''} onClick={() => onChange(optionValue)}>
+          {icon ? <Icon name={icon} size={16} /> : null} {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Toast com entrada e saída animadas (não some de repente). */
+function Toast({ message, error }: { message: string; error: string }) {
+  const [shown, setShown] = useState<null | { text: string; kind: 'ok' | 'error'; leaving: boolean }>(null);
+  useEffect(() => {
+    if (message || error) {
+      setShown({ text: error || message, kind: error ? 'error' : 'ok', leaving: false });
+      return undefined;
+    }
+    setShown((current) => (current ? { ...current, leaving: true } : current));
+    const timer = window.setTimeout(() => setShown(null), 280);
+    return () => window.clearTimeout(timer);
+  }, [message, error]);
+  if (!shown) return null;
+  return (
+    <div key={`${shown.kind}:${shown.text}`}
+      className={`toast${shown.kind === 'error' ? ' error-toast' : ''}${shown.leaving ? ' leaving' : ''}`}
+      role={shown.kind === 'error' ? 'alert' : 'status'}>
+      {shown.text}
+    </div>
+  );
+}
+
 function Modal({ title, subtitle, wide, onClose, children }: {
   title: string; subtitle?: string; wide?: boolean; onClose: () => void; children: React.ReactNode;
 }) {
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef(0);
+  const requestClose = useCallback(() => {
+    if (closing) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { onClose(); return; }
+    setClosing(true);
+    closeTimer.current = window.setTimeout(onClose, 210);
+  }, [closing, onClose]);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') requestClose(); }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [requestClose]);
   return (
-    <div className="modal-back" role="dialog" aria-modal="true" aria-label={title}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`modal${wide ? ' wide' : ''}`}>
+    <div className={`modal-back${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label={title}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
+      <div className={`modal${wide ? ' wide' : ''}${closing ? ' closing' : ''}`}>
         {/* Casca arredondada recorta; quem rola é o filho interno, pra
             barra ficar dentro do modal, sem vazar nos cantos. */}
         <div className="modal-scroll">
           <div className="modal-head">
             <div><h2>{title}</h2>
               {subtitle ? <p>{subtitle}</p> : null}</div>
-            <button className="icon-btn plain" onClick={onClose} aria-label="Fechar"><Icon name="x" size={20} /></button>
+            <button className="icon-btn plain modal-close" onClick={requestClose} aria-label="Fechar"><Icon name="x" size={20} /></button>
           </div>
           {children}
         </div>
@@ -530,6 +627,9 @@ export default function GestorPage() {
   const [selectedApprovalId, setSelectedApprovalId] = useState('');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [dragOver, setDragOver] = useState('');
+  const [landedId, setLandedId] = useState('');
+  const landedTimer = useRef(0);
+  const bottomNavRef = useRef<HTMLElement | null>(null);
   const [dragGhost, setDragGhost] = useState<null | { label: string; sub: string; x: number; y: number; width: number }>(null);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -836,6 +936,10 @@ export default function GestorPage() {
   }
   function toggleTheme() {
     const next = theme === 'light' ? 'dark' : 'light';
+    /* Transição de cores só durante a troca (classe temporária), para o
+       tema virar suave sem deixar transition permanente em tudo. */
+    document.documentElement.classList.add('theme-anim');
+    window.setTimeout(() => document.documentElement.classList.remove('theme-anim'), 460);
     setTheme(next); window.localStorage.setItem('ecossistema-theme', next);
   }
   async function copyText(text: string, ok: string) {
@@ -1157,6 +1261,9 @@ export default function GestorPage() {
       if (!post || post.status === status) return;
       const previous = data;
       setData((d) => ({ ...d, posts: d.posts.map((item) => item.id === id ? { ...item, status } : item) }));
+      setLandedId(id);
+      window.clearTimeout(landedTimer.current);
+      landedTimer.current = window.setTimeout(() => setLandedId(''), 780);
       setError(''); setMessage(`“${post.title}” → ${status}`);
       try {
         await updatePostFields(post.id, { status });
@@ -1188,6 +1295,9 @@ export default function GestorPage() {
     const leftActiveFocus = focusId === client.id && client.stage === 'Ativo' && stage !== 'Ativo';
     if (leftActiveFocus) setFocusId('all');
     setData((d) => ({ ...d, clients: d.clients.map((item) => item.id === id ? { ...item, stage } : item) }));
+    setLandedId(id);
+    window.clearTimeout(landedTimer.current);
+    landedTimer.current = window.setTimeout(() => setLandedId(''), 780);
     setError(''); setMessage(leftActiveFocus
       ? `${client.name} agora está em ${stage}. Como saiu de Ativo, o foco voltou para Agência / Geral — ele continua em Clientes e no CRM.`
       : `${client.name} agora está em ${stage}.`);
@@ -1203,6 +1313,8 @@ export default function GestorPage() {
     }
   }
   dropRef.current = dropDragged;
+  const navIndicator = useSlidingIndicator(navListRef, 'button.active', [view, collapsed, navOrder, ready, logged]);
+  const bottomIndicator = useSlidingIndicator(bottomNavRef, 'button.active', [view, mobileNavOrder, ready, logged]);
 
   useEffect(() => {
     function finishDrag(commit: boolean) {
@@ -1433,7 +1545,7 @@ export default function GestorPage() {
     if (variant === 'kanban') {
       // Kanban despoluído: só o primordial. O resto vive na edição/preview.
       return (
-        <button type="button" className="post-mini kanban-card"
+        <button type="button" className={`post-mini kanban-card${landedId === post.id ? ' landed' : ''}`}
           onClick={(e) => { guardClick(e); if (Date.now() >= suppressClickRef.current) setPostModal({ post }); }}
           onPointerDown={(e) => startDrag(e, 'post', post.id, post.title, post.format)}>
           <span className="title-row">
@@ -1459,7 +1571,7 @@ export default function GestorPage() {
     const checklist = visibleChecklist(post.checklist);
     return (
       <div>
-        <button type="button" className="post-mini"
+        <button type="button" className={`post-mini${landedId === post.id ? ' landed' : ''}`}
           onClick={(e) => { guardClick(e); if (Date.now() >= suppressClickRef.current) setPostModal({ post }); }}
           onPointerDown={(e) => startDrag(e, 'post', post.id, post.title, `${networkLabel(post.network)} · ${post.format}`)}>
           <span className="title-row">
@@ -1502,9 +1614,14 @@ export default function GestorPage() {
     );
   }
 
-  if (!ready) return <main className="login-wrap"><div className="login-card">
+  if (!ready) return <main className="login-wrap"><div className="login-card" aria-busy="true">
     <span className="brand-logo brand-plaque" role="img" aria-label="Kaules Marketing" />
-    <p className="muted" style={{ textAlign: 'center' }}>Carregando seu ecossistema…</p></div></main>;
+    <p className="muted" style={{ textAlign: 'center' }}>Carregando seu ecossistema…</p>
+    <div className="skeleton-stack" aria-hidden="true">
+      <span className="skeleton" style={{ width: '72%' }} />
+      <span className="skeleton" style={{ width: '100%' }} />
+      <span className="skeleton" style={{ width: '54%' }} />
+    </div></div></main>;
   if (!logged) return <main className="login-wrap"><div className="login-card">
     <span className="brand-logo brand-plaque" role="img" aria-label="Kaules Marketing" />
     <p className="eyebrow">Ecossistema Social Media</p>
@@ -1586,6 +1703,11 @@ export default function GestorPage() {
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
         <div className="brand"><span className="brand-logos" role="img" aria-label="Kaules Marketing"><span className="brand-logo brand-logo-full" /><span className="brand-logo brand-logo-mini" /></span></div>
         <nav className="nav" aria-label="Módulos" ref={navListRef}>
+          {navIndicator.style ? (
+            <span aria-hidden="true"
+              className={`nav-indicator${navIndicator.animate ? ' animate' : ''}`}
+              style={{ ...navIndicator.style, opacity: navIndicator.visible ? 1 : 0 }} />
+          ) : null}
           {orderedNav.map(([value, icon, label], index) => (
             <button key={value} data-nav-value={value}
               className={`${view === value ? 'active' : ''}${navDrag?.value === value ? ' nav-dragging' : ''}${navDrag && navDrag.insert === index ? ' nav-insert-before' : ''}${navDrag && navDrag.insert === orderedNav.length && index === orderedNav.length - 1 ? ' nav-insert-after' : ''}`}
@@ -1624,7 +1746,12 @@ export default function GestorPage() {
       <main className={`main ${collapsed ? 'wide' : ''}`}>
         <header className="topbar">
           <div className="mobile-brand" aria-hidden="true">
-            <span className="mobile-brand-inner"><span className="brand-logo" /></span>
+            <span className="mobile-brand-inner">
+              <span className="mobile-brand-logos">
+                <span className="brand-logo logo-on-dark" />
+                <span className="brand-logo logo-on-light" />
+              </span>
+            </span>
           </div>
           <div className="topbar-row">
             <div className="focus-wrap">
@@ -1640,7 +1767,9 @@ export default function GestorPage() {
                 </span>
                 <span>
                   <span className="micro">Cliente em foco</span>
-                  <span className="name">{focusClient?.name ?? 'Agência / Geral'}</span>
+                  <span className="name">{focusClient
+                    ? focusClient.name
+                    : <><span className="only-desktop">Agência / Geral</span><span className="only-mobile">Agência</span></>}</span>
                 </span>
                 <Icon name="chevron" size={17} />
               </button>
@@ -1704,7 +1833,7 @@ export default function GestorPage() {
             </div>
             <div className="search-pill">
               <Icon name="search" size={17} />
-              <input aria-label="Buscar posts e campanhas" placeholder="Buscar posts, campanhas…"
+              <input aria-label="Buscar posts e campanhas" placeholder="Buscar posts…"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); if (e.target.value) setView('planejamento'); }} />
             </div>
@@ -1728,7 +1857,9 @@ export default function GestorPage() {
               ) : null}
             </button>
             <button className="icon-btn theme-btn" onClick={toggleTheme} aria-label="Alternar tema">
-              <Icon name={theme === 'light' ? 'moon' : 'sun'} size={18} /></button>
+              <span key={theme} className="theme-icon">
+                <Icon name={theme === 'light' ? 'moon' : 'sun'} size={18} />
+              </span></button>
             <button type="button" className="button post-cta" disabled={busy} aria-label="Novo post"
               onClick={() => setPostModal({})}>
               <Icon name="plus" size={17} />
@@ -2277,7 +2408,7 @@ export default function GestorPage() {
                           const onboarding = meta.onboarding?.length ? meta.onboarding : DEFAULT_ONBOARDING;
                           const done = onboarding.filter((i) => i.done).length;
                           return (
-                            <article key={client.id} className={`client-card draggable-card ${focusId === client.id ? 'selected' : ''}`}
+                            <article key={client.id} className={`client-card draggable-card ${focusId === client.id ? 'selected' : ''}${landedId === client.id ? ' landed' : ''}`}
                               onPointerDown={(e) => startDrag(e, 'client', client.id, client.name, stage)}>
                               <header>
                                 <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: client.color }}>
@@ -2396,17 +2527,11 @@ export default function GestorPage() {
               </div>
             ) : null}
             <div className="row" style={{ marginBottom: 16, justifyContent: 'space-between' }}>
-              <div className="segmented" role="tablist" aria-label="Visualização do planejamento">
-                {([['calendario', 'calendar', 'Calendário'], ['kanban', 'kanban', 'Kanban'], ['lista', 'list', 'Lista']] as Array<[PlanMode, string, string]>)
-                  .map(([value, icon, label]) => (
-                    <button key={value} className={planMode === value ? 'active' : ''} onClick={() => setPlanMode(value)}>
-                      <Icon name={icon} size={16} /> {label}</button>))}
-              </div>
+              <Segmented value={planMode} onChange={setPlanMode} ariaLabel="Visualização do planejamento"
+                options={[['calendario', 'calendar', 'Calendário'], ['kanban', 'kanban', 'Kanban'], ['lista', 'list', 'Lista']]} />
               {planMode === 'calendario' ? (
-                <div className="segmented secondary" role="tablist" aria-label="Período do calendário">
-                  {([['mensal', 'Mensal'], ['semanal', 'Semanal']] as const).map(([value, label]) => (
-                    <button key={value} className={calMode === value ? 'active' : ''} onClick={() => setCalMode(value)}>{label}</button>))}
-                </div>
+                <Segmented secondary value={calMode} onChange={setCalMode} ariaLabel="Período do calendário"
+                  options={[['mensal', null, 'Mensal'], ['semanal', null, 'Semanal']]} />
               ) : null}
             </div>
             {(() => {
@@ -3313,7 +3438,12 @@ export default function GestorPage() {
           )}
         </div>
       </>) : null}
-      <nav className="bottom-nav" aria-label="Módulos">
+      <nav className="bottom-nav" aria-label="Módulos" ref={bottomNavRef}>
+        {bottomIndicator.style ? (
+          <span aria-hidden="true"
+            className={`bottom-indicator${bottomIndicator.animate ? ' animate' : ''}`}
+            style={{ ...bottomIndicator.style, opacity: bottomIndicator.visible ? 1 : 0 }} />
+        ) : null}
         {mobileNavItems.slice(0, 4).map(([value, icon, label]) => (
           <button key={value} className={view === value ? 'active' : ''} onClick={() => setView(value)}>
             <Icon name={icon} size={21} />{NAV_SHORT[value] ?? label}
@@ -3390,7 +3520,9 @@ export default function GestorPage() {
               <Icon name="settings" size={20} /> Configurações
             </button>
             <button type="button" onClick={() => { toggleTheme(); setMoreOpen(false); }}>
-              <Icon name={theme === 'light' ? 'moon' : 'sun'} size={20} />
+              <span key={theme} className="theme-icon">
+                <Icon name={theme === 'light' ? 'moon' : 'sun'} size={20} />
+              </span>
               {theme === 'light' ? 'Modo escuro' : 'Modo claro'}
             </button>
             <button type="button" onClick={() => { setMoreOpen(false); run(async () => { await signOut(); setLogged(false); }, 'Você saiu.'); }}>
@@ -3507,8 +3639,7 @@ export default function GestorPage() {
         </Modal>
       ) : null}
 
-      {message ? <div className="toast" role="status">{message}</div> : null}
-      {error ? <div className="toast error-toast" role="alert">{error}</div> : null}
+      <Toast message={message} error={error} />
       {clientModal && (() => {
         const client = clientModal.client;
         const meta: ClientMeta = client ? parseClientMeta(client.notes) : { onboarding: DEFAULT_ONBOARDING };

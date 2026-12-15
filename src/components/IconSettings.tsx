@@ -26,7 +26,7 @@ export default function IconSettings({ onMessage }: { onMessage: (text: string) 
       <div className="icon-settings-grid">
         <IconOption kind="system" onMessage={onMessage}
           title="Ícone do sistema (desktop)"
-          description="A logo discreta no topo da barra lateral do desktop e centralizada no topo do mobile (também vale no login e na página inicial). O padrão é a logo Kaules Marketing; PNG/WebP/SVG com fundo transparente aparece sem moldura."
+          description="A logo discreta no topo da barra lateral do desktop e centralizada no topo do mobile (também vale no login e na página inicial). O padrão é a logo Kaules Marketing (no mobile, branca no tema escuro e navy no claro, trocando sozinha); PNG/WebP/SVG com fundo transparente aparece sem moldura."
           appliedText="Ícone do sistema aplicado — olhe o topo da barra lateral e do mobile." />
         <IconOption kind="webapp" onMessage={onMessage}
           title="Ícone do web app (Safari)"

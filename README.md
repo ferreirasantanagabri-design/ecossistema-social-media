@@ -310,8 +310,12 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   pequena (~78px) e centralizada
   no topo do mobile acima da fileira de ações, com respiro equilibrado
   acima/abaixo e o conjunto do topo um pouco mais pra cima, sem roubar área de
-  visualização (no tema claro, sobre placa navy, porque a logo é
-  branca) e em placa navy reduzida no login e na página inicial.
+  visualização — no mobile a logo acompanha o tema com crossfade
+  automático, no mesmo tamanho/posição: branca no tema escuro e navy
+  (`public/kaules-logo-escura.svg`, recortada no conteúdo) direto sobre
+  o fundo claro, sem placa; ícone personalizado salvo continua valendo
+  nos dois temas (mantendo a placa navy no claro, pois a arte enviada
+  pode ser clara) — e em placa navy reduzida no login e na página inicial.
 - **Configurações → Identidade / Ícones** — dois ícones personalizados
   independentes, por upload do aparelho ou URL, com preview e restaurar
   padrão: (1) **Ícone do sistema (desktop)**, que substitui a logo
@@ -322,6 +326,29 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   neste navegador/aparelho (localStorage, sem SQL novo) e valem na hora;
   no Safari, depois de trocar é preciso remover o atalho antigo e
   adicionar de novo para o iOS pegar o ícone novo.
+- **Movimento (animações)** — sistema coeso de animação em todo o
+  Ecossistema (desktop e mobile), com tokens únicos de duração
+  (180/240/320ms) e easing suave (`cubic-bezier(.22,1,.36,1)`), só
+  `transform`/`opacity`, sem bounce e sem atrasar o uso: troca de
+  seção/aba com fade + deslize sutil e stagger discreto dos
+  cards/blocos; modais/sheets com scale/fade + backdrop e saída
+  animada (Esc também fecha); dropdowns/seletores nascendo do botão
+  que os abriu (origem no campo, opções em cascata curta); hover com
+  elevação leve e press com scale em botões/cards; item ativo
+  deslizando na sidebar, na barra inferior do mobile, no segmented
+  do Planejamento e nas abas do portal; card do Kanban/CRM assentando
+  ao soltar (com a coluna destino destacada durante o arrasto);
+  toasts entrando e saindo; KPIs com count-up e barras/colunas dos
+  gráficos crescendo em cascata; skeleton com shimmer no
+  carregamento do gestor e do portal; troca de tema com transição de
+  cores e ícone sol/lua animado (o portal também acompanha o tema do
+  aparelho); crossfade refinado entre redes no preview (rotação de
+  5s mantida); e, no portal, feedback animado ao aprovar (selo com
+  check desenhado) e ao solicitar ajuste, antes de o card sair da
+  fila. `prefers-reduced-motion` é respeitado em tudo (animações e
+  transições desligadas, count-up e fechamentos imediatos). O ícone
+  de Configurações é a engrenagem clássica, no mesmo traço dos
+  demais e distinta do sol/lua do tema.
 - **Configurações → Gestão de Espaço** — botão no rodapé do menu desktop
   (no mobile, dentro de “Mais”): estimativa do que pode limpar, botão
   “Liberar Espaço Agora” com prévia e confirmação (arquivos de posts

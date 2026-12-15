@@ -26,10 +26,15 @@ function useFloating(open: boolean, panelHeight: number, minWidth = 0, desktopMi
       const above = rect.top - 12;
       const openUp = below < Math.min(panelHeight, 320) && above > below;
       const maxHeight = Math.max(180, Math.min(panelHeight, openUp ? above : below));
+      /* Origem da animação no botão que abriu o painel: o dropdown
+         nasce do campo (fade + deslize curto na direção certa). */
+      const originX = Math.max(24, Math.min(width - 24, rect.left + rect.width / 2 - left));
       setStyle({
         position: 'fixed', left, width, maxHeight, zIndex: 120,
+        transformOrigin: `${originX}px ${openUp ? '100%' : '0%'}`,
+        ['--panel-from' as string]: openUp ? '7px' : '-7px',
         ...(openUp ? { bottom: window.innerHeight - rect.top + 8 } : { top: rect.bottom + 8 }),
-      });
+      } as React.CSSProperties);
     }
     place();
     window.addEventListener('resize', place);
