@@ -370,6 +370,12 @@ export default function PostPreview({
         y = ((y - 12.5) / 75) * 100;
         if (y < 0 || y > 100) return;
       }
+      if (isStories) {
+        // Stories: arte 9:16 entre faixas pretas (8,97% em cima/embaixo
+        // da tela 9:19,5); pin só na arte, toque na faixa não marca.
+        y = ((y - 8.97) / 82.05) * 100;
+        if (y < 0 || y > 100) return;
+      }
       onPin({ x: Math.round(x), y: Math.round(y) });
     }
   }
@@ -563,6 +569,7 @@ export default function PostPreview({
         {/* Chrome de Stories fiel a cada rede (editor/gestor/portal/fullscreen) */}
         {isStories && storiesSupported ? (
           <div className={`stories-chrome net-chrome stories-${layout}`} key={`stories-${layout}`} aria-hidden="true">
+            <div className="stories-top">
             <div className="stories-progress">
               {Array.from({ length: Math.min(Math.max(total, 1), 20) }, (_, i) => (
                 <span key={i} className="stories-seg">
@@ -580,6 +587,7 @@ export default function PostPreview({
                 {layout !== 'tiktok' ? <Icon name="more" size={20} /> : null}
                 {!inFullscreen ? <Icon name="x" size={22} /> : <span className="stories-x-space" />}
               </span>
+            </div>
             </div>
             <div className="stories-foot">
               <span className="stories-reply">
@@ -653,7 +661,7 @@ export default function PostPreview({
 
         {allPins.map((p, i) => (
           <i key={i} className={`pin${p.resolved ? ' resolved' : ''}`}
-            style={{ left: `${p.x}%`, top: tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : `${p.y}%` }}>{i + 1}</i>
+             style={{ left: `${p.x}%`, top: tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${8.97 + p.y * 0.8205}%` : `${p.y}%` }}>{i + 1}</i>
         ))}
     </>
   );
@@ -721,7 +729,7 @@ export default function PostPreview({
         <div
           ref={artRef}
           className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-          style={{ background: tiktokLetterbox ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+          style={{ background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
@@ -839,7 +847,7 @@ export default function PostPreview({
           </div>
           <div
             className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-            style={{ background: tiktokLetterbox ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            style={{ background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
               ? 'Design em tela cheia. Toque para marcar o ponto do ajuste; deslize para ver as páginas.'

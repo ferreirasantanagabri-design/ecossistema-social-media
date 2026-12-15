@@ -2545,12 +2545,18 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 }
 
 /* ---------- Stories fiel por rede (IG/FB/TikTok) ---------- */
-/* Chrome sobre a arte 9:16: progresso segmentado, avatar+nome+tempo, X,
-   rodapé responder/comentar. Sem legenda de feed, sem CTA, sem play. */
+/* Tela 9:19,5 (celular atual): arte 9:16 inteira no meio e faixas
+   pretas em cima/embaixo (8,97% cada). Progresso/avatar/X vivem na
+   faixa superior e responder/coração/enviar na inferior — nada do
+   chrome sobrepõe a arte (rodapé com site/telefone fica livre). */
+.phone-art.stories{aspect-ratio:9/19.5;background:#000}
+.phone-art.stories .art-frame{top:8.97%;bottom:auto;height:82.05%}
+.phone-art.stories.pin-mode .art-frame{outline:2px dashed var(--pink);
+  outline-offset:-8px}
 .stories-chrome{position:absolute;inset:0;z-index:4;pointer-events:none;color:#fff;
-  display:flex;flex-direction:column;justify-content:space-between;
-  padding:10px 12px 14px;
-  background:linear-gradient(180deg,rgba(0,0,0,.42),transparent 22%,transparent 76%,rgba(0,0,0,.45))}
+  display:flex;flex-direction:column;justify-content:space-between}
+.stories-top{height:8.97%;min-height:54px;padding:10px 12px 4px;
+  display:flex;flex-direction:column;justify-content:flex-start}
 .stories-progress{display:flex;gap:4px}
 .stories-seg{flex:1;height:2.5px;border-radius:99px;background:rgba(255,255,255,.38);overflow:hidden}
 .stories-seg i{display:block;height:100%;background:#fff;border-radius:99px}
@@ -2567,7 +2573,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .stories-head-icons{display:flex;align-items:center;gap:14px;flex:none;
   filter:drop-shadow(0 1px 4px rgba(0,0,0,.5))}
 .stories-x-space{width:22px}
-.stories-foot{display:flex;align-items:center;gap:16px;margin-top:auto;
+.stories-foot{display:flex;align-items:center;gap:16px;margin-top:auto;height:8.97%;min-height:54px;padding:4px 12px 12px;
   filter:drop-shadow(0 1px 5px rgba(0,0,0,.5))}
 .stories-reply{flex:1;min-width:0;border:1.4px solid rgba(255,255,255,.75);
   border-radius:999px;padding:10px 15px;font-size:13px;font-weight:600;
@@ -2575,18 +2581,20 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   background:rgba(0,0,0,.14)}
 .stories-foot svg{flex:none}
 .art-stories-sim{position:relative;z-index:1;align-self:center;width:100%}
-.phone-art.stories .art-expand{bottom:66px}
-.phone-art.stories .video-mute{bottom:118px}
+.phone-art.stories .art-expand{bottom:calc(8.97% + 8px)}
+.phone-art.stories .video-mute{bottom:calc(8.97% + 52px)}
 .phone-art.stories .art-arrow{top:50%}
-.stories-unsupported{position:absolute;top:12px;left:50%;transform:translateX(-50%);
+.stories-unsupported{position:absolute;top:4.48%;left:50%;transform:translate(-50%,-50%);
   z-index:4;pointer-events:none;white-space:nowrap;font-size:11px;font-weight:800;
   color:#fff;background:rgba(17,17,30,.55);border:1px solid rgba(255,255,255,.35);
   border-radius:999px;padding:5px 11px;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 .art-fullscreen.stories-fs .art-fullscreen-head strong,
 .art-fullscreen.stories-fs .art-fullscreen-head small{display:none}
-.art-fullscreen.stories-fs .stories-chrome{
-  padding-top:calc(env(safe-area-inset-top) + 12px);
-  padding-bottom:calc(env(safe-area-inset-bottom) + 16px)}
+.art-fullscreen-art.stories{aspect-ratio:9/19.5;width:min(100dvw,46.15dvh)}
+.art-fullscreen.stories-fs .stories-top{
+  padding-top:calc(env(safe-area-inset-top) + 10px)}
+.art-fullscreen.stories-fs .stories-foot{
+  padding-bottom:calc(env(safe-area-inset-bottom) + 12px)}
 
 /* campos que recolhem no editor (Hashtags/CTA fora do Stories) */
 .field-collapse{max-height:140px;opacity:1;overflow:hidden;transition:max-height .32s cubic-bezier(.22,1,.36,1),opacity .22s ease,margin .32s cubic-bezier(.22,1,.36,1)}
@@ -2595,6 +2603,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 @media(prefers-reduced-motion:reduce){.field-collapse{transition:none}}
 
 /* cartão simulado de Stories respira entre chrome do topo e rodapé */
-.phone-art.stories .art-frame:not(.has-art){padding:82px 22px 88px;align-content:center}
+.phone-art.stories .art-frame:not(.has-art){padding:22px;align-content:center}
 .stories-avatar{position:relative;overflow:hidden}
-.stories-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.stories-avatar.has-logo{border:0!important;background:transparent!important}
+.stories-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}

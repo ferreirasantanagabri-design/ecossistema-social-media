@@ -710,3 +710,4 @@ seletor global de cliente com Visão Agência.
   personalizável com variáveis automáticas. Sem SQL novo (assets +
   automations reservadas, RLS do dono). Testes Chromium com Supabase
   mockado desktop+mobile 31/31, overflow 0.
+Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (logo do cliente)/X na faixa superior e responder/coração/enviar na inferior, arte 9:16 inteira entre as faixas, sem sobreposição.

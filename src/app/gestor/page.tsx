@@ -3033,6 +3033,7 @@ export default function GestorPage() {
                       clientName={clientById(selectedApproval.client_id)?.name ?? 'Cliente'}
                       handle={clientById(selectedApproval.client_id)?.handle}
                       color={clientById(selectedApproval.client_id)?.color ?? '#11114e'}
+                      avatarUrl={parseClientMeta(clientById(selectedApproval.client_id)?.notes ?? null).logoUrl}
                       pins={comments.filter((c) => c.post_id === selectedApproval.id && c.pin_x !== null)
                         .map((c) => ({ x: c.pin_x as number, y: c.pin_y as number, resolved: c.resolved }))} />
                     <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>
@@ -4344,6 +4345,7 @@ export default function GestorPage() {
             clientName={clientById(previewPost.client_id)?.name ?? 'Cliente'}
             handle={clientById(previewPost.client_id)?.handle}
             color={clientById(previewPost.client_id)?.color ?? '#11114e'}
+            avatarUrl={parseClientMeta(clientById(previewPost.client_id)?.notes ?? null).logoUrl}
             pins={comments.filter((c) => c.post_id === previewPost.id && c.pin_x !== null)
               .map((c) => ({ x: c.pin_x as number, y: c.pin_y as number, resolved: c.resolved }))} />
           <div className="modal-actions" style={{ marginTop: 16 }}>
