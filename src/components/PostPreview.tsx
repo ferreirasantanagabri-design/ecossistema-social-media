@@ -76,8 +76,9 @@ function layoutFor(network: string): Layout {
 /**
  * Preview unificado (editor, gestor e portal):
  * - Arte real Canva/imagens/vídeo ou cartão navy simulado sem arte.
- * - Feed/Carrossel 1080×1440 (3:4); Reels/Stories/TikTok/Shorts 9:16;
- *   YouTube horizontal 16:9.
+ * - Feed/Carrossel 1080×1440 (3:4) em todas as redes, TikTok incluso
+ *   (post/carrossel de fotos); 9:16 só na modalidade vídeo
+ *   (Reels/Stories/Vídeo no TikTok, Shorts); YouTube horizontal 16:9.
  * - Várias redes: alterna o layout do mockup a cada 5s (fade/slide),
  *   com pílulas no topo; hover, toque, carrossel, pin ou clique numa
  *   rede pausam a rotação para não atrapalhar a leitura.
@@ -134,9 +135,15 @@ export default function PostPreview({
   const activeNetwork = networks[Math.min(activeIdx, networks.length - 1)] ?? 'Instagram';
   const layout = layoutFor(activeNetwork);
   const verticalFormat = post.format === 'Reels' || post.format === 'Stories';
+  // TikTok: post/carrossel/mini-carrossel é FOTO 1080×1440 (3:4), como nas
+  // outras redes. O layout de vídeo 9:16 (rail + áudio original) só vale
+  // pra modalidade vídeo (Vídeo/Reels/Stories/Live).
+  const photoFormat = post.format === 'Post' || isCarouselFormat(post.format);
+  const tiktokPhoto = layout === 'tiktok' && photoFormat;
+  const tiktokVideo = layout === 'tiktok' && !photoFormat;
   const ratioClass = layout === 'youtube'
     ? 'wide'
-    : layout === 'tiktok' || layout === 'shorts' || verticalFormat
+    : tiktokVideo || layout === 'shorts' || verticalFormat
       ? 'vertical'
       : layout === 'linkedin' && post.format === 'Vídeo'
         ? 'ratio-43'
@@ -221,6 +228,12 @@ export default function PostPreview({
     const strip = pillsRef.current;
     const active = strip?.querySelector<HTMLElement>('button.active');
     if (!strip || !active) return;
+    // Sem transbordo o grupo já está centrado pelo flex — rolar aqui
+    // deslocava as pílulas pra esquerda, sobrando espaço à direita.
+    if (strip.scrollWidth <= strip.clientWidth + 1) {
+      if (strip.scrollLeft !== 0) strip.scrollTo({ left: 0 });
+      return;
+    }
     const left = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
     strip.scrollTo({ left: Math.max(0, left), behavior: reducedMotion ? 'auto' : 'smooth' });
   }, [activeIdx, networksKey, reducedMotion]);
@@ -445,9 +458,9 @@ export default function PostPreview({
             <span className="art-client">{clientName}</span>
             <span>
               <span className="art-title" style={{ display: 'block' }}>{post.title}</span>
-              {post.caption && layout !== 'tiktok' && layout !== 'shorts'
+              {post.caption && !tiktokVideo && layout !== 'shorts'
                 ? <span className="art-dir" style={{ display: '-webkit-box', marginTop: 8 }}>{post.caption}</span> : null}
-              {post.cta && layout !== 'tiktok' && layout !== 'shorts' && layout !== 'youtube'
+              {post.cta && !tiktokVideo && layout !== 'shorts' && layout !== 'youtube'
                 ? <span className="art-cta" style={{ display: 'inline-block', marginTop: 14, color }}>{post.cta}</span> : null}
             </span>
             <span className="art-foot">{dateLabel ?? formatDate(post.scheduled_at)} · {activeNetwork}</span>
@@ -479,8 +492,8 @@ export default function PostPreview({
           </>
         ) : null}
 
-        {/* Chrome sobreposto TikTok */}
-        {!inFullscreen && layout === 'tiktok' ? (
+        {/* Chrome sobreposto TikTok — só na modalidade vídeo */}
+        {!inFullscreen && tiktokVideo ? (
           <div className="net-overlay net-chrome" key="tt" aria-hidden="true">
             <div className="net-rail">
               <span className="rail-avatar">{avatar('avatar round')}<i>+</i></span>
@@ -592,6 +605,16 @@ export default function PostPreview({
             <Icon name="more" size={20} />
           </header>
         ) : null}
+        {tiktokPhoto ? (
+          <header className="phone-head net-chrome" key="tt-photo">
+            {avatar('avatar round')}
+            <div className="grow">
+              <strong>{atHandle}</strong>
+              <small>TikTok · {post.format}{total > 1 ? ` · ${total} fotos` : ''}</small>
+            </div>
+            <span className="tt-follow">Seguir</span>
+          </header>
+        ) : null}
         {layout === 'linkedin' ? (
           <div key="li">
             <header className="phone-head net-chrome">
@@ -623,7 +646,7 @@ export default function PostPreview({
 
         <div
           ref={artRef}
-          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}`}
+          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${tiktokPhoto ? ' tiktok-photo' : tiktokVideo ? ' tiktok-video' : ''}`}
           style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
@@ -688,6 +711,21 @@ export default function PostPreview({
             </div>
           ) : null}
 
+          {tiktokPhoto ? (
+            <div className="net-chrome" key="tt-photo-base" style={{ display: 'grid', gap: 8 }}>
+              <div className="phone-actions" aria-hidden="true">
+                <Icon name="heart" size={22} /><Icon name="message" size={22} />
+                <Icon name="bookmark" size={21} /><Icon name="share" size={21} />
+              </div>
+              {post.caption ? (
+                <p className="phone-caption" style={{ margin: 0 }}>
+                  <span className="handle">{atHandle}</span> {post.caption}
+                </p>
+              ) : null}
+              {post.hashtags ? <p className="phone-tags" style={{ margin: 0 }}>{post.hashtags}</p> : null}
+            </div>
+          ) : null}
+
           {layout === 'linkedin' ? (
             <div className="net-actionbar net-chrome" key="li-base" aria-hidden="true">
               <span><Icon name="thumbsUp" size={17} /> Gostei</span>
@@ -741,7 +779,7 @@ export default function PostPreview({
             </button>
           </div>
           <div
-            className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}`}
+            className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${tiktokPhoto ? ' tiktok-photo' : tiktokVideo ? ' tiktok-video' : ''}`}
             style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin

@@ -78,7 +78,7 @@ de compartilhamento, sem o qual o embed responde 403) e o link curto
 `/api/resolve-canva` (allowlist estrita anti-SSRF: só hosts do Canva, cada
 redirect revalidado). O post guarda o link como foi colado; a resolução é
 cacheada. Imagens diretas aceitam várias URLs separadas por vírgula/linha. O campo
-“Qtd. de páginas/slides” ao lado da URL define o total do Canva (múltiplas
+“Qtd. de páginas/slides” ao lado da URL (número central digitável direto, além dos botões −/+; clamp 1–20) define o total do Canva (múltiplas
 imagens mandam no total) e é salvo sem SQL novo, num item técnico escondido
 do checklist. Carrossel tem dots, setas, swipe no mobile e selo
 “Carrossel • 1/5 páginas”; no portal, aviso de múltiplas páginas antes de
@@ -318,7 +318,7 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   mínimo 1; gravado na coluna `network` como lista separada por vírgula, sem
   SQL novo). Opções: Instagram, TikTok, LinkedIn, YouTube (player horizontal
   16:9), Shorts (YouTube) (sempre vertical 9:16) e Facebook. Threads saiu
-  das opções: posts antigos com Threads são lidos como Instagram. O preview
+  das opções: posts antigos com Threads são lidos como Instagram. No TikTok, Post/Carrossel/Mini-carrossel é foto 1080×1440 (3:4) com cabeçalho e ações abaixo da arte; o layout de vídeo 9:16 com rail e áudio original só vale pra modalidade vídeo. O preview
   alterna o layout a cada 5 segundos, com pílulas centralizadas no topo para
   fixar uma rede; hover, toque, carrossel e pin pausam a rotação (retoma após
   alguns segundos sem interação) e `prefers-reduced-motion` desliga a rotação.

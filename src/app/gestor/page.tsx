@@ -185,6 +185,47 @@ export interface PostDraft {
   mediaUrl: string; pages: number; checklist: string;
 }
 
+/* Stepper de páginas: −/+ e número central digitável direto.
+   Durante a digitação o texto fica livre (pode apagar tudo); valor válido
+   atualiza o preview em tempo real e o clamp 1–20 fecha ao sair/Enter. */
+function PagesStepper({ value, onChange }: { value: number; onChange: (pages: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    if (text !== null) {
+      const n = Number(text);
+      onChange(text.trim() !== '' && Number.isFinite(n) && n >= 1 ? clampPages(n) : value);
+    }
+    setText(null);
+  };
+  const step = (delta: number) => { setText(null); onChange(clampPages(value + delta)); };
+  return (
+    <span className="pages-stepper">
+      <button type="button" aria-label="Diminuir páginas" disabled={value <= 1}
+        onClick={() => step(-1)}>−</button>
+      <input name="pages" type="text" inputMode="numeric" pattern="[0-9]*"
+        autoComplete="off" enterKeyHint="done"
+        value={text ?? String(value)}
+        aria-label="Quantidade de páginas ou slides"
+        title="Clique e digite a quantidade de páginas"
+        onFocus={(e) => { setText(String(value)); e.currentTarget.select(); }}
+        onChange={(e) => {
+          const raw = e.target.value.replace(/\D/g, '').slice(0, 2);
+          setText(raw);
+          const n = Number(raw);
+          if (raw !== '' && n >= 1) onChange(clampPages(n));
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+          if (e.key === 'ArrowUp') { e.preventDefault(); step(1); }
+          if (e.key === 'ArrowDown') { e.preventDefault(); step(-1); }
+        }} />
+      <button type="button" aria-label="Aumentar páginas" disabled={value >= MAX_PAGES}
+        onClick={() => step(1)}>+</button>
+    </span>
+  );
+}
+
 function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, onDelete, onSave }: {
   post?: Post; initialDate?: string; clients: Client[]; focusClient: Client | null; busy: boolean;
   onClose: () => void; onDelete?: () => void; onSave: (draft: PostDraft) => void;
@@ -298,18 +339,8 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
                 placeholder={'Link do Canva (canva.link, view ou edit) ou URLs de imagem — várias separadas por vírgula ou linha'} />
             </label>
             <label>Qtd. de páginas/slides
-              <span className="pages-stepper">
-                <button type="button" aria-label="Diminuir páginas"
-                  disabled={effectivePages <= 1}
-                  onClick={() => set('pages', clampPages(effectivePages - 1))}>−</button>
-                <input name="pages" type="number" inputMode="numeric"
-                  min={1} max={MAX_PAGES} value={effectivePages}
-                  aria-label="Quantidade de páginas ou slides"
-                  onChange={(e) => set('pages', clampPages(Number(e.target.value) || 1))} />
-                <button type="button" aria-label="Aumentar páginas"
-                  disabled={effectivePages >= MAX_PAGES}
-                  onClick={() => set('pages', clampPages(effectivePages + 1))}>+</button>
-              </span>
+              <PagesStepper value={effectivePages}
+                onChange={(pages) => set('pages', pages)} />
             </label>
           </div>
           <p className="muted small" style={{ margin: 0 }}>
