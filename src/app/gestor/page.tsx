@@ -39,6 +39,12 @@ const NAV: Array<[View, string, string]> = [
   ['automacoes', 'workflow', 'Automações'],
 ];
 const NAV_ORDER_KEY = 'ecossistema-nav-order-v1';
+const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
+/* Barra inferior do celular: os 4 primeiros são os principais (+ Mais fixo),
+   o restante fica no menu Mais. Ordem própria do mobile, independente da
+   sidebar do desktop. */
+const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
+  'clientes', 'cofre', 'metricas', 'automacoes'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -48,7 +54,8 @@ const DASH_LABELS: Record<string, string> = {
 };
 const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
 const NAV_SHORT: Partial<Record<View, string>> = {
-  dashboard: 'Início', crm: 'CRM', planejamento: 'Planejar', aprovacoes: 'Aprovar',
+  dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
+  aprovacoes: 'Aprovar', cofre: 'Cofre', metricas: 'Métricas', automacoes: 'Automações',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
 /* Cores de etapa e semânticas idênticas às do Ecossistema interno. */
@@ -505,6 +512,9 @@ export default function GestorPage() {
   const [navOrder, setNavOrder] = useState<View[]>(DEFAULT_NAV_ORDER);
   const [navDrag, setNavDrag] = useState<null | { value: View; x: number; y: number; insert: number }>(null);
   const navListRef = useRef<HTMLElement | null>(null);
+  const [mobileNavOrder, setMobileNavOrder] = useState<View[]>(DEFAULT_MOBILE_NAV);
+  const [mobileDrag, setMobileDrag] = useState<null | { value: View; x: number; y: number; insert: number }>(null);
+  const mobileNavListRef = useRef<HTMLDivElement | null>(null);
   const [dashOrder, setDashOrder] = useState<string[]>(DEFAULT_DASH_ORDER);
   const [dashDrag, setDashDrag] = useState<null | { id: string; x: number; y: number; insert: number }>(null);
   const dashBlocksRef = useRef<HTMLDivElement | null>(null);
@@ -584,6 +594,32 @@ export default function GestorPage() {
         }
       }
     } catch { /* ordem salva ilegível: fica a padrão */ }
+    try {
+      const savedMobile = JSON.parse(window.localStorage.getItem(MOBILE_NAV_KEY) ?? '[]');
+      if (Array.isArray(savedMobile) && savedMobile.length) {
+        const valid = savedMobile.filter((v): v is View => DEFAULT_MOBILE_NAV.includes(v));
+        const merged = [...valid];
+        DEFAULT_MOBILE_NAV.forEach((value, index) => {
+          if (merged.includes(value)) return;
+          const neighbor = [...DEFAULT_MOBILE_NAV.slice(0, index)].reverse()
+            .find((v) => merged.includes(v));
+          merged.splice(neighbor ? merged.indexOf(neighbor) + 1 : merged.length, 0, value);
+        });
+        if (merged.length === DEFAULT_MOBILE_NAV.length) setMobileNavOrder(merged);
+      } else {
+        /* Nunca mexeu no mobile: mantém o visual de hoje (conjuntos atuais,
+           na ordem salva da sidebar, se houver). */
+        const savedDesktop = JSON.parse(window.localStorage.getItem(NAV_ORDER_KEY) ?? '[]');
+        const base = Array.isArray(savedDesktop) && savedDesktop.length
+          ? savedDesktop.filter((v): v is View => DEFAULT_NAV_ORDER.includes(v))
+          : DEFAULT_NAV_ORDER;
+        const mainSet = DEFAULT_MOBILE_NAV.slice(0, 4);
+        setMobileNavOrder([
+          ...base.filter((v) => mainSet.includes(v)),
+          ...base.filter((v) => !mainSet.includes(v)),
+        ]);
+      }
+    } catch { /* ordem mobile ilegível: fica a padrão */ }
     try {
       const savedDash = JSON.parse(window.localStorage.getItem(DASH_ORDER_KEY) ?? '[]');
       if (Array.isArray(savedDash)) {
@@ -709,6 +745,54 @@ export default function GestorPage() {
     const target = Math.max(0, Math.min(next.length, insert > from ? insert - 1 : insert));
     next.splice(target, 0, value);
     if (next.join() !== navOrder.join()) persistNavOrder(next);
+  }
+  const mobileNavItems = mobileNavOrder
+    .map((value) => NAV.find(([v]) => v === value))
+    .filter((item): item is [View, string, string] => Boolean(item));
+  function persistMobileNavOrder(order: View[]) {
+    setMobileNavOrder(order);
+    try { window.localStorage.setItem(MOBILE_NAV_KEY, JSON.stringify(order)); } catch { /* sem storage */ }
+  }
+  function moveMobileNavItem(value: View, insert: number) {
+    const from = mobileNavOrder.indexOf(value);
+    if (from < 0) return;
+    const next = mobileNavOrder.filter((v) => v !== value);
+    const target = Math.max(0, Math.min(next.length, insert > from ? insert - 1 : insert));
+    next.splice(target, 0, value);
+    if (next.join() !== mobileNavOrder.join()) persistMobileNavOrder(next);
+  }
+  /* Arrastar na lista de Configurações (mobile): só pela alça, com
+     touch-action none nela — a rolagem da página continua livre no resto. */
+  function mobileNavGripDown(e: React.PointerEvent<HTMLElement>, value: View) {
+    e.preventDefault();
+    const insertAt = (y: number) => {
+      const rows = mobileNavListRef.current
+        ?.querySelectorAll<HTMLElement>('[data-mobile-nav-value]');
+      if (!rows?.length) return mobileNavOrder.length;
+      for (let i = 0; i < rows.length; i++) {
+        const rect = rows[i].getBoundingClientRect();
+        if (y < rect.top + rect.height / 2) return i;
+      }
+      return rows.length;
+    };
+    let insert = mobileNavOrder.indexOf(value);
+    setMobileDrag({ value, x: e.clientX, y: e.clientY, insert });
+    const onMove = (ev: PointerEvent) => {
+      insert = insertAt(ev.clientY);
+      setMobileDrag({ value, x: ev.clientX, y: ev.clientY, insert });
+      if (ev.clientY < 90) window.scrollBy(0, -14);
+      else if (ev.clientY > window.innerHeight - 110) window.scrollBy(0, 14);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      setMobileDrag(null);
+      moveMobileNavItem(value, insert);
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   }
   function navPointerDown(e: React.PointerEvent<HTMLButtonElement>, value: View) {
     if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
@@ -2952,8 +3036,9 @@ export default function GestorPage() {
                   <h2>Ordem dos menus</h2>
                   <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
                     No desktop, arraste os itens da barra lateral para a posição que quiser
-                    (ou use Alt + ↑/↓ com o item focado). A ordem fica salva neste navegador
-                    e também vale para a barra inferior e o menu Mais do celular.
+                    (ou use Alt + ↑/↓ com o item focado). A ordem fica salva neste navegador.
+                    A barra inferior do celular tem ajuste próprio, nas Configurações
+                    abertas pelo celular.
                   </p>
                 </div>
                 <button className="button ghost" disabled={navOrder.join() === DEFAULT_NAV_ORDER.join()}
@@ -2976,6 +3061,72 @@ export default function GestorPage() {
                   Restaurar layout padrão
                 </button>
               </div>
+            </article>
+
+            <article className="card mobile-nav-config">
+              <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                <span className="auto-icon"><Icon name="panel" size={20} /></span>
+                <div className="grow">
+                  <h2>Menus da barra inferior</h2>
+                  <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
+                    Arraste pela alça ⠿: os <strong>4 primeiros</strong> ficam na barra
+                    inferior, ao lado do <strong>Mais</strong> (fixo). Arrastar um item
+                    para dentro dos 4 coloca ele na barra — o último desce para o menu
+                    Mais. Vale só neste celular e não muda o desktop.
+                  </p>
+                </div>
+              </div>
+              <div ref={mobileNavListRef}>
+                <div className="mobile-nav-zone">
+                  <p className="mobile-nav-zone-label">Barra inferior — 4 principais + Mais</p>
+                  {mobileNavItems.slice(0, 4).map(([value, icon, label], index) => (
+                    <div key={value} data-mobile-nav-value={value}
+                      className={`mobile-nav-row${mobileDrag?.value === value ? ' dragging' : ''}${mobileDrag && mobileDrag.insert === index ? ' insert-before' : ''}`}>
+                      <span className="mobile-nav-pos">{index + 1}</span>
+                      <Icon name={icon} size={20} />
+                      <span className="grow">{label}</span>
+                      {value === 'aprovacoes' && approvalCount > 0
+                        ? <span className="count">{approvalCount}</span> : null}
+                      <span className="mobile-nav-grip" aria-hidden="true"
+                        onPointerDown={(e) => mobileNavGripDown(e, value)}>⠿</span>
+                    </div>
+                  ))}
+                  <div className={`mobile-nav-row fixed${mobileDrag && mobileDrag.insert === 4 ? ' insert-before' : ''}`}>
+                    <span className="mobile-nav-pos">5</span>
+                    <Icon name="more" size={20} />
+                    <span className="grow">Mais</span>
+                    <span className="badge">fixo</span>
+                  </div>
+                </div>
+                <p className="mobile-nav-zone-label plain">No menu Mais</p>
+                {mobileNavItems.slice(4).map(([value, icon, label], i) => {
+                  const index = i + 4;
+                  return (
+                    <div key={value} data-mobile-nav-value={value}
+                      className={`mobile-nav-row${mobileDrag?.value === value ? ' dragging' : ''}${mobileDrag && mobileDrag.insert === index ? ' insert-before' : ''}${mobileDrag && mobileDrag.insert === mobileNavItems.length && index === mobileNavItems.length - 1 ? ' insert-after' : ''}`}>
+                      <Icon name={icon} size={20} />
+                      <span className="grow">{label}</span>
+                      {value === 'aprovacoes' && approvalCount > 0
+                        ? <span className="count">{approvalCount}</span> : null}
+                      <span className="mobile-nav-grip" aria-hidden="true"
+                        onPointerDown={(e) => mobileNavGripDown(e, value)}>⠿</span>
+                    </div>
+                  );
+                })}
+              </div>
+              {mobileDrag ? (() => {
+                const item = NAV.find(([v]) => v === mobileDrag.value);
+                return item ? (
+                  <div className="nav-drag-ghost" style={{ left: mobileDrag.x, top: mobileDrag.y }} aria-hidden="true">
+                    <Icon name={item[1]} size={18} />{item[2]}
+                  </div>
+                ) : null;
+              })() : null}
+              <button className="button ghost small" style={{ justifySelf: 'start' }}
+                disabled={mobileNavOrder.join() === DEFAULT_MOBILE_NAV.join()}
+                onClick={() => { persistMobileNavOrder(DEFAULT_MOBILE_NAV); setMessage('Barra inferior restaurada ao padrão.'); }}>
+                Restaurar padrão da barra inferior
+              </button>
             </article>
 
             <IconSettings onMessage={(text) => { setMessage(text); setError(''); }} />
@@ -3161,14 +3312,13 @@ export default function GestorPage() {
         </div>
       </>) : null}
       <nav className="bottom-nav" aria-label="Módulos">
-        {orderedNav.filter(([value]) => ['dashboard', 'crm', 'planejamento', 'aprovacoes'].includes(value))
-          .map(([value, icon]) => (
-            <button key={value} className={view === value ? 'active' : ''} onClick={() => setView(value)}>
-              <Icon name={icon} size={21} />{NAV_SHORT[value]}
-              {value === 'aprovacoes' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
-            </button>
-          ))}
-        <button className={['clientes', 'cofre', 'metricas', 'automacoes', 'configuracoes'].includes(view) ? 'active' : ''}
+        {mobileNavItems.slice(0, 4).map(([value, icon, label]) => (
+          <button key={value} className={view === value ? 'active' : ''} onClick={() => setView(value)}>
+            <Icon name={icon} size={21} />{NAV_SHORT[value] ?? label}
+            {value === 'aprovacoes' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
+          </button>
+        ))}
+        <button className={[...mobileNavOrder.slice(4), 'configuracoes'].includes(view) ? 'active' : ''}
           onClick={() => setMoreOpen(true)}>
           <Icon name="more" size={21} />Mais
         </button>
@@ -3229,8 +3379,7 @@ export default function GestorPage() {
       {moreOpen ? (
         <Modal title="Mais módulos" onClose={() => setMoreOpen(false)}>
           <div className="more-sheet">
-            {orderedNav.filter(([value]) => ['clientes', 'cofre', 'metricas', 'automacoes'].includes(value))
-              .map(([value, icon, label]) => (
+            {mobileNavItems.slice(4).map(([value, icon, label]) => (
               <button key={value} type="button" onClick={() => { setView(value); setMoreOpen(false); }}>
                 <Icon name={icon} size={20} /> {label}
               </button>

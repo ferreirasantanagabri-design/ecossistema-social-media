@@ -461,3 +461,14 @@ seletor global de cliente com Visão Agência.
   rótulo. A faixa agora só aparece quando há fonte, tom de voz ou o selo
   de etapa de cliente fora de "Ativo". As cores da marca continuam no
   card do CRM e no cadastro/edição do cliente.
+
+- **Menus da barra inferior do celular (15/12/2026)** — nas Configurações
+  abertas pelo celular (seção que não aparece no desktop), todos os menus
+  ficam empilhados para arrastar pela alça: os 4 primeiros formam a barra
+  inferior ao lado do "Mais" fixo, o restante fica no menu Mais. Arrastar
+  para dentro/fora dos 4 troca quem aparece na barra (o último desce para
+  o Mais), reordenar dentro dos 4 muda a ordem, e o badge de Aprovação
+  acompanha o item. A escolha é própria do celular
+  (`ecossistema-mobile-nav-v1` no navegador), independente da ordem da
+  sidebar do desktop, com "Restaurar padrão da barra inferior". Quem nunca
+  mexeu mantém Início/CRM/Planejar/Aprovar + Mais.
