@@ -34,7 +34,21 @@ export async function generateApprovalLink(clientId: string, daysValid = 30): Pr
 export async function getApprovalBundle(token: string): Promise<ApprovalBundle> {
   const { data, error } = await getSupabaseBrowser().rpc('get_approval_bundle', { p_token: token });
   if (error) throw error;
-  return data as ApprovalBundle;
+  // Normaliza o bundle: campo opcional ausente/null (ex.: logoUrl em bancos
+  // sem o SQL da logo) nunca derruba o portal.
+  const raw = (data ?? {}) as Partial<ApprovalBundle>;
+  const client = (raw.client ?? {}) as ApprovalBundle['client'];
+  return {
+    client: {
+      id: client.id ?? '', name: client.name ?? 'Cliente', handle: client.handle ?? null,
+      niche: client.niche ?? null, color: client.color || '#11114e',
+      logoUrl: typeof client.logoUrl === 'string' && client.logoUrl ? client.logoUrl : null,
+    },
+    pending: Array.isArray(raw.pending) ? raw.pending : [],
+    approved: Array.isArray(raw.approved) ? raw.approved : [],
+    metrics: Array.isArray(raw.metrics) ? raw.metrics : [],
+    comments: Array.isArray(raw.comments) ? raw.comments : [],
+  };
 }
 export async function approvePostByToken(token: string, postId: string): Promise<void> {
   const { error } = await getSupabaseBrowser().rpc('approve_post_by_token', {

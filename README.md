@@ -414,3 +414,16 @@ seletor global de cliente com Visão Agência.
 1. Rodar `supabase/storage-setup.sql` uma vez e testar o upload de uma arte.
 2. Testar com um cliente real: gerar o Link Mágico e aprovar pelo celular.
 3. Notificações externas (e-mail/WhatsApp) além do sino no painel.
+
+- **Correção do portal (15/12/2026)** — link válido caía em "Não foi
+  possível carregar agora": `get_approval_bundle` extraía a logo com
+  `substring(notes from 23)`, mas o prefixo de metadados tem 23 caracteres
+  e o JSON começa no 24; o `_` extra quebrava o cast (erro 22P02) para todo
+  cliente com metadados. `supabase/schema.sql` e o SQL da logo já nascem
+  corrigidos (offset 24 + extração protegida: notes malformado vira logo
+  null, nunca derruba o portal). Quem já tinha rodado o SQL antigo roda uma
+  vez `supabase/correcao-portal-2026-12-15.sql` no SQL Editor — links já
+  gerados voltam a funcionar, sem gerar link novo. No front, o portal
+  normaliza o bundle (campo opcional ausente não quebra), tenta de novo
+  automaticamente uma vez em falha temporária e mostra botão "Tentar de
+  novo"; inválido/expirado/revogado continuam com mensagem própria.

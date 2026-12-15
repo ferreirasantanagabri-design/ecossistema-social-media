@@ -234,6 +234,28 @@ begin
 end;
 $$;
 
+-- Extrai a logo dos metadados do cliente sem nunca quebrar o portal:
+-- prefixo '__ECOSSISTEMA_META_V1__' tem 23 caracteres, o JSON começa no 24.
+-- (Bug corrigido em 15/12/2026: substring from 23 incluía o último '_'
+-- e derrubava get_approval_bundle com erro 22P02 para todo cliente com
+-- metadados.) Qualquer notes malformado vira logo null, não erro.
+create or replace function public.ecossistema_meta_logo_url(p_notes text)
+returns text
+language plpgsql
+immutable
+set search_path = public
+as $$
+begin
+  if p_notes like '__ECOSSISTEMA_META_V1__{%' then
+    return (substring(p_notes from 24)::jsonb ->> 'logoUrl');
+  end if;
+  return null;
+exception when others then
+  return null;
+end;
+$$;
+revoke all on function public.ecossistema_meta_logo_url(text) from public, anon, authenticated;
+
 create or replace function public.get_approval_bundle(p_token text)
 returns jsonb
 language plpgsql
@@ -249,10 +271,7 @@ begin
     'client', (
       select jsonb_build_object('id', c.id, 'name', c.name, 'handle', c.handle,
                                 'niche', c.niche, 'color', c.color,
-                                'logoUrl', case
-                                  when c.notes like '__ECOSSISTEMA_META_V1__{%'
-                                  then (substring(c.notes from 23)::jsonb ->> 'logoUrl')
-                                  else null end)
+                                'logoUrl', public.ecossistema_meta_logo_url(c.notes))
       from public.clients c where c.id = v_link.client_id
     ),
     'pending', coalesce((

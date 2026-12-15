@@ -9,6 +9,10 @@ import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from 
 import type { ApprovalBundle } from '@/types/domain';
 
 type Tab = 'aprovar' | 'calendario' | 'relatorios';
+const KNOWN_LINK_ERRORS = ['APPROVAL_LINK_EXPIRED', 'APPROVAL_LINK_REVOKED', 'APPROVAL_LINK_INVALID'];
+function isKnownLinkError(message: string): boolean {
+  return KNOWN_LINK_ERRORS.some((code) => message.includes(code));
+}
 function friendlyError(message: string): string {
   if (message.includes('APPROVAL_LINK_EXPIRED')) return 'Este link expirou. Peça um link novo para a equipe.';
   if (message.includes('APPROVAL_LINK_REVOKED')) return 'Este link foi substituído por um novo. Peça o link atual para a equipe.';
@@ -28,15 +32,29 @@ export default function ApprovalPage() {
   const [tab, setTab] = useState<Tab>('aprovar');
   const [bundle, setBundle] = useState<ApprovalBundle | null>(null);
   const [error, setError] = useState('');
+  const [errorRetryable, setErrorRetryable] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState('');
   const [comments, setComments] = useState<Record<string, string>>({});
   const [pins, setPins] = useState<Record<string, { x: number; y: number }>>({});
   const [adjustOpen, setAdjustOpen] = useState<Record<string, boolean>>({});
 
-  const load = useCallback(async () => {
-    try { setBundle(await getApprovalBundle(token)); setError(''); }
-    catch (err) { setError(friendlyError(err instanceof Error ? err.message : '')); }
+  const load = useCallback(async (attempt = 0) => {
+    try {
+      setBundle(await getApprovalBundle(token)); setError(''); setErrorRetryable(false);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      // Falha temporária (rede/servidor): uma nova tentativa automática antes
+      // de mostrar erro. Link inválido/expirado/revogado não tenta de novo —
+      // mostra o estado certo na hora.
+      if (!isKnownLinkError(message) && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return load(1);
+      }
+      setError(friendlyError(message));
+      setErrorRetryable(!isKnownLinkError(message));
+    }
   }, [token]);
   useEffect(() => { load(); }, [load]);
 
@@ -62,6 +80,12 @@ export default function ApprovalPage() {
     <main className="portal"><div className="portal-inner" style={{ paddingTop: 48 }}>
       <div className="empty reveal"><span className="big"><Icon name="link" size={34} /></span>
         <h1>Link de aprovação</h1><p>{error}</p>
+        {errorRetryable ? (
+          <button type="button" className="button" disabled={retrying}
+            onClick={async () => { setRetrying(true); await load(1); setRetrying(false); }}>
+            {retrying ? 'Tentando…' : 'Tentar de novo'}
+          </button>
+        ) : null}
       </div>
     </div></main>
   );
