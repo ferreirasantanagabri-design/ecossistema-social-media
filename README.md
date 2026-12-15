@@ -589,3 +589,19 @@ seletor global de cliente com Visão Agência.
   arquivo privado único `ecossistema-social-media-portal-e-push.sql`
   (portal + push num Run só, com o segredo real — fora do GitHub/ZIP);
   `supabase/schema.sql` traz a mesma seção com placeholder.
+
+- **Logo nítida + login sem placa + animações sem ghosting (15/12/2026)** —
+  os SVG da Kaules (`public/kaules-logo*.svg`) foram reconstruídos sem
+  máscara/filtro: o símbolo K + raminho era raster dentro de máscara e o
+  Safari borrava/dissolvia o topo no tamanho pequeno (topo mobile). Agora o
+  K é imagem RGBA direta e o texto segue vetor, mesma geometria, tamanhos e
+  posições aprovados (mobile 78px centralizada, desktop 136px/abreviada).
+  Login, página inicial e telas de entrada do gestor perderam a placa navy:
+  logo navy no tema claro e branca no escuro, com crossfade e ícone
+  personalizado de Configurações respeitado. Sistema de movimento refeito
+  contra o ghosting do vídeo: troca de seção com fade curto de 200ms e volta
+  instantânea ao topo, cards só deslizando (transform, texto sempre 100%
+  legível, sem opacidade aninhada), sidebar recolhendo com labels em
+  fade/clip, dropdowns sólidos de 160ms com saída animada de 130ms (menu do
+  Cliente em foco agora fecha clicando fora/Esc), indicadores deslizantes só
+  com transform, durações de 140–260ms e `prefers-reduced-motion` mantido.

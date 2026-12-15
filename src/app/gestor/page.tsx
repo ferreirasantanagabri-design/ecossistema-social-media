@@ -119,7 +119,7 @@ function AnimatedNumber({ value }: { value: number }) {
     if (from === value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       fromRef.current = value; setShown(value); return;
     }
-    const start = performance.now(); const duration = 760; let raf = 0;
+    const start = performance.now(); const duration = 520; let raf = 0;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - t, 4);
@@ -223,6 +223,25 @@ function Segmented<T extends string>({ value, onChange, options, ariaLabel, seco
   );
 }
 
+/** Saída limpa de painel (menu de foco, notificações): mantém montado
+ *  por 130ms com .closing em vez de sumir de repente. */
+function useExitPresence(open: boolean) {
+  const [mounted, setMounted] = useState(open);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (open) { setMounted(true); setClosing(false); return undefined; }
+    if (!mounted) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setMounted(false); return undefined;
+    }
+    setClosing(true);
+    const timer = window.setTimeout(() => { setMounted(false); setClosing(false); }, 140);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  return { mounted, closing };
+}
+
 /** Toast com entrada e saída animadas (não some de repente). */
 function Toast({ message, error }: { message: string; error: string }) {
   const [shown, setShown] = useState<null | { text: string; kind: 'ok' | 'error'; leaving: boolean }>(null);
@@ -232,7 +251,7 @@ function Toast({ message, error }: { message: string; error: string }) {
       return undefined;
     }
     setShown((current) => (current ? { ...current, leaving: true } : current));
-    const timer = window.setTimeout(() => setShown(null), 280);
+    const timer = window.setTimeout(() => setShown(null), 220);
     return () => window.clearTimeout(timer);
   }, [message, error]);
   if (!shown) return null;
@@ -254,7 +273,7 @@ function Modal({ title, subtitle, wide, onClose, children }: {
     if (closing) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { onClose(); return; }
     setClosing(true);
-    closeTimer.current = window.setTimeout(onClose, 210);
+    closeTimer.current = window.setTimeout(onClose, 190);
   }, [closing, onClose]);
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
   useEffect(() => {
@@ -1089,6 +1108,13 @@ export default function GestorPage() {
     }
     setView('automacoes');
   }
+  const firstViewRef = useRef(true);
+  useEffect(() => {
+    if (firstViewRef.current) { firstViewRef.current = false; return; }
+    if (crmHighlight || kanbanHighlight || planDayHighlight) return;
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
   useEffect(() => {
     const selector = view === 'crm' && crmHighlight ? `[data-crm-stage="${crmHighlight}"]`
       : view === 'planejamento' && kanbanHighlight ? `[data-kanban-status="${kanbanHighlight}"]`
@@ -1371,6 +1397,25 @@ export default function GestorPage() {
     }
   }
   dropRef.current = dropDragged;
+  const focusPanel = useExitPresence(focusOpen);
+  /* Menu do Cliente em foco fecha clicando fora ou com Esc (antes só
+     fechava no próprio botão/seleção e ficava sobre o conteúdo). */
+  useEffect(() => {
+    if (!focusOpen) return undefined;
+    function onDown(event: MouseEvent) {
+      if (!(event.target as HTMLElement).closest('.focus-wrap')) setFocusOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setFocusOpen(false);
+    }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [focusOpen]);
+  const notifPanel = useExitPresence(notifOpen);
   const navIndicator = useSlidingIndicator(navListRef, 'button.active', [view, collapsed, navOrder, ready, logged]);
   const bottomIndicator = useSlidingIndicator(bottomNavRef, 'button.active', [view, mobileNavOrder, ready, logged]);
 
@@ -1673,7 +1718,7 @@ export default function GestorPage() {
   }
 
   if (!ready) return <main className="login-wrap"><div className="login-card" aria-busy="true">
-    <span className="brand-logo brand-plaque" role="img" aria-label="Kaules Marketing" />
+    <span className="brand-logos-themed" role="img" aria-label="Kaules Marketing"><span className="brand-logo logo-on-dark" /><span className="brand-logo logo-on-light" /></span>
     <p className="muted" style={{ textAlign: 'center' }}>Carregando seu ecossistema…</p>
     <div className="skeleton-stack" aria-hidden="true">
       <span className="skeleton" style={{ width: '72%' }} />
@@ -1681,7 +1726,7 @@ export default function GestorPage() {
       <span className="skeleton" style={{ width: '54%' }} />
     </div></div></main>;
   if (!logged) return <main className="login-wrap"><div className="login-card">
-    <span className="brand-logo brand-plaque" role="img" aria-label="Kaules Marketing" />
+    <span className="brand-logos-themed" role="img" aria-label="Kaules Marketing"><span className="brand-logo logo-on-dark" /><span className="brand-logo logo-on-light" /></span>
     <p className="eyebrow">Ecossistema Social Media</p>
     <h1>Área do gestor</h1>
     <p className="muted">Faça login para abrir o ecossistema completo.</p>
@@ -1831,8 +1876,8 @@ export default function GestorPage() {
                 </span>
                 <Icon name="chevron" size={17} />
               </button>
-              {focusOpen ? (
-                <div className="focus-menu" role="listbox" aria-label="Cliente em foco">
+              {focusPanel.mounted ? (
+                <div className={`focus-menu${focusPanel.closing ? ' closing' : ''}`} role="listbox" aria-label="Cliente em foco">
                   <button type="button" onClick={() => { setFocusId('all'); setFocusOpen(false); setFocusSearch(''); }}>
                     <span className="avatar small" style={{ background: '#11114e' }}><Icon name="briefcase" size={16} /></span>
                     <span className="grow"><strong style={{ fontSize: 14 }}>Agência / Geral</strong>
@@ -2017,21 +2062,21 @@ export default function GestorPage() {
                   <span className="hint">na fila do cliente aprovar →</span>
                   <span className="kpi-bar"><i style={{ width: `${scopedPosts.length ? Math.min(100, (pendingPosts.length / scopedPosts.length) * 100) : 0}%`, background: 'var(--pink)' }} /></span>
                 </button>
-                <button type="button" className="kpi big reveal" style={{ animationDelay: '60ms' }}
+                <button type="button" className="kpi big reveal" style={{ animationDelay: '40ms' }}
                   onClick={() => openApprovalQueue(adjustmentPosts[0])}>
                   <small style={{ color: 'var(--red)' }}>Ajustes solicitados</small>
                   <strong style={{ color: 'var(--red)' }}><AnimatedNumber value={adjustmentPosts.length} /></strong>
                   <span className="hint">cliente pediu mudança na peça →</span>
                   <span className="kpi-bar"><i style={{ width: `${scopedPosts.length ? Math.min(100, (adjustmentPosts.length / scopedPosts.length) * 100) : 0}%`, background: 'var(--red)' }} /></span>
                 </button>
-                <button type="button" className="kpi big reveal" style={{ animationDelay: '120ms' }}
+                <button type="button" className="kpi big reveal" style={{ animationDelay: '80ms' }}
                   onClick={() => { setPlanMode('calendario'); setCalMode('semanal'); setView('planejamento'); }}>
                   <small style={{ color: 'var(--accent2)' }}>Próximos 7 dias</small>
                   <strong style={{ color: 'var(--accent2)' }}><AnimatedNumber value={next7Total} /></strong>
                   <span className="hint">posts com data na semana →</span>
                   <span className="kpi-bar"><i style={{ width: `${monthPosts ? Math.min(100, (next7Total / monthPosts) * 100) : 0}%`, background: 'var(--accent2)' }} /></span>
                 </button>
-                <button type="button" className="kpi big reveal" style={{ animationDelay: '180ms' }}
+                <button type="button" className="kpi big reveal" style={{ animationDelay: '120ms' }}
                   onClick={() => { setPlanMode('lista'); setView('planejamento'); }}>
                   <small style={{ color: latePosts.length ? 'var(--red)' : 'var(--green)' }}>Atrasados</small>
                   <strong style={{ color: latePosts.length ? 'var(--red)' : 'var(--green)' }}><AnimatedNumber value={latePosts.length} /></strong>
@@ -3443,10 +3488,10 @@ export default function GestorPage() {
         </div>
       </main>
 
-      {notifOpen ? (<>
-        <button type="button" className="notif-backdrop" aria-label="Fechar notificações"
+      {notifPanel.mounted ? (<>
+        <button type="button" className={`notif-backdrop${notifPanel.closing ? ' closing' : ''}`} aria-label="Fechar notificações"
           onClick={() => setNotifOpen(false)} />
-        <div className="notif-panel" role="dialog" aria-label="Notificações de aprovação">
+        <div className={`notif-panel${notifPanel.closing ? ' closing' : ''}`} role="dialog" aria-label="Notificações de aprovação">
           <div className="notif-head">
             <div>
               <strong>Notificações</strong>

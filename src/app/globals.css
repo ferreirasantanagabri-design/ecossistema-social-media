@@ -32,7 +32,7 @@ small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
 .eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:11px;font-weight:800;color:var(--dim);margin:0}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-.reveal{animation:rise .35s ease both}
+.reveal{animation:rise .22s ease both}
 
 /* ---------- botões / chips / badges ---------- */
 .button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:12px;
@@ -141,8 +141,7 @@ button.kpi{transition:background .15s}button.kpi:hover{background:var(--surface2
   display:grid;place-items:center;color:#fff;flex:none}
 .brand strong{display:block;font-size:16px;font-weight:800;white-space:nowrap;line-height:1.2}
 .brand small{color:rgba(255,255,255,.6);font-size:12px;margin:0;white-space:nowrap}
-.sidebar.collapsed .brand div,.sidebar.collapsed .nav-label,.sidebar.collapsed .side-hint,
-.sidebar.collapsed .side-foot span{display:none}
+.sidebar.collapsed .brand div{display:none}
 .nav{display:grid;gap:4px}
 .nav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;
   color:rgba(255,255,255,.8);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;
@@ -180,7 +179,7 @@ button.kpi{transition:background .15s}button.kpi:hover{background:var(--surface2
 .focus-wrap{position:relative}
 .focus-menu{position:absolute;top:calc(100% + 8px);left:0;width:min(320px,calc(100vw - 32px));z-index:50;
   background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-2xl);
-  padding:8px;display:grid;gap:2px;animation:rise .35s ease both;max-height:70svh;overflow:auto}
+  padding:8px;display:grid;gap:2px;animation:rise .22s ease both;max-height:70svh;overflow:auto}
 .focus-menu button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;
   color:var(--text);border-radius:12px;padding:9px 10px;text-align:left}
 .focus-menu button:hover{background:var(--surface2)}
@@ -219,7 +218,7 @@ button.kpi{transition:background .15s}button.kpi:hover{background:var(--surface2
 /* toast */
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:80;width:max-content;
   max-width:calc(100vw - 32px);background:#11114e;color:#fff;border-radius:16px;padding:13px 18px;
-  font-size:14px;font-weight:600;box-shadow:var(--shadow-2xl);animation:rise .35s ease both;text-align:center}
+  font-size:14px;font-weight:600;box-shadow:var(--shadow-2xl);animation:rise .22s ease both;text-align:center}
 .toast.error-toast{background:var(--red)}
 @media(min-width:1024px){.toast{bottom:28px}}
 
@@ -240,7 +239,7 @@ textarea{line-height:1.55;resize:vertical}
 .modal-back{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:grid;
   place-items:end center;animation:fadeIn .2s ease both}
 .modal{background:var(--bg);color:var(--text);width:100%;max-height:92dvh;overflow:auto;
-  border-radius:24px 24px 0 0;padding:20px;animation:rise .35s ease both}
+  border-radius:24px 24px 0 0;padding:20px;animation:rise .22s ease both}
 @media(min-width:640px){.modal-back{place-items:center;padding:20px}
   .modal{width:min(576px,100%);border-radius:24px}.modal.wide{width:min(768px,100%)}}
 .modal-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:16px}
@@ -436,7 +435,7 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .portal-tabs button.active{background:var(--bg);color:var(--text)}
 .portal-body{padding-top:20px;display:grid;gap:16px}
 .approval-card{background:var(--surface);border:1px solid var(--border);border-radius:28px;
-  box-shadow:var(--shadow-sm);padding:16px;display:grid;gap:14px;animation:rise .35s ease both}
+  box-shadow:var(--shadow-sm);padding:16px;display:grid;gap:14px;animation:rise .22s ease both}
 .decision-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .decision-row .button{border-radius:16px;padding:16px 10px;font-size:16px;font-weight:800;min-height:56px}
 .cal-approved-row{display:flex;gap:14px;align-items:center;background:var(--surface);
@@ -463,7 +462,7 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .hero-card .auto-icon{margin-bottom:12px}
 .login-wrap{min-height:100svh;display:grid;place-items:center;padding:16px;background:var(--bg)}
 .login-card{width:min(440px,100%);background:var(--surface);border:1px solid var(--border);
-  border-radius:24px;padding:28px;animation:rise .35s ease both}
+  border-radius:24px;padding:28px;animation:rise .22s ease both}
 .login-card .brand-mark{background:#11114e;margin-bottom:16px}
 .login-card h1{margin:6px 0 8px}
 .logo-mark{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:16px;
@@ -746,7 +745,7 @@ body.drag-active *{cursor:grabbing!important}
 .notif-panel{position:fixed;z-index:60;top:76px;right:24px;width:min(400px,calc(100vw - 32px));
   max-height:min(70svh,620px);display:flex;flex-direction:column;background:var(--surface);
   color:var(--text);border:1px solid var(--border);border-radius:24px;box-shadow:var(--shadow-2xl);
-  overflow:hidden;animation:rise .25s ease both}
+  overflow:hidden;animation:rise .2s ease both}
 .notif-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
   padding:16px 16px 12px;border-bottom:1px solid var(--border)}
 .notif-head strong{font-size:16px;font-weight:800}
@@ -1654,8 +1653,15 @@ textarea,.prompt-box{--scroll-track:transparent}
    Desktop: só a logo, reduzida e com respiro, no topo da sidebar.
    Mobile: logo pequena centralizada no topo, acima da fileira de
    ações, sem roubar área de visualização. O padrão é a Kaules
-   (public/kaules-logo.svg, recortada no conteúdo); ícone
-   personalizado de Configurações → Identidade / Ícones substitui. */
+   recortada no conteúdo; ícone personalizado de Configurações →
+   Identidade / Ícones substitui.
+   Os SVG (public/kaules-logo*.svg) foram reconstruídos sem
+   máscara/filtro: o original guardava o símbolo K + raminho como
+   raster dentro de máscara+filtro, e o Safari rasterizava isso
+   borrado no tamanho pequeno (raminho dissolvido/cortado no topo
+   mobile). Agora o K é imagem RGBA direta e o texto segue vetor,
+   com a mesma geometria/recorte — desenho inteiro e nítido, mesmo
+   tamanho e posição. */
 .brand-logo{display:block;aspect-ratio:517.5/262.5;
   background:url('/kaules-logo.svg') center/contain no-repeat}
 html.has-system-icon .brand-logo{background-image:var(--custom-system-icon)}
@@ -1696,20 +1702,39 @@ html.has-system-icon .sidebar .brand-logo{background-image:var(--custom-system-i
   /* topo mobile um pouquinho mais pra cima, respeitando a safe-area */
   .topbar{padding-top:calc(8px + env(safe-area-inset-top))}
 }
-.brand-plaque{width:164px;background-color:#11114e;border-radius:14px;
-  padding:10px 16px;background-origin:content-box}
-.hero .brand-plaque{width:148px}
-.login-card .brand-plaque{margin-bottom:16px}
+/* Login, página inicial e telas de entrada do gestor: logo Kaules
+   sem placa — navy no tema claro, branca no escuro (o card/fundo de
+   cada tema já dá o contraste), crossfade na troca de tema.
+   Ícone personalizado salvo vale nos dois temas, sem placa. */
+.brand-logos-themed{position:relative;display:block;width:156px;
+  aspect-ratio:517.5/262.5}
+.brand-logos-themed .brand-logo{position:absolute;inset:0;width:100%;
+  height:100%;transition:opacity 240ms ease}
+.brand-logos-themed .logo-on-light{
+  background-image:url('/kaules-logo-escura.svg');opacity:0}
+.brand-logos-themed .logo-on-dark{opacity:1}
+[data-theme='light'] .brand-logos-themed .logo-on-light{opacity:1}
+[data-theme='light'] .brand-logos-themed .logo-on-dark{opacity:0}
+html.has-system-icon .brand-logos-themed .logo-on-light,
+html.has-system-icon .brand-logos-themed .logo-on-dark{
+  background-image:var(--custom-system-icon);
+  background-size:contain;background-position:center}
+html.has-system-icon [data-theme='light'] .brand-logos-themed .logo-on-light{opacity:0}
+html.has-system-icon [data-theme='light'] .brand-logos-themed .logo-on-dark{opacity:1}
+.hero .brand-logos-themed{width:140px}
+.login-card .brand-logos-themed{margin-bottom:16px}
 
 /* =====================================================================
    SISTEMA DE MOVIMENTO — acabamento profissional (desktop + mobile)
    Tokens únicos de duração/easing; só transform/opacity nas animações
-   (sem jank, sem bounce infantil, sem atrasar o uso). Tudo aqui é
-   camada de acabamento sobre as regras existentes: nenhuma regra de
-   negócio, dado ou layout estrutural muda.
+   (sem jank, sem bounce infantil, sem atrasar o uso). Regra anti-
+   ghosting: nunca dois conteúdos legíveis sobrepostos nem opacidade
+   aninhada (seção × cards) — a seção entra com fade curto e os
+   cards só deslizam (transform), com o texto sempre 100% legível;
+   painéis têm fundo sólido e fade rápido, sem stagger interno.
    ===================================================================== */
 :root{
-  --dur-1:180ms; --dur-2:240ms; --dur-3:320ms;
+  --dur-1:140ms; --dur-2:200ms; --dur-3:260ms;
   --ease-out:cubic-bezier(.22,1,.36,1);
   --ease-soft:cubic-bezier(.4,0,.2,1);
   --ease-in:cubic-bezier(.55,0,.85,.36);
@@ -1725,14 +1750,13 @@ input,select,textarea{transition:border-color var(--dur-1) var(--ease-soft),
 input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 
 /* ---------- entrada de seção/aba: fade + deslize sutil ---------- */
-@keyframes viewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.reveal{animation:viewIn var(--dur-3) var(--ease-out) backwards}
-.content>section.reveal{animation-duration:300ms}
-.portal-body>*{animation:viewIn var(--dur-3) var(--ease-out) backwards}
+@keyframes viewIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.reveal{animation:viewIn var(--dur-2) var(--ease-out) backwards}
+.portal-body>*{animation:viewIn var(--dur-2) var(--ease-out) backwards}
 .success,.error,.notice{animation:viewIn var(--dur-2) var(--ease-out) backwards}
 
 /* stagger discreto de cards/blocos (só na entrada da seção) */
-@keyframes cardIn{from{opacity:0;transform:translateY(12px) scale(.995)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{transform:translateY(8px)}to{transform:none}}
 .dash-blocks>.dash-block,.registry-grid>*,
 .grid.two>*,.grid.three>*,.grid.metrics>*,
 .stage-columns>.stage-col,.list>li,.approval-layout>*,
@@ -1742,28 +1766,28 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .grid.two>*:nth-child(2),.grid.three>*:nth-child(2),.grid.metrics>*:nth-child(2),
 .stage-columns>.stage-col:nth-child(2),.list>li:nth-child(2),
 .approval-layout>*:nth-child(2),.hero-grid>*:nth-child(2),
-.portal-kpis>*:nth-child(2),.registry-stats>*:nth-child(2){animation-delay:35ms}
+.portal-kpis>*:nth-child(2),.registry-stats>*:nth-child(2){animation-delay:24ms}
 .dash-blocks>.dash-block:nth-child(3),.registry-grid>*:nth-child(3),
 .grid.two>*:nth-child(3),.grid.three>*:nth-child(3),.grid.metrics>*:nth-child(3),
 .stage-columns>.stage-col:nth-child(3),.list>li:nth-child(3),
 .approval-layout>*:nth-child(3),.hero-grid>*:nth-child(3),
-.portal-kpis>*:nth-child(3),.registry-stats>*:nth-child(3){animation-delay:70ms}
+.portal-kpis>*:nth-child(3),.registry-stats>*:nth-child(3){animation-delay:48ms}
 .dash-blocks>.dash-block:nth-child(4),.registry-grid>*:nth-child(4),
 .grid.three>*:nth-child(4),.grid.metrics>*:nth-child(4),
 .stage-columns>.stage-col:nth-child(4),.list>li:nth-child(4),
 .hero-grid>*:nth-child(4),.portal-kpis>*:nth-child(4),
-.registry-stats>*:nth-child(4){animation-delay:105ms}
+.registry-stats>*:nth-child(4){animation-delay:72ms}
 .dash-blocks>.dash-block:nth-child(5),.registry-grid>*:nth-child(5),
 .grid.metrics>*:nth-child(5),.stage-columns>.stage-col:nth-child(5),
-.list>li:nth-child(5),.portal-kpis>*:nth-child(5){animation-delay:140ms}
+.list>li:nth-child(5),.portal-kpis>*:nth-child(5){animation-delay:96ms}
 .dash-blocks>.dash-block:nth-child(n+6),.registry-grid>*:nth-child(n+6),
-.stage-columns>.stage-col:nth-child(n+6),.list>li:nth-child(n+6){animation-delay:175ms}
+.stage-columns>.stage-col:nth-child(n+6),.list>li:nth-child(n+6){animation-delay:120ms}
 .stage-col>.post-mini,.stage-col>.client-card,.stage-col>div{
   animation:cardIn var(--dur-2) var(--ease-out) backwards}
-.stage-col>*:nth-child(3){animation-delay:30ms}
-.stage-col>*:nth-child(4){animation-delay:60ms}
-.stage-col>*:nth-child(5){animation-delay:90ms}
-.stage-col>*:nth-child(n+6){animation-delay:120ms}
+.stage-col>*:nth-child(3){animation-delay:20ms}
+.stage-col>*:nth-child(4){animation-delay:40ms}
+.stage-col>*:nth-child(5){animation-delay:40ms}
+.stage-col>*:nth-child(n+6){animation-delay:80ms}
 
 /* ---------- hover / press: elevação leve + scale de toque ---------- */
 .button,.icon-btn,.chip,.green-pill,.pdf-pill,.control-button,.date-nav,
@@ -1784,15 +1808,11 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
     border-color var(--dur-1) var(--ease-soft),box-shadow var(--dur-2) var(--ease-soft),
     opacity var(--dur-1) var(--ease-soft)}
 @media(hover:hover){
-  .button:not(:disabled):hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(17,17,78,.18)}
+  .button:not(:disabled):hover{box-shadow:0 6px 16px rgba(17,17,78,.18)}
   .button.secondary:not(:disabled):hover,.button.ghost:not(:disabled):hover,
   .button.danger:not(:disabled):hover{box-shadow:0 6px 16px rgba(17,17,78,.10)}
-  .icon-btn:hover{transform:translateY(-1px)}
-  .chip:hover{transform:translateY(-1px)}
   .post-mini:hover,.queue-card:hover,.client-card:hover{
     transform:translateY(-2px);box-shadow:0 10px 24px rgba(17,17,78,.12)}
-  .queue-row:hover,.link-picker-row:hover,.link-select-row:hover{transform:translateY(-1px)}
-  .list-row:hover{transform:translateX(2px)}
   .cal-day:hover{background:color-mix(in srgb,var(--accent2) 7%,var(--surface))}
   .cal-post{transition:transform var(--dur-1) var(--ease-out),opacity var(--dur-1)}
   .cal-post:hover{transform:scale(1.03)}
@@ -1824,8 +1844,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .nav-indicator{position:absolute;left:0;top:0;background:#fff;border-radius:12px;
   z-index:0;pointer-events:none;will-change:transform}
 .nav-indicator.animate,.bottom-indicator.animate,.segmented-indicator.animate{
-  transition:transform var(--dur-3) var(--ease-out),width var(--dur-3) var(--ease-out),
-    height var(--dur-3) var(--ease-out),opacity var(--dur-1) var(--ease-soft)}
+  transition:transform 220ms var(--ease-out),opacity var(--dur-1) var(--ease-soft)}
 .nav button{position:relative;z-index:1;
   transition:color var(--dur-2) var(--ease-soft),background-color var(--dur-1) var(--ease-soft),
     transform var(--dur-1) var(--ease-out)}
@@ -1854,7 +1873,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .portal-tabs{position:relative}
 .portal-tabs-indicator{position:absolute;left:0;bottom:0;height:100%;
   width:calc((100% - 12px)/3);background:var(--bg);border-radius:16px 16px 0 0;
-  transition:transform var(--dur-3) var(--ease-out);pointer-events:none}
+  transition:transform 220ms var(--ease-out);pointer-events:none}
 .portal-tabs button{position:relative;z-index:1;background:rgba(255,255,255,.15);
   transition:color var(--dur-2) var(--ease-soft),background-color var(--dur-1) var(--ease-soft),
     transform var(--dur-1) var(--ease-out)}
@@ -1864,11 +1883,11 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 
 /* ---------- modais / sheets: scale+fade, backdrop, saída ---------- */
 .modal-back{animation:backdropIn var(--dur-2) var(--ease-soft) backwards}
-.modal-back.closing{animation:backdropOut 200ms var(--ease-in) both}
+.modal-back.closing{animation:backdropOut 180ms var(--ease-in) both}
 @keyframes backdropIn{from{opacity:0}to{opacity:1}}
 @keyframes backdropOut{from{opacity:1}to{opacity:0}}
-.modal{animation:modalIn var(--dur-3) var(--ease-out) backwards}
-.modal.closing{animation:modalOut 200ms var(--ease-in) both}
+.modal{animation:modalIn 240ms var(--ease-out) backwards}
+.modal.closing{animation:modalOut 180ms var(--ease-in) both}
 @keyframes modalIn{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
 @keyframes modalOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(18px)}}
 @media(min-width:640px){
@@ -1878,26 +1897,24 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .modal-close{transition:transform var(--dur-2) var(--ease-out),background-color var(--dur-1)}
 
 /* ---------- dropdowns/seletores: nascem do botão ---------- */
-@keyframes panelIn{from{opacity:0;transform:translateY(var(--panel-from,-7px)) scale(.985)}
+@keyframes panelIn{from{opacity:0;transform:translateY(var(--panel-from,-4px)) scale(.995)}
   to{opacity:1;transform:none}}
-.control-panel{animation:panelIn var(--dur-2) var(--ease-out) backwards}
-.control-option{animation:optionIn var(--dur-1) var(--ease-out) backwards}
-.control-option:nth-child(2){animation-delay:14ms}
-.control-option:nth-child(3){animation-delay:28ms}
-.control-option:nth-child(4){animation-delay:42ms}
-.control-option:nth-child(5){animation-delay:56ms}
-.control-option:nth-child(6){animation-delay:70ms}
-.control-option:nth-child(n+7){animation-delay:84ms}
-@keyframes optionIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes panelOut{from{opacity:1;transform:none}
+  to{opacity:0;transform:translateY(calc(var(--panel-from,-4px) * .6)) scale(.995)}}
+.control-panel{animation:panelIn 160ms var(--ease-out) backwards}
+.control-panel.closing{animation:panelOut 130ms var(--ease-in) both;pointer-events:none}
+.focus-menu.closing,.notif-panel.closing{animation:panelOut 130ms var(--ease-in) both;
+  pointer-events:none}
+.notif-backdrop.closing{animation:backdropOut 130ms var(--ease-in) both;pointer-events:none}
 .control-option:active{transform:scale(.99)}
 .control-check{transition:background-color var(--dur-1),border-color var(--dur-1),
   transform var(--dur-1) var(--ease-out)}
 .control-check.on{transform:scale(1.08)}
-.focus-menu{transform-origin:24px 0;animation:panelIn var(--dur-2) var(--ease-out) backwards;
-  --panel-from:-7px}
+.focus-menu{transform-origin:24px 0;animation:panelIn 170ms var(--ease-out) backwards;
+  --panel-from:-4px}
 .notif-panel{transform-origin:calc(100% - 28px) 0;
-  animation:panelIn var(--dur-2) var(--ease-out) backwards;--panel-from:-8px}
-@media(max-width:767px){.notif-panel{transform-origin:calc(100% - 28px) 100%;--panel-from:10px}}
+  animation:panelIn 170ms var(--ease-out) backwards;--panel-from:-4px}
+@media(max-width:767px){.notif-panel{transform-origin:calc(100% - 28px) 100%;--panel-from:6px}}
 .notif-backdrop{animation:backdropIn var(--dur-1) var(--ease-soft) backwards}
 .control-chevron{transition:transform var(--dur-2) var(--ease-out)}
 
@@ -1918,8 +1935,8 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 @keyframes ghostIn{from{opacity:0}to{opacity:.96}}
 
 /* ---------- toast: entra e sai deslizando ---------- */
-.toast{animation:toastIn var(--dur-3) var(--ease-out) backwards}
-.toast.leaving{animation:toastOut 260ms var(--ease-in) both}
+.toast{animation:toastIn 240ms var(--ease-out) backwards}
+.toast.leaving{animation:toastOut 200ms var(--ease-in) both}
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,14px) scale(.97)}
   to{opacity:1;transform:translate(-50%,0) scale(1)}}
 @keyframes toastOut{from{opacity:1;transform:translate(-50%,0) scale(1)}
@@ -1928,20 +1945,20 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 /* ---------- gráficos/barras crescendo (transform, com stagger) ---------- */
 @keyframes barGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .bar-fill,.graph-fill,.kpi-bar i,.mini-track i,.progress i{
-  transform-origin:left;animation:barGrow 640ms var(--ease-out) backwards}
-.bars>.bar-row:nth-child(2) .bar-fill,.graph-rows>.graph-row:nth-child(2) .graph-fill{animation-delay:60ms}
-.bars>.bar-row:nth-child(3) .bar-fill,.graph-rows>.graph-row:nth-child(3) .graph-fill{animation-delay:120ms}
-.bars>.bar-row:nth-child(4) .bar-fill,.graph-rows>.graph-row:nth-child(4) .graph-fill{animation-delay:180ms}
-.bars>.bar-row:nth-child(n+5) .bar-fill,.graph-rows>.graph-row:nth-child(n+5) .graph-fill{animation-delay:240ms}
+  transform-origin:left;animation:barGrow 480ms var(--ease-out) backwards}
+.bars>.bar-row:nth-child(2) .bar-fill,.graph-rows>.graph-row:nth-child(2) .graph-fill{animation-delay:40ms}
+.bars>.bar-row:nth-child(3) .bar-fill,.graph-rows>.graph-row:nth-child(3) .graph-fill{animation-delay:80ms}
+.bars>.bar-row:nth-child(4) .bar-fill,.graph-rows>.graph-row:nth-child(4) .graph-fill{animation-delay:120ms}
+.bars>.bar-row:nth-child(n+5) .bar-fill,.graph-rows>.graph-row:nth-child(n+5) .graph-fill{animation-delay:160ms}
 @keyframes colGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 .metric-bar .col,.week-bar{transform-origin:bottom;
-  animation:colGrow 640ms var(--ease-out) backwards}
-.metric-bars>.metric-bar:nth-child(2) .col,.week-chart>.week-day:nth-child(2) .week-bar{animation-delay:50ms}
-.metric-bars>.metric-bar:nth-child(3) .col,.week-chart>.week-day:nth-child(3) .week-bar{animation-delay:100ms}
-.metric-bars>.metric-bar:nth-child(4) .col,.week-chart>.week-day:nth-child(4) .week-bar{animation-delay:150ms}
-.metric-bars>.metric-bar:nth-child(5) .col,.week-chart>.week-day:nth-child(5) .week-bar{animation-delay:200ms}
-.metric-bars>.metric-bar:nth-child(6) .col,.week-chart>.week-day:nth-child(6) .week-bar{animation-delay:250ms}
-.metric-bars>.metric-bar:nth-child(n+7) .col,.week-chart>.week-day:nth-child(n+7) .week-bar{animation-delay:300ms}
+  animation:colGrow 480ms var(--ease-out) backwards}
+.metric-bars>.metric-bar:nth-child(2) .col,.week-chart>.week-day:nth-child(2) .week-bar{animation-delay:36ms}
+.metric-bars>.metric-bar:nth-child(3) .col,.week-chart>.week-day:nth-child(3) .week-bar{animation-delay:72ms}
+.metric-bars>.metric-bar:nth-child(4) .col,.week-chart>.week-day:nth-child(4) .week-bar{animation-delay:108ms}
+.metric-bars>.metric-bar:nth-child(5) .col,.week-chart>.week-day:nth-child(5) .week-bar{animation-delay:144ms}
+.metric-bars>.metric-bar:nth-child(6) .col,.week-chart>.week-day:nth-child(6) .week-bar{animation-delay:180ms}
+.metric-bars>.metric-bar:nth-child(n+7) .col,.week-chart>.week-day:nth-child(n+7) .week-bar{animation-delay:216ms}
 .progress i{transition:none}
 
 /* ---------- skeleton / shimmer de carregamento ---------- */
@@ -1965,8 +1982,8 @@ html.theme-anim input,html.theme-anim textarea,html.theme-anim .chip,
 html.theme-anim .icon-btn,html.theme-anim .button,html.theme-anim .badge,
 html.theme-anim .portal,html.theme-anim .approval-card,html.theme-anim .portal-kpi,
 html.theme-anim .mobile-brand-inner{
-  transition:background-color 320ms var(--ease-soft),color 320ms var(--ease-soft),
-    border-color 320ms var(--ease-soft),box-shadow 320ms var(--ease-soft)}
+  transition:background-color 240ms var(--ease-soft),color 240ms var(--ease-soft),
+    border-color 240ms var(--ease-soft),box-shadow 240ms var(--ease-soft)}
 .theme-icon{display:inline-grid;place-items:center;
   animation:themeIconIn var(--dur-3) var(--ease-out) backwards}
 @keyframes themeIconIn{from{opacity:0;transform:rotate(-70deg) scale(.6)}
@@ -2059,7 +2076,7 @@ html.theme-anim .mobile-brand-inner{
 @media(max-width:1023px){
   .mobile-brand-logos{position:relative;display:block;width:78px;aspect-ratio:517.5/262.5}
   .mobile-brand .brand-logo{position:absolute;inset:0;width:100%;height:100%;
-    transition:opacity 320ms var(--ease-soft)}
+    transition:opacity 240ms var(--ease-soft)}
   .mobile-brand .logo-on-light{background-image:url('/kaules-logo-escura.svg');opacity:0}
   .mobile-brand .logo-on-dark{opacity:1}
   [data-theme='light'] .mobile-brand .logo-on-light{opacity:1}
@@ -2072,6 +2089,33 @@ html.theme-anim .mobile-brand-inner{
     background:#11114e;box-shadow:0 8px 20px rgba(17,17,78,.22)}
   html.has-system-icon [data-theme='light'] .mobile-brand .logo-on-light{opacity:0}
   html.has-system-icon [data-theme='light'] .mobile-brand .logo-on-dark{opacity:1}
+}
+
+/* ---------- sidebar recolher/expandir: largura + labels com fade/clip ----------
+   Labels nunca somem/aparecem de repente nem sobrepõem ícones: a
+   largura anima em 240ms, o texto apaga rápido e a caixa dele fecha
+   junto (max-width/gap), então o ícone desliza pro centro limpo. */
+@media(min-width:1024px){
+  .sidebar{transition:width 240ms var(--ease-out)}
+  .main{transition:margin 240ms var(--ease-out)}
+  .sidebar .brand-logos{transition:width 240ms var(--ease-out)}
+  .nav button,.side-foot button{overflow:hidden;white-space:nowrap;
+    transition:background-color var(--dur-1) var(--ease-soft),
+      color 160ms var(--ease-soft),gap 200ms var(--ease-out),
+      padding 200ms var(--ease-out),transform var(--dur-1) var(--ease-out)}
+  .nav-label,.side-foot span{display:inline-block;max-width:170px;overflow:hidden;
+    white-space:nowrap;vertical-align:middle;
+    transition:opacity 130ms var(--ease-soft),max-width 200ms var(--ease-out)}
+  .sidebar:not(.collapsed) .nav-label,
+  .sidebar:not(.collapsed) .side-foot span{transition-delay:70ms,30ms}
+  .side-hint{max-height:64px;overflow:hidden;
+    transition:opacity 130ms var(--ease-soft),max-height 200ms var(--ease-out)}
+  .sidebar.collapsed .nav-label,.sidebar.collapsed .side-foot span{
+    opacity:0;max-width:0}
+  .sidebar.collapsed .side-hint{opacity:0;max-height:0}
+  .sidebar.collapsed .nav button,.sidebar.collapsed .side-foot button{gap:0}
+  .sidebar.collapsed .nav-grip{opacity:0!important}
+  .nav .count{transition:opacity 130ms var(--ease-soft)}
 }
 
 /* ---------- movimento reduzido: tudo instantâneo ---------- */

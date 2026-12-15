@@ -26,7 +26,7 @@ export default function LoginPage() {
   return (
     <main className="login-wrap">
       <section className="login-card">
-        <span className="brand-logo brand-plaque" role="img" aria-label="Kaules Marketing" />
+        <span className="brand-logos-themed" role="img" aria-label="Kaules Marketing"><span className="brand-logo logo-on-dark" /><span className="brand-logo logo-on-light" /></span>
         <p className="eyebrow" style={{ marginTop: '1rem' }}>Ecossistema Social Media</p>
         <h1>Área do gestor</h1>
         <p className="muted">Entre para gerenciar clientes, planejamento, aprovações, métricas e automações.</p>

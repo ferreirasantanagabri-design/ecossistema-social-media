@@ -70,6 +70,27 @@ function useDismiss(open: boolean, close: () => void, refs: Array<React.RefObjec
   }, [open, close]);
 }
 
+/** Saída limpa do painel: mantém montado por 130ms com a classe
+ *  .closing (fade curto, sem clique) em vez de sumir de repente.
+ *  Com movimento reduzido, fecha na hora. */
+function usePanelExit(open: boolean) {
+  const [mounted, setMounted] = useState(open);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (open) { setMounted(true); setClosing(false); return undefined; }
+    if (!mounted) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setMounted(false); return undefined;
+    }
+    setClosing(true);
+    const timer = window.setTimeout(() => { setMounted(false); setClosing(false); }, 140);
+    return () => window.clearTimeout(timer);
+    // mounted só decide se há o que fechar; reagir a ele rearmaria o timer
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  return { mounted, closing };
+}
+
 /** Logo do cliente sem moldura (transparência preservada) ou iniciais coloridas. */
 function OptionAvatar({ option, small = false }: { option: ControlOption; small?: boolean }) {
   if (!option.logoUrl && !option.avatarText) {
@@ -98,7 +119,8 @@ export function SelectControl({
   const [open, setOpen] = useState(false);
   const selectedIndex = Math.max(0, options.findIndex((o) => o.value === current));
   const [active, setActive] = useState(selectedIndex);
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 340, 0, panelMinWidth);
+  const panel = usePanelExit(open);
+  const { anchorRef, panelRef, style, theme } = useFloating(panel.mounted, 340, 0, panelMinWidth);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   const selected = options.find((o) => o.value === current);
 
@@ -136,8 +158,8 @@ export function SelectControl({
         </span>
         <span className="control-chevron"><Icon name="chevron" size={16} /></span>
       </button>
-      {open ? createPortal(
-        <div ref={panelRef} className="control-panel" style={style} data-theme={theme}
+      {panel.mounted ? createPortal(
+        <div ref={panelRef} className={`control-panel${panel.closing ? ' closing' : ''}`} style={style} data-theme={theme}
           role="listbox" aria-label={ariaLabel ?? placeholder}>
           {options.map((option, index) => (
             <button
@@ -173,7 +195,8 @@ export function MultiSelectControl({
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 380, 260, 320);
+  const panel = usePanelExit(open);
+  const { anchorRef, panelRef, style, theme } = useFloating(panel.mounted, 380, 260, 320);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   const selected = options.filter((o) => values.includes(o.value));
   // Campo é meia largura: logos mostram quais são; texto resume sem truncar feio.
@@ -216,8 +239,8 @@ export function MultiSelectControl({
         <span className="control-value">{summary}</span>
         <span className="control-chevron"><Icon name="chevron" size={16} /></span>
       </button>
-      {open ? createPortal(
-        <div ref={panelRef} className="control-panel" style={style} data-theme={theme}
+      {panel.mounted ? createPortal(
+        <div ref={panelRef} className={`control-panel${panel.closing ? ' closing' : ''}`} style={style} data-theme={theme}
           role="listbox" aria-multiselectable="true" aria-label={ariaLabel}>
           {options.map((option, index) => {
             const isSelected = values.includes(option.value);
@@ -274,7 +297,8 @@ export function DateControl({
     const base = selected ?? new Date();
     return new Date(base.getFullYear(), base.getMonth(), 1);
   });
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 390, 300, 330);
+  const panel = usePanelExit(open);
+  const { anchorRef, panelRef, style, theme } = useFloating(panel.mounted, 390, 300, 330);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
 
   function choose(next: string) {
@@ -305,8 +329,8 @@ export function DateControl({
         <span className={`control-value${selected ? '' : ' placeholder'}`}>{label}</span>
         <span className="control-chevron"><Icon name="chevron" size={16} /></span>
       </button>
-      {open ? createPortal(
-        <div ref={panelRef} className="control-panel date-panel" style={style} data-theme={theme}
+      {panel.mounted ? createPortal(
+        <div ref={panelRef} className={`control-panel date-panel${panel.closing ? ' closing' : ''}`} style={style} data-theme={theme}
           role="dialog" aria-label="Escolher data">
           <div className="date-head">
             <button type="button" className="date-nav" aria-label="Mês anterior"
@@ -354,7 +378,8 @@ export function TimeControl({
   const [open, setOpen] = useState(false);
   const [manual, setManual] = useState('');
   const [manualError, setManualError] = useState('');
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 390, 220, 250);
+  const panel = usePanelExit(open);
+  const { anchorRef, panelRef, style, theme } = useFloating(panel.mounted, 390, 220, 250);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   const options = useMemo(() => Array.from({ length: 48 }, (_, i) => `${pad(Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`), []);
   const now = new Date();
@@ -397,8 +422,8 @@ export function TimeControl({
         <span className={`control-value${current ? '' : ' placeholder'}`}>{current || 'Escolher hora'}</span>
         <span className="control-chevron"><Icon name="chevron" size={16} /></span>
       </button>
-      {open ? createPortal(
-        <div ref={panelRef} className="control-panel time-panel" style={style} data-theme={theme}
+      {panel.mounted ? createPortal(
+        <div ref={panelRef} className={`control-panel time-panel${panel.closing ? ' closing' : ''}`} style={style} data-theme={theme}
           role="dialog" aria-label="Escolher hora">
           <div className="time-now">Agora: <strong>{nowLabel}</strong>
             <button type="button" onClick={() => choose(nowLabel)}>usar agora</button>
@@ -438,7 +463,8 @@ export function MonthControl({
   const parsed = /^(\d{4})-(\d{2})$/.exec(current);
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(() => parsed ? Number(parsed[1]) : new Date().getFullYear());
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 330, 280, 310);
+  const panel = usePanelExit(open);
+  const { anchorRef, panelRef, style, theme } = useFloating(panel.mounted, 330, 280, 310);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   function choose(month: number) {
     const next = `${year}-${pad(month + 1)}`;
@@ -458,8 +484,8 @@ export function MonthControl({
         <span className={`control-value${parsed ? '' : ' placeholder'}`}>{label}</span>
         <span className="control-chevron"><Icon name="chevron" size={16} /></span>
       </button>
-      {open ? createPortal(
-        <div ref={panelRef} className="control-panel date-panel" style={style} data-theme={theme}
+      {panel.mounted ? createPortal(
+        <div ref={panelRef} className={`control-panel date-panel${panel.closing ? ' closing' : ''}`} style={style} data-theme={theme}
           role="dialog" aria-label="Escolher mês">
           <div className="date-head">
             <button type="button" className="date-nav" aria-label="Ano anterior" onClick={() => setYear(year - 1)}>‹</button>
@@ -501,7 +527,8 @@ export function ColorControl({
   const [hex, setHex] = useState(current);
   const [hexError, setHexError] = useState('');
   const [pickHint, setPickHint] = useState('');
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 340, 250, 290);
+  const panel = usePanelExit(open);
+  const { anchorRef, panelRef, style, theme } = useFloating(panel.mounted, 340, 250, 290);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   function choose(next: string) {
     if (value === undefined) setInner(next);
@@ -560,8 +587,8 @@ export function ColorControl({
         <span className="control-value mono">{current}</span>
         <span className="control-chevron"><Icon name="chevron" size={16} /></span>
       </button>
-      {open ? createPortal(
-        <div ref={panelRef} className="control-panel date-panel" style={style} data-theme={theme}
+      {panel.mounted ? createPortal(
+        <div ref={panelRef} className={`control-panel date-panel${panel.closing ? ' closing' : ''}`} style={style} data-theme={theme}
           role="dialog" aria-label="Escolher cor">
           <div className="color-grid">
             {COLOR_SWATCHES.map((color) => (
