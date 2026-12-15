@@ -73,8 +73,8 @@ export async function POST(request: Request) {
   }
 
   const summary = await sendPushToSubscriptions(subscriptions, {
-    title: 'Ecossistema Social Media',
-    body: 'Notificação de teste: está funcionando neste aparelho. 🎉',
+    title: 'Teste de notificação',
+    body: '🔔 Push de teste do Ecossistema — está funcionando.',
     url: '/gestor?view=configuracoes',
     tag: `ecossistema-teste-${Date.now()}`,
   });

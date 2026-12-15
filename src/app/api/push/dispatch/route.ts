@@ -3,8 +3,9 @@ import { NextResponse } from 'next/server';
 import { getSupabaseServer } from '@/lib/supabase/server';
 import {
   isPushServerConfigured, sendPushToSubscriptions,
-  type PushPayload, type PushSubscriptionRow,
+  type PushSubscriptionRow,
 } from '@/lib/pushServer';
+import { buildPushPayload } from '@/lib/pushFormat';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -46,32 +47,6 @@ interface ClaimedEvent {
   post_title: string | null;
   detail: string | null;
   subscriptions: PushSubscriptionRow[];
-}
-
-function payloadFor(event: ClaimedEvent): PushPayload {
-  const who = event.client_name?.trim() || 'Um cliente';
-  const title = event.post_title?.trim()
-    || (event.event === 'post_approved' ? event.detail?.trim() : null);
-  const params = new URLSearchParams({ view: 'aprovacoes' });
-  if (event.post_id) params.set('post', event.post_id);
-  if (event.client_id) params.set('client', event.client_id);
-  if (event.event === 'post_approved') {
-    return {
-      title: title ? `${who} aprovou o post “${title}”` : `${who} aprovou um post`,
-      body: 'Aprovação feita pelo cliente no link. Toque para abrir na Aprovação.',
-      url: `/gestor?${params.toString()}`,
-      tag: `ecossistema-${event.activity_id}`,
-    };
-  }
-  const comment = event.detail?.trim();
-  return {
-    title: title ? `${who} solicitou ajuste em “${title}”` : `${who} solicitou um ajuste`,
-    body: comment
-      ? `“${comment.length > 140 ? `${comment.slice(0, 140)}…` : comment}”`
-      : 'Ajuste solicitado pelo cliente no link. Toque para abrir na Aprovação.',
-    url: `/gestor?${params.toString()}`,
-    tag: `ecossistema-${event.activity_id}`,
-  };
 }
 
 export async function POST(request: Request) {
@@ -128,7 +103,7 @@ export async function POST(request: Request) {
     for (const event of events) {
       const subscriptions = Array.isArray(event.subscriptions) ? event.subscriptions : [];
       if (subscriptions.length === 0) continue;
-      const summary = await sendPushToSubscriptions(subscriptions, payloadFor(event));
+      const summary = await sendPushToSubscriptions(subscriptions, buildPushPayload(event));
       sent += summary.sent;
       failed += summary.failed;
       deadEndpoints.push(...summary.deadEndpoints);

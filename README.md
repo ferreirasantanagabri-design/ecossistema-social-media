@@ -605,3 +605,24 @@ seletor global de cliente com Visão Agência.
   fade/clip, dropdowns sólidos de 160ms com saída animada de 130ms (menu do
   Cliente em foco agora fecha clicando fora/Esc), indicadores deslizantes só
   com transform, durações de 140–260ms e `prefers-reduced-motion` mantido.
+
+- **Push curto + deep link direto (15/12/2026)** — a notificação push tem
+  título **só com o nome do cliente** (ex.: "Clínica Aurora (demo)"; nome
+  muito longo trunca em fronteira de palavra, sem cortar emoji) e corpo
+  exato, sem título do post/comentário/texto extra: aprovação
+  "✅ Conteúdo aprovado pelo Cliente através do Link", ajuste
+  "⚠️ Ajuste solicitado pelo Cliente através do Link." (formato em
+  `src/lib/pushFormat.ts`, usado pelo `/api/push/dispatch`; sino interno e
+  toast seguem o mesmo padrão, com o post citado só no sino). Teste vira
+  "Teste de notificação" / "🔔 Push de teste do Ecossistema — está
+  funcionando.". Toque abre **direto a Aprovação com o cliente em foco e
+  o post selecionado/visível** (destaque violeta + rolagem até o preview;
+  post já aprovado, fora da fila, abre no preview mesmo assim) nos três
+  cenários: app fechado (URL do deep link), app aberto em outra seção ou
+  em segundo plano (o service worker avisa a página por `postMessage` com
+  confirmação — `WindowClient.navigate()` no web app do iOS não navegava
+  e o gestor ficava na seção anterior, ex.: Configurações; sem
+  confirmação, `navigate()` é a reserva) e sem login (destino preservado
+  em `/login?next=…`, cai no post após entrar). Sem SQL novo. Depois de
+  publicar, fechar e reabrir o web app uma vez garante service worker e
+  página novos no aparelho.

@@ -328,6 +328,10 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .queue-card{background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:14px;
   display:grid;gap:8px;text-align:left;width:100%;color:var(--text)}
 .queue-card.selected{border-color:var(--pink)}
+/* Destaque do post aberto pelo toque na notificação push. */
+.queue-card.push-highlight{border-color:#6c5cff;box-shadow:0 0 0 3px #6c5cff33}
+.approval-preview-wrap{border-radius:24px;min-width:0}
+.approval-preview-wrap.push-highlight{box-shadow:0 0 0 3px #6c5cff55;outline:2px solid #6c5cff;outline-offset:4px}
 .approval-rule{border:1px solid #db277755;background:#db277714;color:var(--text);border-radius:16px;
   padding:12px 14px;font-size:13px;line-height:1.55;display:grid;gap:3px}
 .approval-rule strong{font-size:14px}

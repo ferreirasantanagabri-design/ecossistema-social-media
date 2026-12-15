@@ -15,6 +15,7 @@ import LogoField from '@/components/LogoField';
 import IconSettings from '@/components/IconSettings';
 import PushSettings from '@/components/PushSettings';
 import { syncPushSubscriptionSilently } from '@/lib/push';
+import { PUSH_BODY_ADJUSTMENT, PUSH_BODY_APPROVED, truncateElegant } from '@/lib/pushFormat';
 import {
   STORAGE_SETUP_SQL, analyzeCleanup, formatBytes, runCleanup,
   type CleanupAnalysis, type CleanupLink, type CleanupSummary,
@@ -646,6 +647,10 @@ export default function GestorPage() {
   const [search, setSearch] = useState('');
   const [assetKind, setAssetKind] = useState('Todos');
   const [selectedApprovalId, setSelectedApprovalId] = useState('');
+  const [approvalHighlight, setApprovalHighlight] = useState('');
+  /* Destino de deep link (push) aguardando login/dados: preservado até
+     aplicar, pra cair direto no post depois de entrar. */
+  const [pendingTarget, setPendingTarget] = useState('');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [dragOver, setDragOver] = useState('');
   const [landedId, setLandedId] = useState('');
@@ -668,6 +673,10 @@ export default function GestorPage() {
   const activityRef = useRef<Activity[] | null>(null);
   const notifOpenRef = useRef(false);
   notifOpenRef.current = notifOpen;
+  const dataRef = useRef<WorkspaceData>(EMPTY_DATA);
+  dataRef.current = data;
+  const loggedRef = useRef(false);
+  loggedRef.current = logged;
   const dragRef = useRef<null | {
     kind: 'post' | 'client'; id: string; label: string; sub: string;
     startX: number; startY: number; x: number; y: number; width: number;
@@ -692,6 +701,7 @@ export default function GestorPage() {
     activityRef.current = workspace.activity;
     setData(workspace); setLinks(approvalLinks as Array<Record<string, unknown>>);
     setDataLoaded(true);
+    return workspace;
   }, []);
 
   useEffect(() => {
@@ -809,14 +819,15 @@ export default function GestorPage() {
           ? fresh.filter((a) => NOTIFICATION_EVENTS.has(a.event) && !knownIds.has(a.id))
           : [];
         activityRef.current = fresh;
-        await load();
+        const freshData = await load();
         if (news.length && !notifOpenRef.current) {
           const first = news[0];
+          const who = freshData.clients.find((c) => c.id === first.client_id)?.name;
           setMessage(news.length > 1
-            ? `🔔 ${news.length} novidades de aprovação dos clientes. Toque no sino para ver.`
+            ? `🔔 ${news.length} novidades de aprovação dos clientes.`
             : first.event === 'post_approved'
-              ? '🔔 Um cliente aprovou um post pelo link. Toque no sino para ver.'
-              : '🔔 Um cliente solicitou ajuste pelo link. Toque no sino para ver.');
+              ? `✅ ${who ?? 'Um cliente'} — conteúdo aprovado pelo cliente através do link.`
+              : `⚠️ ${who ?? 'Um cliente'} — ajuste solicitado pelo cliente através do link.`);
         }
       } catch { /* polling silencioso: a próxima rodada tenta de novo */ }
     }
@@ -1092,7 +1103,7 @@ export default function GestorPage() {
     setView('planejamento');
   }
   function openApprovalQueue(first?: Post) {
-    if (first) setSelectedApprovalId(first.id);
+    if (first) { setSelectedApprovalId(first.id); setApprovalHighlight(first.id); }
     setView('aprovacoes');
   }
   function openActivity(item: Activity) {
@@ -1156,7 +1167,9 @@ export default function GestorPage() {
     if (post && (post.status === 'Aguardando Aprovação'
       || post.status === 'Em Revisão (Ajuste Solicitado)')) {
       setSelectedApprovalId(post.id);
+      setApprovalHighlight(post.id);
     } else if (post) {
+      setApprovalHighlight('');
       setPreviewPost(post);
     }
   }
@@ -1167,45 +1180,139 @@ export default function GestorPage() {
     const postTitle = post?.title ?? (item.event === 'post_approved' ? item.detail : null);
     if (item.event === 'post_approved') {
       return {
-        title: postTitle ? `${who} aprovou o post “${postTitle}”` : `${who} aprovou um post`,
-        detail: 'Aprovação feita pelo cliente no Link Mágico.',
+        title: who,
+        detail: postTitle
+          ? `${PUSH_BODY_APPROVED} · “${truncateElegant(postTitle, 60)}”`
+          : PUSH_BODY_APPROVED,
       };
     }
+    const comment = item.detail?.trim();
     return {
-      title: postTitle ? `${who} solicitou ajuste em “${postTitle}”` : `${who} solicitou um ajuste`,
-      detail: item.detail ? `“${item.detail.length > 140 ? `${item.detail.slice(0, 140)}…` : item.detail}”` : 'Ajuste solicitado pelo cliente no Link Mágico.',
+      title: who,
+      detail: comment
+        ? `${PUSH_BODY_ADJUSTMENT} · “${truncateElegant(comment, 90)}”`
+        : postTitle
+          ? `${PUSH_BODY_ADJUSTMENT} · “${truncateElegant(postTitle, 60)}”`
+          : PUSH_BODY_ADJUSTMENT,
     };
   }
 
-  /* Deep link da notificação push (app fechado → toque → aqui):
-     /gestor?view=aprovacoes&post=<id>&client=<id> abre a Aprovação no
-     post certo; ?view=configuracoes vem do teste. Aplica uma vez, depois
-     que os dados carregam, e limpa a URL pra não reaplicar no refresh. */
-  const deepLinkAppliedRef = useRef(false);
-  useEffect(() => {
-    if (deepLinkAppliedRef.current || !ready || !logged || !dataLoaded) return;
-    const params = new URLSearchParams(window.location.search);
-    const targetView = params.get('view');
-    if (!targetView) { deepLinkAppliedRef.current = true; return; }
-    deepLinkAppliedRef.current = true;
-    clearAppBadge();
+  /* Deep link da notificação push: /gestor?view=aprovacoes&post=<id>
+     &client=<id> abre a Aprovação com o cliente em foco e o post
+     selecionado/visível (preview com destaque; post já aprovado, fora
+     da fila, abre no preview mesmo assim). Três cenários:
+     1. app fechado (cold start): a URL traz o destino — capturado em
+        pendingTarget, aplicado assim que há login (seção na hora) e de
+        novo com os dados carregados (foco/post certos), URL limpa;
+     2. app aberto em outra seção ou em segundo plano: o service worker
+        avisa por postMessage e aqui aplica sem recarregar, buscando os
+        dados frescos (status pode ter mudado com a decisão do cliente)
+        e reaplicando — WindowClient.navigate() no iOS não navegava e o
+        gestor ficava na seção anterior (ex.: Configurações);
+     3. sem login: o destino fica preservado e o botão Entrar leva a
+        /login?next=<destino>; após entrar, cai direto no post. */
+  function applyPushTarget(search: string, source?: WorkspaceData) {
+    const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
+    const params = new URLSearchParams(query);
     const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
       'aprovacoes', 'cofre', 'metricas', 'automacoes', 'configuracoes'];
-    if (validViews.includes(targetView as View)) setView(targetView as View);
+    const targetView = params.get('view');
     const clientId = params.get('client');
     const postId = params.get('post');
-    const client = clientId ? clientById(clientId) : undefined;
-    const post = postId ? posts.find((p) => p.id === postId) : undefined;
+    const nextView = validViews.includes(targetView as View)
+      ? targetView as View
+      : (postId || clientId ? 'aprovacoes' : null);
+    if (!nextView) return;
+    clearAppBadge();
+    const workspace = source ?? dataRef.current;
+    const post = postId ? workspace.posts.find((item) => item.id === postId) : undefined;
+    const client = clientId
+      ? workspace.clients.find((item) => item.id === clientId)
+      : post ? workspace.clients.find((item) => item.id === post.client_id) : undefined;
+    // Fecha painéis/modais que esconderiam o destino.
+    setNotifOpen(false); setMoreOpen(false); setFocusOpen(false);
+    setManualOpen(false); setPostModal(null); setClientModal(null);
+    setAssetModal(null); setMetricModal(null); setAutoModal(null);
+    setLinkModal(null); setLinkSelect(null); setPreviewPost(null);
     if (client) setFocusId(client.id);
+    else if (clientId && source) setFocusId('all');
+    setView(nextView);
     if (post && (post.status === 'Aguardando Aprovação'
       || post.status === 'Em Revisão (Ajuste Solicitado)')) {
       setSelectedApprovalId(post.id);
+      setApprovalHighlight(post.id);
     } else if (post) {
+      // Já aprovado (ou outra etapa): fora da fila, mas o preview abre.
+      setSelectedApprovalId('');
+      setApprovalHighlight('');
       setPreviewPost(post);
+    } else if (postId && source) {
+      setApprovalHighlight('');
+      setMessage('O post dessa notificação não está mais disponível.');
     }
-    window.history.replaceState(null, '', '/gestor');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, logged, dataLoaded]);
+  }
+  const applyPushTargetRef = useRef(applyPushTarget);
+  applyPushTargetRef.current = applyPushTarget;
+
+  // Cold start: captura o destino da URL uma vez.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') || params.get('post') || params.get('client')) {
+      setPendingTarget(window.location.search);
+    }
+  }, []);
+
+  // Aplica o destino pendente: seção assim que há login, foco/post
+  // quando os dados chegam; só então limpa URL e pendência.
+  useEffect(() => {
+    if (!pendingTarget || !ready || !logged) return;
+    applyPushTargetRef.current(pendingTarget, dataLoaded ? dataRef.current : undefined);
+    if (dataLoaded) {
+      setPendingTarget('');
+      window.history.replaceState(null, '', '/gestor');
+    }
+  }, [pendingTarget, ready, logged, dataLoaded]);
+
+  // App aberto/segundo plano: o SW avisa o destino por postMessage.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (!data || data.type !== 'ecossistema-push-open') return;
+      try { event.ports?.[0]?.postMessage({ type: 'ecossistema-push-open-ack' }); }
+      catch { /* sem porta, aplica do mesmo jeito */ }
+      const target = typeof data.url === 'string' && data.url.startsWith('/')
+        && !data.url.startsWith('//') ? data.url : '/gestor?view=aprovacoes';
+      const search = target.includes('?')
+        ? target.slice(target.indexOf('?')) : '?view=aprovacoes';
+      if (!loggedRef.current) { setPendingTarget(search); return; }
+      // Na hora, com o que já está na tela; depois com dados frescos.
+      applyPushTargetRef.current(search);
+      load()
+        .then((workspace) => applyPushTargetRef.current(search, workspace))
+        .catch(() => undefined);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [load]);
+
+  // Post do deep link visível: rola até o preview selecionado (no
+  // celular ele fica depois da fila) e mantém o destaque por instantes.
+  useEffect(() => {
+    if (view !== 'aprovacoes' || !approvalHighlight) return undefined;
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.querySelector('[data-approval-preview]')
+        ?? document.querySelector(
+          `[data-approval-post="${approvalHighlight.replace(/"/g, '')}"]`);
+      el?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }, 180);
+    const clearTimer = window.setTimeout(() => setApprovalHighlight(''), 4500);
+    return () => { window.clearTimeout(scrollTimer); window.clearTimeout(clearTimer); };
+  }, [view, approvalHighlight, selectedApprovalId]);
 
   /* Push: sincronização silenciosa da assinatura deste aparelho ao abrir
      o painel (nunca pede permissão) + quando o service worker avisa que
@@ -1729,9 +1836,14 @@ export default function GestorPage() {
     <span className="brand-logos-themed" role="img" aria-label="Kaules Marketing"><span className="brand-logo logo-on-dark" /><span className="brand-logo logo-on-light" /></span>
     <p className="eyebrow">Ecossistema Social Media</p>
     <h1>Área do gestor</h1>
-    <p className="muted">Faça login para abrir o ecossistema completo.</p>
+    <p className="muted">{pendingTarget
+      ? 'Faça login para abrir direto a notificação que você tocou.'
+      : 'Faça login para abrir o ecossistema completo.'}</p>
     {error ? <p className="error">{error}</p> : null}
-    <Link className="button" href="/login" style={{ marginTop: 14 }}>Entrar</Link></div></main>;
+    <Link className="button" style={{ marginTop: 14 }}
+      href={pendingTarget
+        ? `/login?next=${encodeURIComponent(`/gestor${pendingTarget}`)}`
+        : '/login'}>Entrar</Link></div></main>;
 
   const latestMetricByClient = scopedClients.map((c) => metrics.find((m) => m.client_id === c.id)).filter(Boolean) as Metric[];
   const totals = latestMetricByClient.reduce((acc, m) => ({
@@ -2839,7 +2951,8 @@ export default function GestorPage() {
                     const open = comments.filter((c) => c.post_id === post.id && !c.resolved).length;
                     return (
                       <div key={post.id} role="button" tabIndex={0}
-                        className={`queue-card ${selectedApproval?.id === post.id ? 'selected' : ''}`}
+                        data-approval-post={post.id}
+                        className={`queue-card ${selectedApproval?.id === post.id ? 'selected' : ''}${approvalHighlight === post.id ? ' push-highlight' : ''}`}
                         onClick={() => { setSelectedApprovalId(post.id); setManualOpen(false); }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
@@ -2871,7 +2984,9 @@ export default function GestorPage() {
                   })}
                 </div>
 
-                <div className="grid" style={{ gap: 14, alignContent: 'start' }}>
+                <div className={`grid approval-preview-wrap${approvalHighlight && selectedApproval?.id === approvalHighlight ? ' push-highlight' : ''}`}
+                  data-approval-preview={selectedApproval?.id || undefined}
+                  style={{ gap: 14, alignContent: 'start' }}>
                   {selectedApproval ? (<>
                     <button type="button" className="button preview-open"
                       onClick={() => setPostModal({ post: selectedApproval })}>

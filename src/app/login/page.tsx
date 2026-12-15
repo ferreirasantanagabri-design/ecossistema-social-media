@@ -19,7 +19,15 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setLoading(true); setError('');
-    try { await signIn(email.trim(), password); router.push('/gestor'); }
+    try {
+      await signIn(email.trim(), password);
+      // Deep link da notificação push: se o destino veio em ?next=
+      // (só caminho interno do gestor), cai direto nele após o login.
+      const next = new URLSearchParams(window.location.search).get('next') ?? '';
+      const safeNext = next === '/gestor' || next.startsWith('/gestor?')
+        ? next : '/gestor';
+      router.push(safeNext);
+    }
     catch (err) { setError(friendly(err instanceof Error ? err.message : 'Não foi possível entrar.')); }
     finally { setLoading(false); }
   }

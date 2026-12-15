@@ -4,6 +4,15 @@
  * o app fechado, quando o cliente aprova ou pede ajuste pelo link).
  * NÃO faz cache do app de propósito: o painel é sempre a versão atual do
  * servidor, sem risco de tela velha presa em cache.
+ *
+ * Clique na notificação (deep link): o destino é
+ * /gestor?view=aprovacoes&post=<id>&client=<id>. Com o app já aberto —
+ * inclusive em outra seção, ex. Configurações — quem navega é a própria
+ * página, avisada por postMessage: WindowClient.navigate() no web app
+ * do iOS simplesmente não navega (só o focus() acontecia, e o gestor
+ * caía/ficava na seção em que já estava). A página confirma o
+ * recebimento (ack); sem ack (página antiga sem o ouvinte), tenta o
+ * navigate() como reserva. App fechado: openWindow direto no destino.
  */
 
 self.addEventListener('install', (event) => {
@@ -16,8 +25,8 @@ self.addEventListener('activate', (event) => {
 
 function parsePayload(event) {
   const fallback = {
-    title: 'Ecossistema Social Media',
-    body: 'Você tem uma novidade de aprovação.',
+    title: 'Ecossistema',
+    body: '🔔 Novidade de aprovação.',
     url: '/gestor?view=aprovacoes',
     tag: 'ecossistema-aprovacao',
   };
@@ -27,7 +36,8 @@ function parsePayload(event) {
     return {
       title: typeof data.title === 'string' && data.title ? data.title : fallback.title,
       body: typeof data.body === 'string' && data.body ? data.body : fallback.body,
-      url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : fallback.url,
+      url: typeof data.url === 'string' && data.url.startsWith('/')
+        && !data.url.startsWith('//') ? data.url : fallback.url,
       tag: typeof data.tag === 'string' && data.tag ? data.tag : fallback.tag,
     };
   } catch (e) {
@@ -57,10 +67,34 @@ self.addEventListener('push', (event) => {
   })());
 });
 
+/* Avisa a janela aberta do destino e espera o ack da página. Resolve
+ * true se a página confirmou que vai navegar (gestor aplica na hora,
+ * sem recarregar); false se ninguém ouviu (página antiga). */
+function notifyWindow(client, targetPath) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (value) => { if (!settled) { settled = true; resolve(value); } };
+    try {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => done(true);
+      client.postMessage(
+        { type: 'ecossistema-push-open', url: targetPath },
+        [channel.port2],
+      );
+    } catch (e) {
+      try {
+        client.postMessage({ type: 'ecossistema-push-open', url: targetPath });
+      } catch (e2) { done(false); return; }
+    }
+    setTimeout(() => done(false), 700);
+  });
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetPath = (event.notification.data && event.notification.data.url)
-    || '/gestor?view=aprovacoes';
+  const rawPath = (event.notification.data && event.notification.data.url) || '';
+  const targetPath = typeof rawPath === 'string' && rawPath.startsWith('/')
+    && !rawPath.startsWith('//') ? rawPath : '/gestor?view=aprovacoes';
   const targetUrl = new URL(targetPath, self.location.origin).href;
   event.waitUntil((async () => {
     try {
@@ -69,14 +103,31 @@ self.addEventListener('notificationclick', (event) => {
       }
     } catch (e) { /* idem */ }
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const client of windows) {
-      const url = new URL(client.url);
-      if (url.origin !== self.location.origin) continue;
-      // App já aberto (ou em segundo plano): foca e navega pro post certo.
-      try {
-        if ('navigate' in client) await client.navigate(targetUrl);
-      } catch (e) { /* se não navegar, pelo menos foca abaixo */ }
-      return client.focus();
+    const sameOrigin = windows.filter((client) => {
+      try { return new URL(client.url).origin === self.location.origin; }
+      catch (e) { return false; }
+    });
+    if (sameOrigin.length > 0) {
+      // App aberto ou em segundo plano: prefere a janela do gestor
+      // (focada/visível primeiro), avisa o destino e foca. É a página
+      // que troca de seção — navigate() aqui era o bug no iOS.
+      const score = (client) => {
+        let value = 0;
+        try {
+          if (new URL(client.url).pathname === '/gestor') value += 4;
+        } catch (e) { /* url ilegível: sem ponto */ }
+        if (client.focused) value += 2;
+        if (client.visibilityState === 'visible') value += 1;
+        return value;
+      };
+      const client = [...sameOrigin].sort((a, b) => score(b) - score(a))[0];
+      const heard = await notifyWindow(client, targetPath);
+      if (!heard && 'navigate' in client) {
+        // Página sem o ouvinte (versão antiga ainda aberta): reserva.
+        try { await client.navigate(targetUrl); } catch (e) { /* foca abaixo */ }
+      }
+      try { await client.focus(); } catch (e) { /* já está na frente */ }
+      return undefined;
     }
     // App fechado: abre direto na Aprovação, no post da notificação.
     return self.clients.openWindow(targetUrl);
