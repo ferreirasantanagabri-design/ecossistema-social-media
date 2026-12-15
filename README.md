@@ -640,3 +640,16 @@ seletor global de cliente com Visão Agência.
   em `/login?next=…`, cai no post após entrar). Sem SQL novo. Depois de
   publicar, fechar e reabrir o web app uma vez garante service worker e
   página novos no aparelho.
+- **Contenção visual + topbar sólida (15/12/2026)** — revisão geral após
+  vídeo do Gabriel: card do calendário semanal vazava sobre a coluna
+  vizinha (badge/chip `nowrap` + filhos de grid com `min-width:auto`).
+  Agora toda trilha é `minmax(0,1fr)`, todo filho de coluna/grid pode
+  encolher e texto longo quebra (título em palavra; chip/badge em
+  qualquer ponto) — semanal, Kanban/CRM, Início, Clientes, Aprovação,
+  Cofre, Métricas, Automações, Configurações e portal auditados em
+  desktop/mobile, claro/escuro, sem overflow. A topbar virou **sólida,
+  sem `backdrop-filter`**: a translucidez+blur mostrava o conteúdo
+  rolando atrás do cabeçalho (fantasma nas trocas) e o Safari/iOS
+  borrava o topo da logo mobile nessa camada; logo desceu levemente
+  (78px, centralizada) pra sair da zona da status bar. Labels da
+  sidebar só entram com a largura assentada. Sem SQL novo.

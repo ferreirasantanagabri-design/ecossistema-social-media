@@ -2131,3 +2131,78 @@ html.theme-anim .mobile-brand-inner{
   .skeleton::after{display:none}
   .feedback-check-path{stroke-dashoffset:0}
 }
+
+/* =====================================================================
+   CONTENÇÃO (revisão geral 15/12): nenhum card vaza da coluna/grid.
+   Causa raiz do semanal/Kanban: filhos de grid/flex com min-width:auto
+   + badge/chip nowrap empurravam o card além da coluna do dia/etapa
+   (ex.: "Em Revisão (Ajuste Solicitado)" sobre a coluna vizinha).
+   Regra: toda trilha é minmax(0,1fr), todo filho pode encolher e
+   todo texto longo quebra — nada cortado, nada sobreposto.
+   ===================================================================== */
+.stage-columns{grid-template-columns:minmax(0,1fr)}
+@media(min-width:768px){.stage-columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1280px){.stage-columns.crm,.stage-columns.kanban{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1600px){.stage-columns.crm{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .stage-columns.kanban{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.mini-pipeline{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:768px){.mini-pipeline{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1280px){.mini-pipeline{grid-template-columns:repeat(9,minmax(0,1fr))}}
+.grid.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:1024px){.grid.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grid.metrics.five{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:900px){.editor-grid{grid-template-columns:minmax(0,1fr) 340px}
+  .brandbook-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .icon-settings-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.week-grid{grid-template-columns:minmax(0,1fr)}
+.week-col,.stage-col{min-width:0}
+.week-col>*,.stage-col>*{min-width:0;max-width:100%}
+.post-mini{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.post-mini>*{min-width:0;max-width:100%}
+.post-mini .title{overflow-wrap:anywhere}
+.post-mini .meta>*{min-width:0;overflow-wrap:anywhere}
+.net-chip{white-space:normal;overflow-wrap:anywhere;text-align:left}
+.comment-block{overflow-wrap:anywhere}
+.check-meta{flex-wrap:wrap;gap:2px 8px}
+.check-meta>*{min-width:0;overflow-wrap:anywhere}
+.post-foot{flex-wrap:wrap}
+.badge{white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:left}
+.kanban-client{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.client-card,.queue-card,.card,.kpi,.mini-stage,.registry-stat{min-width:0;overflow-wrap:anywhere}
+.client-card>*,.queue-card>*{min-width:0;max-width:100%}
+.green-pill{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.bar-row{grid-template-columns:minmax(86px,150px) minmax(0,1fr) auto}
+.list-row>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:860px){.list-row{grid-template-columns:minmax(0,1fr) auto}}
+.decision-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.portal-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+.registry-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:900px){.registry-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.week-chart{grid-template-columns:repeat(7,minmax(0,1fr))}
+
+/* Topbar SÓLIDA, sem backdrop-filter: a translucidez+blur fazia o
+   conteúdo rolar visível atrás do cabeçalho (fantasma nas trocas de
+   seção) e o Safari/iOS borrava o topo da logo mobile dentro dessa
+   camada (arrastar normalizava, soltar voltava o blur). Fundo sólido
+   do tema elimina os dois. Logo desce levemente (autorizado) pra
+   sair da zona da status bar translúcida do iOS. */
+.topbar{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+@media(max-width:767px){
+  .topbar{padding-top:calc(16px + env(safe-area-inset-top))}
+  .mobile-brand-inner{background:var(--bg)}
+  [data-theme='light'] .mobile-brand-inner{background:var(--bg);box-shadow:none}
+  html.has-system-icon [data-theme='light'] .mobile-brand-inner{background:#11114e}
+}
+
+/* Sidebar expandindo: label só entra quando a largura já assentou —
+   sem texto semitransparente deslizando sobre os ícones. */
+@media(min-width:1024px){
+  .sidebar:not(.collapsed) .nav-label,
+  .sidebar:not(.collapsed) .side-foot span{transition-delay:150ms,40ms}
+}
+@media(min-width:900px){.week-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
+/* Título quebra em palavra, não no meio: anywhere só onde é chip/badge */
+.post-mini .title{overflow-wrap:break-word;word-break:normal}
+.week-col .post-mini{padding:10px}
+.week-col .post-mini .title{font-size:13px}
+.week-col .drag-handle{width:22px;height:26px;font-size:14px}
