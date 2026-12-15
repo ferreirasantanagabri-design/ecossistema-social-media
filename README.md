@@ -360,12 +360,12 @@ manifest mantém o ícone Kaules padrão.
 - **Cofre & Prompts** — brandbook, logos, referências, artes por URL ou
   enviadas do aparelho (comprimidas) e prompts de IA por cliente, com busca
   e copiar.
-- **Identidade Kaules Marketing** — a logo (`public/kaules-logo.svg`,
+- **Identidade Kaules Marketing** — a logo (`public/kaules-logo-v2.svg`,
   recortada no conteúdo) é a marca padrão do sistema, discreta e
   elegante: reduzida (~136px) e sozinha no topo da barra lateral do
   desktop expandida, com respiro ao redor (sem texto “Ecossistema /
   Social Media OS”); com a barra recolhida (visualização simples),
-  entra a logo abreviada (`public/kaules-logo-abreviada.svg`, símbolo
+  entra a logo abreviada (`public/kaules-logo-abreviada-v2.svg`, símbolo
   K, ~38px centralizada na área estreita, crossfade suave ao
   recolher/expandir; ícone personalizado vale nos dois estados),
   pequena (~78px) e centralizada
@@ -373,10 +373,13 @@ manifest mantém o ícone Kaules padrão.
   acima/abaixo e o conjunto do topo um pouco mais pra cima, sem roubar área de
   visualização — no mobile a logo acompanha o tema com crossfade
   automático, no mesmo tamanho/posição: branca no tema escuro e navy
-  (`public/kaules-logo-escura.svg`, recortada no conteúdo) direto sobre
+  (`public/kaules-logo-escura-v2.svg`, recortada no conteúdo) direto sobre
   o fundo claro, sem placa; ícone personalizado salvo continua valendo
   nos dois temas (mantendo a placa navy no claro, pois a arte enviada
-  pode ser clara) — e em placa navy reduzida no login e na página inicial.
+  pode ser clara) — e sem placa no login e na página inicial (navy no
+  claro, branca no escuro). Os arquivos levam sufixo `-v2` como
+  cache-bust (o web app/Safari servia os SVG antigos de mesmo nome) e o
+  alpha do raminho no topo do K foi reforçado sem mudar geometria/cor.
 - **Configurações → Identidade / Ícones** — dois ícones personalizados
   independentes, por upload do aparelho ou URL, com preview e restaurar
   padrão: (1) **Ícone do sistema (desktop)**, que substitui a logo
@@ -591,7 +594,7 @@ seletor global de cliente com Visão Agência.
   `supabase/schema.sql` traz a mesma seção com placeholder.
 
 - **Logo nítida + login sem placa + animações sem ghosting (15/12/2026)** —
-  os SVG da Kaules (`public/kaules-logo*.svg`) foram reconstruídos sem
+  os SVG da Kaules (`public/kaules-logo*-v2.svg`) foram reconstruídos sem
   máscara/filtro: o símbolo K + raminho era raster dentro de máscara e o
   Safari borrava/dissolvia o topo no tamanho pequeno (topo mobile). Agora o
   K é imagem RGBA direta e o texto segue vetor, mesma geometria, tamanhos e

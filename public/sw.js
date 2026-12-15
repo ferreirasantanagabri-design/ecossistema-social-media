@@ -20,7 +20,17 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    // Sem cache do app: apaga qualquer Cache Storage que uma versão
+    // antiga possa ter deixado, pra nunca servir asset velho (ex.:
+    // logo Kaules anterior ao cache-bust -v2). Sem listener de fetch,
+    // toda requisição vai direto pra rede.
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    } catch (e) { /* sem Cache Storage: nada a limpar */ }
+    await self.clients.claim();
+  })());
 });
 
 function parsePayload(event) {

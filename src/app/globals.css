@@ -1659,20 +1659,23 @@ textarea,.prompt-box{--scroll-track:transparent}
    ações, sem roubar área de visualização. O padrão é a Kaules
    recortada no conteúdo; ícone personalizado de Configurações →
    Identidade / Ícones substitui.
-   Os SVG (public/kaules-logo*.svg) foram reconstruídos sem
+   Os SVG (public/kaules-logo*-v2.svg) foram reconstruídos sem
    máscara/filtro: o original guardava o símbolo K + raminho como
    raster dentro de máscara+filtro, e o Safari rasterizava isso
    borrado no tamanho pequeno (raminho dissolvido/cortado no topo
    mobile). Agora o K é imagem RGBA direta e o texto segue vetor,
    com a mesma geometria/recorte — desenho inteiro e nítido, mesmo
-   tamanho e posição. */
+   tamanho e posição. Os nomes ganharam sufixo -v2 (cache-bust: o
+   web app/Safari servia os SVG antigos de mesmo nome) e o alpha do
+   detalhe do topo (raminho) foi reforçado sem mudar geometria/cor,
+   pra linha fina não dissolver nos 78px do mobile. */
 .brand-logo{display:block;aspect-ratio:517.5/262.5;
-  background:url('/kaules-logo.svg') center/contain no-repeat}
+  background:url('/kaules-logo-v2.svg') center/contain no-repeat}
 html.has-system-icon .brand-logo{background-image:var(--custom-system-icon)}
 .sidebar .brand{justify-content:center;padding:12px 0 8px;transition:padding .25s ease}
 /* Desktop expandido: logo completa discreta (136px). Recolhido
    (visualização simples): logo abreviada Kaules (símbolo K,
-   public/kaules-logo-abreviada.svg) centralizada na área estreita,
+   public/kaules-logo-abreviada-v2.svg) centralizada na área estreita,
    com crossfade suave ao recolher/expandir. O SVG abreviado é
    quadrado com respiro; o recorte é via background-size/position
    (conteúdo ~235×386 de 540), pois mexer no viewBox desloca a
@@ -1683,7 +1686,7 @@ html.has-system-icon .brand-logo{background-image:var(--custom-system-icon)}
 .sidebar .brand-logo{position:absolute;inset:0;width:100%;height:100%;
   transition:opacity .2s ease}
 .sidebar .brand-logo-mini{opacity:0;aspect-ratio:auto;
-  background-image:url('/kaules-logo-abreviada.svg');
+  background-image:url('/kaules-logo-abreviada-v2.svg');
   background-size:229.8% 139.9%;background-position:50.8% 42.2%}
 html.has-system-icon .sidebar .brand-logo{background-image:var(--custom-system-icon);
   background-size:contain;background-position:center}
@@ -1715,7 +1718,7 @@ html.has-system-icon .sidebar .brand-logo{background-image:var(--custom-system-i
 .brand-logos-themed .brand-logo{position:absolute;inset:0;width:100%;
   height:100%;transition:opacity 240ms ease}
 .brand-logos-themed .logo-on-light{
-  background-image:url('/kaules-logo-escura.svg');opacity:0}
+  background-image:url('/kaules-logo-escura-v2.svg');opacity:0}
 .brand-logos-themed .logo-on-dark{opacity:1}
 [data-theme='light'] .brand-logos-themed .logo-on-light{opacity:1}
 [data-theme='light'] .brand-logos-themed .logo-on-dark{opacity:0}
@@ -2072,7 +2075,7 @@ html.theme-anim .mobile-brand-inner{
 
 /* ---------- logo mobile por tema (só mobile, mesmo tamanho/posição) ----------
    Dark: logo branca atual. Light: logo navy do anexo
-   (public/kaules-logo-escura.svg), que se sustenta no fundo claro —
+   (public/kaules-logo-escura-v2.svg), que se sustenta no fundo claro —
    a placa navy sai, mantendo respiro (padding) e posição idênticos.
    Crossfade automático na troca de tema. Ícone personalizado salvo
    continua valendo nos dois temas (e mantém a placa no claro, pois a
@@ -2081,7 +2084,7 @@ html.theme-anim .mobile-brand-inner{
   .mobile-brand-logos{position:relative;display:block;width:78px;aspect-ratio:517.5/262.5}
   .mobile-brand .brand-logo{position:absolute;inset:0;width:100%;height:100%;
     transition:opacity 240ms var(--ease-soft)}
-  .mobile-brand .logo-on-light{background-image:url('/kaules-logo-escura.svg');opacity:0}
+  .mobile-brand .logo-on-light{background-image:url('/kaules-logo-escura-v2.svg');opacity:0}
   .mobile-brand .logo-on-dark{opacity:1}
   [data-theme='light'] .mobile-brand .logo-on-light{opacity:1}
   [data-theme='light'] .mobile-brand .logo-on-dark{opacity:0}

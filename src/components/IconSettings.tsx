@@ -104,7 +104,7 @@ function IconOption({ kind, title, description, appliedText, hint, onMessage }: 
         {kind === 'system' ? (
           <span className="icon-preview-system" aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={current && !broken ? current : '/kaules-logo.svg'} alt=""
+            <img src={current && !broken ? current : '/kaules-logo-v2.svg'} alt=""
               onError={() => setBroken(true)} />
           </span>
         ) : (
