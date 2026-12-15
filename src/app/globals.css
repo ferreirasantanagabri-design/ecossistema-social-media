@@ -2419,3 +2419,21 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   /* hero numa linha em 390px, como no print das 14:50 */
   .dash-hero h1{font-size:24px}
 }
+
+/* =====================================================================
+   TOPO MOBILE UM POUCO MAIS ALTO (15/12, pedido do Gabriel)
+   Rodapé voltou ao lugar após readicionar o web app; agora ele quer
+   a parte fixa do topo subindo um pouco, nos dois temas, pra ganhar
+   área de conteúdo. Respiro acima da logo: 28px -> 16px (12px de
+   padding-top + 4px internos), mantendo margem segura da status bar
+   opaca pra não reintroduzir o blur no topo da logo. Compactação
+   leve: logo->ações 10px -> 6px, fileira->busca 8px -> 6px e
+   padding inferior do header 10px -> 8px. Logo segue 78px, centro
+   exato, uma imagem só, header sólido sem backdrop-filter, scroll
+   começando abaixo do header e bottom nav colada no rodapé.
+   ===================================================================== */
+@media(max-width:767px){
+  .topbar{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:8px}
+  .mobile-brand{padding-bottom:6px}
+  .topbar-row{row-gap:6px}
+}
