@@ -299,10 +299,16 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
 - **Cofre & Prompts** — brandbook, logos, referências, artes por URL ou
   enviadas do aparelho (comprimidas) e prompts de IA por cliente, com busca
   e copiar.
+- **Identidade Kaules Marketing** — a logo (`public/kaules-logo.svg`,
+  recortada no conteúdo) é a marca padrão do sistema: grande e sozinha
+  no topo da barra lateral do desktop (sem texto “Ecossistema / Social
+  Media OS”; recolhida, cabe na largura estreita), centralizada no topo
+  do mobile acima da fileira de ações (no tema claro, sobre placa navy,
+  porque a logo é branca) e em placa navy no login e na página inicial.
 - **Configurações → Identidade / Ícones** — dois ícones personalizados
   independentes, por upload do aparelho ou URL, com preview e restaurar
-  padrão: (1) **Ícone do sistema (desktop)**, ao lado de “Ecossistema” no
-  topo da barra lateral (também no login e na página inicial), com
+  padrão: (1) **Ícone do sistema (desktop)**, que substitui a logo
+  Kaules nos lugares acima (restaurar volta pra Kaules), com
   transparência preservada e sem moldura; (2) **Ícone do web app
   (Safari)**, o apple-touch-icon ao adicionar à tela inicial (e o
   favicon), gerado quadrado 512×512 a partir da imagem. Ficam salvos

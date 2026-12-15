@@ -1503,10 +1503,10 @@ export default function GestorPage() {
   }
 
   if (!ready) return <main className="login-wrap"><div className="login-card">
-    <span className="brand-mark"><Icon name="sparkles" size={22} /></span>
+    <span className="brand-logo brand-plaque" role="img" aria-label="Kaules Marketing" />
     <p className="muted" style={{ textAlign: 'center' }}>Carregando seu ecossistema…</p></div></main>;
   if (!logged) return <main className="login-wrap"><div className="login-card">
-    <span className="brand-mark"><Icon name="sparkles" size={22} /></span>
+    <span className="brand-logo brand-plaque" role="img" aria-label="Kaules Marketing" />
     <p className="eyebrow">Ecossistema Social Media</p>
     <h1>Área do gestor</h1>
     <p className="muted">Faça login para abrir o ecossistema completo.</p>
@@ -1584,8 +1584,7 @@ export default function GestorPage() {
   return (
     <div className="app" data-theme={theme}>
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
-        <div className="brand"><span className="brand-mark"><Icon name="sparkles" size={21} /></span>
-          <div><strong>Ecossistema</strong><small>Social Media OS</small></div></div>
+        <div className="brand"><span className="brand-logo" role="img" aria-label="Kaules Marketing" /></div>
         <nav className="nav" aria-label="Módulos" ref={navListRef}>
           {orderedNav.map(([value, icon, label], index) => (
             <button key={value} data-nav-value={value}
@@ -1624,6 +1623,9 @@ export default function GestorPage() {
 
       <main className={`main ${collapsed ? 'wide' : ''}`}>
         <header className="topbar">
+          <div className="mobile-brand" aria-hidden="true">
+            <span className="mobile-brand-inner"><span className="brand-logo" /></span>
+          </div>
           <div className="topbar-row">
             <div className="focus-wrap">
               <button type="button" className="focus-pill" onClick={() => setFocusOpen(!focusOpen)}

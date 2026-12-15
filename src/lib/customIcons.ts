@@ -2,8 +2,9 @@
  *
  * Dois ícones independentes, salvos NESTE navegador/aparelho
  * (localStorage, sem SQL novo):
- *  - "system": o ícone ao lado de "Ecossistema" no topo da sidebar
- *    (e no login/página inicial, que usam o mesmo .brand-mark).
+ *  - "system": a logo grande no topo da sidebar desktop e
+ *    centralizada no topo do mobile (.brand-logo; padrão é a Kaules
+ *    Marketing de public/kaules-logo.svg, também no login/inicial).
  *    Aplicado via classe + variável CSS no <html>, então o script
  *    inline do layout já pinta certo antes do React hidratar.
  *  - "webapp": favicon + apple-touch-icon (ícone ao adicionar à tela
@@ -18,7 +19,9 @@
 export type CustomIconKind = 'system' | 'webapp';
 
 export const CUSTOM_ICON_KEYS: Record<CustomIconKind, string> = {
-  system: 'ecossistema-icon-system-v1',
+  // v2: a v1 guardava a logo quadrada com respiro; o padrão agora é a
+  // Kaules recortada (public/kaules-logo.svg) preenchendo o espaço.
+  system: 'ecossistema-icon-system-v2',
   webapp: 'ecossistema-icon-webapp-v1',
 };
 

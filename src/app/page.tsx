@@ -14,9 +14,7 @@ export default function HomePage() {
     <main className="hero">
       <div className="hero-inner">
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <div className="brand"><span className="brand-mark"><Icon name="sparkles" size={21} /></span>
-            <div><strong>Ecossistema</strong><small>Social Media OS</small></div>
-          </div>
+          <div className="brand"><span className="brand-logo brand-plaque" role="img" aria-label="Kaules Marketing" /></div>
           <Link className="button secondary small" href="/login">Entrar</Link>
         </div>
         <div style={{ marginTop: 'clamp(2.5rem,8vw,5rem)' }} className="reveal">

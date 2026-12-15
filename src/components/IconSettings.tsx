@@ -26,8 +26,8 @@ export default function IconSettings({ onMessage }: { onMessage: (text: string) 
       <div className="icon-settings-grid">
         <IconOption kind="system" onMessage={onMessage}
           title="Ícone do sistema (desktop)"
-          description="O ícone ao lado de “Ecossistema” no topo da barra lateral (também vale no login e na página inicial). PNG/WebP/SVG com fundo transparente aparece sem moldura."
-          appliedText="Ícone do sistema aplicado — olhe o topo da barra lateral." />
+          description="A logo grande no topo da barra lateral do desktop e centralizada no topo do mobile (também vale no login e na página inicial). O padrão é a logo Kaules Marketing; PNG/WebP/SVG com fundo transparente aparece sem moldura."
+          appliedText="Ícone do sistema aplicado — olhe o topo da barra lateral e do mobile." />
         <IconOption kind="webapp" onMessage={onMessage}
           title="Ícone do web app (Safari)"
           description="A imagem ao adicionar o Ecossistema à tela inicial pelo Safari (e o favicon da aba). A imagem vira quadrada 512×512 e o iOS arredonda os cantos."
@@ -103,11 +103,9 @@ function IconOption({ kind, title, description, appliedText, hint, onMessage }: 
       <div className="row icon-option-head" style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 14 }}>
         {kind === 'system' ? (
           <span className="icon-preview-system" aria-hidden="true">
-            {current && !broken
-              // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={current} alt="" onError={() => setBroken(true)} />
-              : <Icon name="sparkles" size={21} />}
-            <span><strong>Ecossistema</strong><small>Social Media OS</small></span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={current && !broken ? current : '/kaules-logo.svg'} alt=""
+              onError={() => setBroken(true)} />
           </span>
         ) : (
           <span className="icon-preview-ios" aria-hidden="true">
@@ -124,7 +122,7 @@ function IconOption({ kind, title, description, appliedText, hint, onMessage }: 
           <h3 style={{ margin: 0, fontSize: 15 }}>{title}</h3>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.55 }}>{description}</p>
           <p className="muted small" style={{ margin: '6px 0 0' }}>
-            {current ? 'Ícone personalizado em uso neste navegador.' : 'Usando o ícone padrão.'}
+            {current ? 'Ícone personalizado em uso neste navegador.' : kind === 'system' ? 'Usando a logo padrão Kaules Marketing.' : 'Usando o ícone padrão.'}
           </p>
         </div>
       </div>

@@ -41,7 +41,7 @@ const themeScript = `(function(){try{
 // - sistema: classe + variável CSS que troca todo .brand-mark;
 // - webapp: favicon + apple-touch-icon (tela inicial do Safari).
 const iconsScript = `(function(){try{
-  var sys=localStorage.getItem('ecossistema-icon-system-v1');
+  var sys=localStorage.getItem('ecossistema-icon-system-v2');
   if(sys){var r=document.documentElement;
     r.style.setProperty('--custom-system-icon','url("'+sys.replace(/["\\\\]/g,function(c){return encodeURIComponent(c)})+'")');
     r.classList.add('has-system-icon');}
