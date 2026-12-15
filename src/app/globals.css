@@ -2390,3 +2390,32 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 @media(min-width:1024px){
   .nav .count{transition:right 260ms var(--side-ease) 80ms,top 260ms var(--side-ease) 80ms,transform 260ms var(--side-ease) 80ms}
 }
+
+/* =====================================================================
+   RODAPÉ MOBILE COLADO + LARGURA RESTAURADA (15/12, print 15:02)
+   Regressão do container de scroll: no iPhone (web app standalone,
+   viewport-fit=cover + status bar opaca) o 100dvh fica MAIS CURTO
+   que a tela real — a .app terminava antes do rodapé e a bottom nav
+   fixa ancorava nessa altura menor, deixando uma faixa preta vazia
+   embaixo. Correção: .app fixa em inset:0 (preenche o viewport
+   visual exato, sem depender de dvh) e a bottom nav entra no fluxo
+   da coluna, como último item — colada no rodapé real, com a
+   safe-area dentro dela. A área rolável continua entre o topo fixo
+   e a nav, então a scrollbar segue começando abaixo do header.
+   Largura: volta o padding lateral de 12px do mobile (o container
+   tinha subido pra 16px) e sai o scrollbar-gutter:stable no mobile
+   (reservava largura e estreitava o conteúdo/hero).
+   ===================================================================== */
+.app{position:fixed;inset:0;height:auto}
+.app .bottom-nav{position:relative;left:auto;right:auto;bottom:auto;flex:none}
+@media(max-width:1023px){
+  .app .main{padding:0 12px}
+  .app .content-scroll{margin:0 -12px;padding:0 12px 24px;scrollbar-gutter:auto}
+}
+@media print{
+  .app{position:static;height:auto}
+}
+@media(max-width:767px){
+  /* hero numa linha em 390px, como no print das 14:50 */
+  .dash-hero h1{font-size:24px}
+}
