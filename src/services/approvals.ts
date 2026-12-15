@@ -12,10 +12,24 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 /** Gera um link novo e revoga os anteriores daquele cliente. O token puro nunca vai ao banco. */
-export async function generateApprovalLink(clientId: string, daysValid = 30): Promise<string> {
+export async function generateApprovalLink(
+  clientId: string, daysValid = 30, postIds?: string[],
+): Promise<string> {
   const supabase = getSupabaseBrowser();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('Faça login para gerar o link.');
+  const selection = postIds?.length ? [...new Set(postIds)] : null;
+  if (selection) {
+    // Confere a coluna ANTES de revogar o link atual: sem o SQL unificado
+    // rodado, nada é revogado nem gerado — só o aviso claro.
+    const { error: probeError } = await supabase.from('approval_links')
+      .select('post_ids').limit(1);
+    if (probeError) {
+      throw new Error('Para gerar link com conteúdos selecionados, rode uma vez o SQL unificado '
+        + '(ecossistema-social-media-correcao-portal.sql) no SQL Editor do Supabase. '
+        + 'Nenhum link foi revogado ou gerado.');
+    }
+  }
   const token = randomToken();
   const tokenHash = await sha256Hex(token);
   const now = new Date().toISOString();
@@ -25,6 +39,7 @@ export async function generateApprovalLink(clientId: string, daysValid = 30): Pr
   const expires = new Date(Date.now() + daysValid * 24 * 60 * 60 * 1000).toISOString();
   const { error } = await supabase.from('approval_links').insert({
     owner_id: auth.user.id, client_id: clientId, token_hash: tokenHash, expires_at: expires,
+    ...(selection ? { post_ids: selection } : {}),
   });
   if (error) throw error;
   const base = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, '');
@@ -68,7 +83,13 @@ export async function requestAdjustmentByToken(
 }
 
 export async function listApprovalLinks() {
-  const { data, error } = await getSupabaseBrowser().from('approval_links')
+  const supabase = getSupabaseBrowser();
+  const withSelection = await supabase.from('approval_links')
+    .select('id,owner_id,client_id,post_ids,expires_at,revoked_at,last_used_at,created_at,updated_at')
+    .order('created_at', { ascending: false });
+  if (!withSelection.error) return withSelection.data ?? [];
+  // Banco ainda sem a coluna post_ids (SQL unificado não rodado): lista sem ela.
+  const { data, error } = await supabase.from('approval_links')
     .select('id,owner_id,client_id,expires_at,revoked_at,last_used_at,created_at,updated_at')
     .order('created_at', { ascending: false });
   if (error) throw error;

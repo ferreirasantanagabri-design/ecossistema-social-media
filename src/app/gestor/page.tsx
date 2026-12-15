@@ -507,7 +507,9 @@ export default function GestorPage() {
   const [assetModal, setAssetModal] = useState<null | { asset?: Asset }>(null);
   const [metricModal, setMetricModal] = useState<null | { metric?: Metric }>(null);
   const [autoModal, setAutoModal] = useState<null | { automation?: Automation }>(null);
-  const [linkModal, setLinkModal] = useState<null | { client: Client; url: string }>(null);
+  const [linkModal, setLinkModal] = useState<null | { client: Client; url: string; selectedIds: string[] }>(null);
+  const [linkSelect, setLinkSelect] = useState<null | { client: Client; selected: string[] }>(null);
+  const [linkSelectError, setLinkSelectError] = useState('');
   const [previewPost, setPreviewPost] = useState<Post | null>(null);
 
   const load = useCallback(async () => {
@@ -1226,23 +1228,63 @@ export default function GestorPage() {
       load().catch(() => { /* mantém o rollback local */ });
     }
   }
-  async function openLinkModal(client: Client) {
-    setBusy(true); setError(''); setMessage('');
+  /** Conteúdos que podem entrar no link: Aguardando Aprovação (marcados por
+   *  padrão) + Revisão Interna (desmarcados; ao enviar viram Aguardando). */
+  function linkEligiblePosts(client: Client): Post[] {
+    return posts
+      .filter((post) => post.client_id === client.id
+        && (post.status === 'Aguardando Aprovação' || post.status === 'Revisão Interna'))
+      .sort((a, b) => (a.scheduled_at ?? '9999').localeCompare(b.scheduled_at ?? '9999')
+        || a.created_at.localeCompare(b.created_at));
+  }
+  function openLinkModal(client: Client, preselected?: string[]) {
+    const eligible = linkEligiblePosts(client);
+    const selected = preselected
+      ? eligible.filter((post) => preselected.includes(post.id)).map((post) => post.id)
+      : eligible.filter((post) => post.status === 'Aguardando Aprovação').map((post) => post.id);
+    setLinkSelectError('');
+    setLinkModal(null);
+    setLinkSelect({ client, selected });
+  }
+  async function confirmGenerateLink() {
+    if (!linkSelect) return;
+    const { client, selected } = linkSelect;
+    if (!selected.length) {
+      setLinkSelectError('Selecione pelo menos um conteúdo para gerar o link.');
+      return;
+    }
+    setBusy(true); setError(''); setMessage(''); setLinkSelectError('');
     try {
-      const url = await generateApprovalLink(client.id);
-      await logActivity('approval_link_generated', `Link de aprovação gerado para ${client.name}`, client.id);
+      // Gera o link vinculado à seleção primeiro (se o SQL unificado ainda
+      // não rodou, nada é revogado nem promovido — só o aviso).
+      const url = await generateApprovalLink(client.id, 30, selected);
+      const promoted = posts.filter((post) => selected.includes(post.id)
+        && post.status === 'Revisão Interna');
+      for (const post of promoted) {
+        await updatePostFields(post.id, { status: 'Aguardando Aprovação' });
+        await logActivity('post_sent_to_approval',
+          `“${post.title}” saiu da Revisão Interna para Aguardando Aprovação ao gerar o link de ${client.name}`,
+          client.id, post.id);
+      }
+      await logActivity('approval_link_generated',
+        `Link de aprovação gerado para ${client.name} com ${selected.length} conteúdo(s) selecionado(s)`,
+        client.id);
       await load();
-      setLinkModal({ client, url });
-    } catch (err) { setError(err instanceof Error ? err.message : 'Não foi possível gerar o link.'); }
-    finally { setBusy(false); }
+      setLinkSelect(null);
+      setLinkModal({ client, url, selectedIds: selected });
+    } catch (err) {
+      setLinkSelectError(err instanceof Error ? err.message : 'Não foi possível gerar o link.');
+    } finally { setBusy(false); }
   }
   function openApprovalLinkFlow() {
     setFocusOpen(false);
     if (focusClient) { openLinkModal(focusClient); return; }
     setLinkPickerOpen(true);
   }
-  function approvalText(client: Client): string {
-    const pending = posts.filter((p) => p.client_id === client.id && p.status === 'Aguardando Aprovação');
+  function approvalText(client: Client, onlyIds?: string[]): string {
+    const pending = posts.filter((p) => p.client_id === client.id
+      && p.status === 'Aguardando Aprovação'
+      && (!onlyIds || onlyIds.includes(p.id)));
     if (!pending.length) return `Olá, ${client.name}! No momento não há posts aguardando aprovação.`;
     const blocks = pending.map((p, i) => [
       `${i + 1}. ${p.title}`,
@@ -3117,6 +3159,8 @@ export default function GestorPage() {
                 || a.name.localeCompare(b.name)).map((c) => {
                 const waiting = posts.filter((post) => post.client_id === c.id
                   && post.status === 'Aguardando Aprovação').length;
+                const inReview = posts.filter((post) => post.client_id === c.id
+                  && post.status === 'Revisão Interna').length;
                 const meta = parseClientMeta(c.notes);
                 return (
                   <button key={c.id} type="button" className="link-picker-row" disabled={busy}
@@ -3130,6 +3174,7 @@ export default function GestorPage() {
                     </span>
                     <StageBadge stage={c.stage} />
                     <span className={`badge ${waiting ? 'pink' : ''}`}>{waiting} aguardando</span>
+                    {inReview ? <span className="badge amber">{inReview} em revisão</span> : null}
                   </button>
                 );
               })}
@@ -3508,10 +3553,92 @@ export default function GestorPage() {
         );
       })()}
 
+
+      {linkSelect && (() => {
+        const { client, selected } = linkSelect;
+        const eligible = linkEligiblePosts(client);
+        const toggle = (id: string) => {
+          setLinkSelectError('');
+          setLinkSelect({
+            client,
+            selected: selected.includes(id)
+              ? selected.filter((x) => x !== id)
+              : [...selected, id],
+          });
+        };
+        return (
+          <Modal wide title={`Link de Aprovação — ${client.name}`}
+            subtitle="Escolha quais conteúdos vão neste link. Só os selecionados aparecem para o cliente."
+            onClose={() => setLinkSelect(null)}>
+            <div className="form">
+              <div className="row" style={{ alignItems: 'center' }}>
+                <strong style={{ fontSize: 14 }}>
+                  {selected.length} de {eligible.length} selecionado(s)
+                </strong>
+                <span className="spacer" />
+                <button type="button" className="button ghost small" disabled={busy || !eligible.length}
+                  onClick={() => { setLinkSelectError(''); setLinkSelect({ client, selected: eligible.map((post) => post.id) }); }}>
+                  Selecionar todos</button>
+                <button type="button" className="button ghost small" disabled={busy || !selected.length}
+                  onClick={() => setLinkSelect({ client, selected: [] })}>
+                  Nenhum</button>
+              </div>
+              {eligible.length === 0 ? (
+                <div className="stage-empty">
+                  Nenhum conteúdo em “Aguardando Aprovação” ou “Revisão Interna” deste cliente.
+                  Mova um post para uma dessas etapas no Planejamento para ele poder entrar no link.
+                </div>
+              ) : (
+                <div className="link-select-list" role="group" aria-label="Conteúdos do link">
+                  {eligible.map((post) => {
+                    const checked = selected.includes(post.id);
+                    const inReview = post.status === 'Revisão Interna';
+                    return (
+                      <button key={post.id} type="button" role="checkbox" aria-checked={checked}
+                        className={`link-select-row${checked ? ' selected' : ''}`}
+                        disabled={busy} onClick={() => toggle(post.id)}>
+                        <span className="check-box" aria-hidden="true">
+                          {checked ? <Icon name="check" size={15} /> : null}
+                        </span>
+                        <span className="grow">
+                          <strong>{post.title}</strong>
+                          <small>{formatDate(post.scheduled_at)} · {networkLabel(post.network)} · {post.format}</small>
+                          {inReview ? (
+                            <small style={{ color: '#b45309', fontWeight: 700 }}>
+                              ⚠ Ainda em revisão interna — ao enviar, vira “Aguardando Aprovação” no Kanban.
+                            </small>
+                          ) : null}
+                        </span>
+                        <span className={`badge ${inReview ? 'amber' : 'pink'}`}><i />{post.status}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="muted small" style={{ margin: 0 }}>
+                Conteúdos aguardando que ficarem desmarcados <strong>não</strong> aparecem neste link.
+                Gerar um link novo revoga o anterior do cliente.
+              </p>
+              {linkSelectError ? <p className="error" role="alert">{linkSelectError}</p> : null}
+              <div className="modal-actions">
+                <button type="button" className="button ghost" disabled={busy}
+                  onClick={() => setLinkSelect(null)}>Cancelar</button>
+                <span className="spacer" />
+                <button type="button" className="button green" disabled={busy || !selected.length}
+                  onClick={confirmGenerateLink}>
+                  <Icon name="link" size={15} />
+                  {busy ? 'Gerando…' : `Gerar link com ${selected.length} selecionado(s)`}
+                </button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
+
       {linkModal && (() => {
-        const { client, url } = linkModal;
-        const pending = posts.filter((p) => p.client_id === client.id && p.status === 'Aguardando Aprovação');
-        const whatsappMessage = `Olá, ${client.name}! ✨\n\nSeus conteúdos estão prontos para aprovação. É só abrir este link no celular — sem senha:\n\n${url}\n\nLá você aprova com um toque ou pede ajuste comentando na arte. Qualquer dúvida, me chama aqui!`;
+        const { client, url, selectedIds } = linkModal;
+        const pending = posts.filter((p) => p.client_id === client.id && selectedIds.includes(p.id));
+        const whatsappMessage = `Olá, ${client.name}! ✨\n\n${pending.length} conteúdo(s) estão prontos para aprovação, cada um separado no link. É só abrir no celular — sem senha:\n\n${url}\n\nLá você aprova com um toque ou pede ajuste comentando na arte. Qualquer dúvida, me chama aqui!`;
         return (
           <Modal wide title={`Link de Aprovação — ${client.name}`}
             subtitle="Link novo gerado — o anterior foi revogado. Vale por 30 dias."
@@ -3525,20 +3652,19 @@ export default function GestorPage() {
                     {lLogo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={lLogo} alt="" /> : initials(client.name)}
                   </span>); })()}
                   <div className="grow"><strong style={{ fontSize: 14 }}>{client.name}</strong>
-                    <small>{client.handle || client.niche || 'Cliente'} · {pending.length} post(s) com status “Aguardando Aprovação”</small></div>
-                  <span className={`badge ${pending.length ? 'pink' : ''}`}>{pending.length} aguardando</span>
+                    <small>{client.handle || client.niche || 'Cliente'} · {pending.length} conteúdo(s) selecionado(s) neste link</small></div>
+                  <span className={`badge ${pending.length ? 'pink' : ''}`}>{pending.length} no link</span>
                 </header>
               </div>
               <div className={`approval-rule${pending.length ? ' ok' : ''}`}>
                 <strong>
                   {pending.length
-                    ? `${pending.length} post(s) de ${client.name} entrarão em “Para Aprovar” neste link.`
-                    : `Nenhum post de ${client.name} entrará em “Para Aprovar” neste link.`}
+                    ? `${pending.length} conteúdo(s) selecionado(s) de ${client.name} entrarão em “Para Aprovar” neste link, cada um em seu card.`
+                    : `Nenhum conteúdo selecionado de ${client.name} entrará em “Para Aprovar” neste link.`}
                 </strong>
                 <span className="muted">
-                  Só aparecem os posts deste cliente em “Aguardando Aprovação”. Ideia, Roteiro/Copy,
-                  Design/Vídeo, Revisão Interna e Em Revisão (Ajuste Solicitado) ficam de fora — se um post
-                  seu não consta, confira a etapa dele no Planejamento e mova para “Aguardando Aprovação”.
+                  Só os conteúdos que você selecionou aparecem neste link — outros posts aguardando
+                  aprovação ficam de fora até entrarem num link novo.
                 </span>
               </div>
               <label>URL única do Link Mágico (sem senha)
@@ -3547,7 +3673,7 @@ export default function GestorPage() {
               <div className="row">
                 <button className="button ghost small" onClick={() => copyText(url, 'Link copiado!')}>
                   <Icon name="copy" size={14} /> Copiar link</button>
-                <button className="button ghost small" disabled={busy} onClick={() => openLinkModal(client)}>
+                <button className="button ghost small" disabled={busy} onClick={() => openLinkModal(client, selectedIds)}>
                   Gerar novo token</button>
               </div>
               <p className="muted small" style={{ margin: 0 }}>
@@ -3558,14 +3684,14 @@ export default function GestorPage() {
                   {pending.map((p) => <li key={p.id}>{p.title} <span className="muted">· {formatDate(p.scheduled_at)}</span></li>)}
                 </ol>
               ) : (
-                <div className="stage-empty">Nenhum post aguardando aprovação deste cliente. Mova um post para “Aguardando Aprovação” no Planejamento para ele aparecer em “Para Aprovar” no portal.</div>
+                <div className="stage-empty">Nenhum conteúdo selecionado neste link.</div>
               )}
               <div className="grid two" style={{ gap: 12 }}>
                 <button className="button green" style={{ borderRadius: 16, padding: '14px 12px' }}
                   onClick={() => copyText(whatsappMessage, 'Mensagem pronta copiada! É só colar no WhatsApp.')}>
                   Copiar mensagem pronta para WhatsApp</button>
                 <button className="button" style={{ borderRadius: 16, padding: '14px 12px' }}
-                  onClick={() => copyText(approvalText(client), 'Texto de aprovação copiado!')}>
+                  onClick={() => copyText(approvalText(client, selectedIds), 'Texto de aprovação copiado!')}>
                   Copiar Texto de Aprovação para WhatsApp</button>
                 <a className="button" href={url} target="_blank" rel="noreferrer"
                   style={{ borderRadius: 16, padding: '14px 12px', background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)' }}>
@@ -3580,7 +3706,7 @@ export default function GestorPage() {
                   <label>Mensagem pronta para WhatsApp
                     <textarea className="copybox" readOnly value={whatsappMessage} /></label>
                   <label>Texto de aprovação (posts pendentes)
-                    <textarea className="copybox" readOnly value={approvalText(client)} /></label>
+                    <textarea className="copybox" readOnly value={approvalText(client, selectedIds)} /></label>
                 </div>
               </details>
             </div>

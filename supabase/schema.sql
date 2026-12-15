@@ -61,6 +61,9 @@ create table if not exists public.approval_links (
   client_id uuid not null references public.clients(id) on delete cascade,
   -- Somente o hash SHA-256 (hex) do token. O token puro só existe na URL enviada ao cliente.
   token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  -- Posts selecionados para este link. Null = link sem seleção (mostra todos
+  -- os "Aguardando Aprovação" do cliente).
+  post_ids uuid[],
   expires_at timestamptz,
   revoked_at timestamptz,
   last_used_at timestamptz,
@@ -129,6 +132,9 @@ create table if not exists public.activity (
   detail text,
   created_at timestamptz not null default now()
 );
+
+-- Bancos criados antes da seleção de conteúdos ganham a coluna aqui.
+alter table public.approval_links add column if not exists post_ids uuid[];
 
 create index if not exists clients_owner_idx on public.clients(owner_id);
 create index if not exists posts_client_status_idx on public.posts(client_id, status);
@@ -275,9 +281,13 @@ begin
       from public.clients c where c.id = v_link.client_id
     ),
     'pending', coalesce((
-      select jsonb_agg(to_jsonb(p) order by p.scheduled_at nulls last, p.created_at)
+      select jsonb_agg(to_jsonb(p) order by
+               array_position(v_link.post_ids, p.id) nulls last,
+               p.scheduled_at nulls last, p.created_at)
       from public.posts p
-      where p.client_id = v_link.client_id and p.status = 'Aguardando Aprovação'
+      where p.client_id = v_link.client_id
+        and p.status = 'Aguardando Aprovação'
+        and (v_link.post_ids is null or p.id = any (v_link.post_ids))
     ), '[]'::jsonb),
     'approved', coalesce((
       select jsonb_agg(to_jsonb(p) order by p.scheduled_at nulls last, p.created_at)
@@ -316,6 +326,7 @@ begin
    where id = p_post_id
      and client_id = v_link.client_id
      and status = 'Aguardando Aprovação'
+     and (v_link.post_ids is null or id = any (v_link.post_ids))
   returning * into v_post;
   if not found then raise exception 'POST_NOT_PENDING'; end if;
   insert into public.activity(owner_id, client_id, post_id, event, detail)
@@ -346,6 +357,7 @@ begin
    where id = p_post_id
      and client_id = v_link.client_id
      and status = 'Aguardando Aprovação'
+     and (v_link.post_ids is null or id = any (v_link.post_ids))
   returning * into v_post;
   if not found then raise exception 'POST_NOT_PENDING'; end if;
   insert into public.approval_comments(owner_id, client_id, post_id, author, body, pin_x, pin_y)

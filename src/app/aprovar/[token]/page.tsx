@@ -161,13 +161,14 @@ export default function ApprovalPage() {
               {pending.length} post(s) esperando sua decisão. Aprove em 1 clique ou solicite um
               ajuste comentando — ou marcando o ponto exato na arte.
             </p>
-            {pending.map((post) => {
+            {pending.map((post, postIndex) => {
               const postComments = bundleComments.filter((c) => c.post_id === post.id);
               const adjusting = Boolean(adjustOpen[post.id]);
               return (
-                <section key={post.id} className="approval-card">
+                <section key={post.id} className="approval-card" aria-label={`Conteúdo ${postIndex + 1} de ${pending.length}: ${post.title}`}>
                   <div>
-                    <h2 style={{ fontSize: 17 }}>{post.title}</h2>
+                    <span className="content-count">Conteúdo {postIndex + 1} de {pending.length}</span>
+                    <h2 style={{ fontSize: 17, marginTop: 8 }}>{post.title}</h2>
                     <small>{networkLabel(post.network)} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
                     <span className="badge pink" style={{ marginTop: 8 }}><i />Aguardando Aprovação</span>
                   </div>

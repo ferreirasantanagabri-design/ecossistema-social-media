@@ -1494,3 +1494,23 @@ body.drag-active *{cursor:grabbing!important}
   box-shadow:0 0 0 3px color-mix(in srgb,var(--accent2) 35%,transparent)}
 .cal-day.highlight,.week-col.highlight{outline:3px solid var(--accent2);outline-offset:-3px;
   background:color-mix(in srgb,var(--accent2) 12%,var(--surface))}
+
+/* ---------- seleção de conteúdos do link de aprovação ---------- */
+.link-select-list{display:grid;gap:8px;max-height:min(44dvh,400px);overflow-y:auto;
+  padding-right:4px;overscroll-behavior:contain}
+.link-select-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+  background:var(--surface);border:1.5px solid var(--border);border-radius:16px;padding:12px;
+  color:var(--text);transition:background .15s,border-color .15s;min-height:56px}
+.link-select-row:hover{border-color:var(--accent2)}
+.link-select-row.selected{border-color:var(--accent2);
+  background:color-mix(in srgb,var(--accent2) 9%,var(--surface))}
+.link-select-row .grow{min-width:0}
+.link-select-row strong{display:block;font-size:14px;overflow-wrap:anywhere}
+.link-select-row small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+.check-box{width:26px;height:26px;flex:none;border-radius:8px;border:2px solid var(--border);
+  display:grid;place-items:center;color:#fff;background:var(--surface);transition:all .15s}
+.link-select-row.selected .check-box{background:var(--accent2);border-color:var(--accent2)}
+.content-count{display:inline-flex;align-items:center;background:#11114e;color:#fff;
+  border-radius:999px;padding:4px 12px;font-size:11px;font-weight:800;
+  text-transform:uppercase;letter-spacing:.08em}
+.portal-body .approval-card{border-top:4px solid var(--accent2)}

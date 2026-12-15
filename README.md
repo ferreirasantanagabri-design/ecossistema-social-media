@@ -422,8 +422,18 @@ seletor global de cliente com Visão Agência.
   cliente com metadados. `supabase/schema.sql` e o SQL da logo já nascem
   corrigidos (offset 24 + extração protegida: notes malformado vira logo
   null, nunca derruba o portal). Quem já tinha rodado o SQL antigo roda uma
-  vez `supabase/correcao-portal-2026-12-15.sql` no SQL Editor — links já
-  gerados voltam a funcionar, sem gerar link novo. No front, o portal
+  vez o SQL unificado `supabase/correcao-portal-2026-12-15.sql` (arquivo
+  avulso `ecossistema-social-media-correcao-portal.sql`) no SQL Editor —
+  links já gerados voltam a funcionar, sem gerar link novo. Esse mesmo SQL
+  também libera a **seleção de conteúdos por link** (coluna
+  `approval_links.post_ids`): no modal do link dá para marcar quais posts
+  "Aguardando Aprovação" vão neste link e incluir posts em "Revisão
+  Interna" (com aviso âmbar; ao gerar, eles viram "Aguardando Aprovação"
+  no Kanban). O portal mostra em "Para Aprovar" só os selecionados, cada
+  um em seu card numerado ("Conteúdo 1 de N"), com aprovação/ajuste
+  individual. Links antigos sem seleção continuam mostrando todos os
+  aguardando. Sem o SQL rodado, gerar link com seleção avisa e não revoga
+  nem gera nada. No front, o portal
   normaliza o bundle (campo opcional ausente não quebra), tenta de novo
   automaticamente uma vez em falha temporária e mostra botão "Tentar de
   novo"; inválido/expirado/revogado continuam com mensagem própria.
