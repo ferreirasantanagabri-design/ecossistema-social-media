@@ -28,10 +28,11 @@ import {
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
-type View = 'dashboard' | 'crm' | 'planejamento' | 'aprovacoes' | 'cofre' | 'metricas' | 'automacoes' | 'configuracoes';
+type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'cofre' | 'metricas' | 'automacoes' | 'configuracoes';
 type PlanMode = 'calendario' | 'kanban' | 'lista';
 const NAV: Array<[View, string, string]> = [
-  ['dashboard', 'home', 'Início'], ['crm', 'users', 'CRM & Onboarding'],
+  ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
+  ['crm', 'kanban', 'CRM & Onboarding'],
   ['planejamento', 'calendar', 'Planejamento'], ['aprovacoes', 'clipboard', 'Aprovação'],
   ['cofre', 'folder', 'Cofre Criativo'], ['metricas', 'chart', 'Métricas & Relatórios'],
   ['automacoes', 'workflow', 'Automações'],
@@ -85,6 +86,30 @@ function relativeTime(iso: string): string {
 function isLate(post: Post): boolean {
   return Boolean(post.scheduled_at && new Date(post.scheduled_at) < new Date()
     && post.status !== 'Publicado' && post.status !== 'Aprovado' && post.status !== 'Agendado');
+}
+function AnimatedNumber({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const fromRef = useRef(value);
+  useEffect(() => {
+    const from = fromRef.current;
+    if (from === value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      fromRef.current = value; setShown(value); return;
+    }
+    const start = performance.now(); const duration = 650; let raf = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setShown(Math.round(from + (value - from) * eased));
+      if (t < 1) raf = requestAnimationFrame(tick); else fromRef.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{num(shown)}</>;
+}
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
 }
 function Modal({ title, subtitle, wide, onClose, children }: {
   title: string; subtitle?: string; wide?: boolean; onClose: () => void; children: React.ReactNode;
@@ -395,6 +420,9 @@ export default function GestorPage() {
   const [calMode, setCalMode] = useState<'mensal' | 'semanal'>('mensal');
   const [focusId, setFocusId] = useState<string>('all');
   const [focusOpen, setFocusOpen] = useState(false);
+  const [focusSearch, setFocusSearch] = useState('');
+  const [clientSearch, setClientSearch] = useState('');
+  const [clientStageFilter, setClientStageFilter] = useState('Todas');
   const [moreOpen, setMoreOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [navOrder, setNavOrder] = useState<View[]>(DEFAULT_NAV_ORDER);
@@ -459,7 +487,16 @@ export default function GestorPage() {
       const savedOrder = JSON.parse(window.localStorage.getItem(NAV_ORDER_KEY) ?? '[]');
       if (Array.isArray(savedOrder)) {
         const valid = savedOrder.filter((v): v is View => DEFAULT_NAV_ORDER.includes(v));
-        if (valid.length) setNavOrder([...valid, ...DEFAULT_NAV_ORDER.filter((v) => !valid.includes(v))]);
+        if (valid.length) {
+          const merged = [...valid];
+          DEFAULT_NAV_ORDER.forEach((value, index) => {
+            if (merged.includes(value)) return;
+            const neighbor = [...DEFAULT_NAV_ORDER.slice(0, index)].reverse()
+              .find((v) => merged.includes(v));
+            merged.splice(neighbor ? merged.indexOf(neighbor) + 1 : merged.length, 0, value);
+          });
+          setNavOrder(merged);
+        }
       }
     } catch { /* ordem salva ilegível: fica a padrão */ }
     const saved = window.localStorage.getItem('ecossistema-theme');
@@ -623,6 +660,7 @@ export default function GestorPage() {
 
   const { clients, posts, assets, metrics, automations, comments, activity } = data;
   const focusClient = focusId === 'all' ? null : clients.find((c) => c.id === focusId) ?? null;
+  const activeClients = clients.filter((c) => c.stage === 'Ativo');
   const scopedClients = focusClient ? [focusClient] : clients;
   const scopedPosts = useMemo(
     () => posts.filter((p) => focusId === 'all' || p.client_id === focusId), [posts, focusId]);
@@ -830,14 +868,19 @@ export default function GestorPage() {
     const stage = target as Client['stage'];
     if (!client || client.stage === stage) return;
     const previous = data;
+    const leftActiveFocus = focusId === client.id && client.stage === 'Ativo' && stage !== 'Ativo';
+    if (leftActiveFocus) setFocusId('all');
     setData((d) => ({ ...d, clients: d.clients.map((item) => item.id === id ? { ...item, stage } : item) }));
-    setError(''); setMessage(`${client.name} agora está em ${stage}.`);
+    setError(''); setMessage(leftActiveFocus
+      ? `${client.name} agora está em ${stage}. Como saiu de Ativo, o foco voltou para Agência / Geral — ele continua em Clientes e no CRM.`
+      : `${client.name} agora está em ${stage}.`);
     try {
       await saveClient({ ...client, stage });
       await logActivity('client_stage_changed', `${client.name} → ${stage} (arrastado no CRM)`, client.id);
       await load();
     } catch (err) {
       setData(previous);
+      if (leftActiveFocus) setFocusId(client.id);
       setMessage('');
       setError(err instanceof Error ? `Não consegui mover o cliente: ${err.message}` : 'Não consegui mover o cliente.');
     }
@@ -1139,6 +1182,45 @@ export default function GestorPage() {
   const onboardingPct = onboardingTotals.total
     ? Math.round((onboardingTotals.done / onboardingTotals.total) * 100) : 0;
   const focusMeta = focusClient ? parseClientMeta(focusClient.notes) : null;
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const next7Days = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(startOfToday); day.setDate(day.getDate() + i);
+    const count = scopedPosts.filter((post) => {
+      if (!post.scheduled_at) return false;
+      const d = new Date(post.scheduled_at);
+      return d.getFullYear() === day.getFullYear() && d.getMonth() === day.getMonth()
+        && d.getDate() === day.getDate();
+    }).length;
+    return {
+      label: i === 0 ? 'Hoje' : day.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''),
+      dayNum: day.getDate(), count,
+    };
+  });
+  const next7Max = Math.max(1, ...next7Days.map((d) => d.count));
+  const next7Total = next7Days.reduce((acc, d) => acc + d.count, 0);
+  const monthPosts = scopedPosts.filter((post) => {
+    if (!post.scheduled_at) return false;
+    const d = new Date(post.scheduled_at);
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  }).length;
+  const publishedCount = scopedPosts.filter((post) => post.status === 'Publicado').length;
+  const healthClients = (focusClient ? [focusClient] : activeClients).map((client) => {
+    const clientPosts = posts.filter((post) => post.client_id === client.id);
+    const onboarding = parseClientMeta(client.notes).onboarding;
+    const list = onboarding?.length ? onboarding : DEFAULT_ONBOARDING;
+    return {
+      client,
+      waiting: clientPosts.filter((post) => post.status === 'Aguardando Aprovação').length,
+      adjustments: clientPosts.filter((post) => post.status === 'Em Revisão (Ajuste Solicitado)').length,
+      late: clientPosts.filter(isLate).length,
+      ready: clientPosts.filter((post) => ['Aprovado', 'Agendado', 'Publicado'].includes(post.status)).length,
+      total: clientPosts.length,
+      onboardingPct: list.length ? Math.round((list.filter((i) => i.done).length / list.length) * 100) : 0,
+    };
+  }).sort((a, b) => (b.late + b.adjustments) - (a.late + a.adjustments) || b.waiting - a.waiting);
+  const todayLabel = now.toLocaleDateString('pt-BR',
+    { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <div className="app" data-theme={theme}>
@@ -1203,27 +1285,58 @@ export default function GestorPage() {
               </button>
               {focusOpen ? (
                 <div className="focus-menu" role="listbox" aria-label="Cliente em foco">
-                  <button type="button" onClick={() => { setFocusId('all'); setFocusOpen(false); }}>
+                  <button type="button" onClick={() => { setFocusId('all'); setFocusOpen(false); setFocusSearch(''); }}>
                     <span className="avatar small" style={{ background: '#11114e' }}><Icon name="briefcase" size={16} /></span>
                     <span className="grow"><strong style={{ fontSize: 14 }}>Agência / Geral</strong>
                       <small>Gargalos e prazos de todos os clientes</small></span>
+                    {!focusClient ? <Icon name="check" size={16} /> : null}
                   </button>
-                  {clients.map((c) => {
-                    const meta = parseClientMeta(c.notes);
-                    return (
-                      <button key={c.id} type="button" onClick={() => { setFocusId(c.id); setFocusOpen(false); }}>
-                        <span className={`avatar small${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: c.color }}>
-                          {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(c.name)}
-                        </span>
-                        <span className="grow"><strong style={{ fontSize: 14 }}>{c.name}</strong>
-                          <small>{[c.handle, c.niche].filter(Boolean).join(' · ') || 'Cliente'}</small></span>
-                        <StageBadge stage={c.stage} />
-                      </button>
-                    );
-                  })}
+                  <div className="focus-menu-head">
+                    <span>Clientes ativos</span>
+                    <span className="badge green"><i />{activeClients.length} ativo(s)</span>
+                  </div>
+                  {activeClients.length > 6 ? (
+                    <div className="focus-search">
+                      <Icon name="search" size={15} />
+                      <input aria-label="Buscar cliente ativo" placeholder="Buscar cliente ativo…"
+                        value={focusSearch} onChange={(e) => setFocusSearch(e.target.value)} />
+                    </div>
+                  ) : null}
+                  <div className="focus-menu-list">
+                    {activeClients
+                      .filter((c) => `${c.name} ${c.handle ?? ''} ${c.niche ?? ''}`
+                        .toLowerCase().includes(focusSearch.trim().toLowerCase()))
+                      .map((c) => {
+                        const meta = parseClientMeta(c.notes);
+                        const waiting = posts.filter((post) => post.client_id === c.id
+                          && post.status === 'Aguardando Aprovação').length;
+                        return (
+                          <button key={c.id} type="button"
+                            onClick={() => { setFocusId(c.id); setFocusOpen(false); setFocusSearch(''); }}>
+                            <span className={`avatar small${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: c.color }}>
+                              {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(c.name)}
+                            </span>
+                            <span className="grow"><strong style={{ fontSize: 14 }}>{c.name}</strong>
+                              <small>{[c.handle, c.niche].filter(Boolean).join(' · ') || 'Cliente ativo'}</small></span>
+                            {waiting ? <span className="badge pink">{waiting} aguardando</span> : null}
+                            {focusId === c.id ? <Icon name="check" size={16} /> : null}
+                          </button>
+                        );
+                      })}
+                    {activeClients.length === 0 ? (
+                      <p className="focus-menu-empty">
+                        Nenhum cliente em <strong>Ativo</strong> ainda. Leads e clientes em
+                        onboarding/produção ficam em <strong>Clientes</strong> e no CRM — aqui
+                        só entra quem está rodando.
+                      </p>
+                    ) : activeClients.every((c) => !`${c.name} ${c.handle ?? ''} ${c.niche ?? ''}`
+                      .toLowerCase().includes(focusSearch.trim().toLowerCase())) ? (
+                      <p className="focus-menu-empty">Nenhum cliente ativo com “{focusSearch}”.</p>
+                    ) : null}
+                  </div>
                   <button type="button" className="add-client"
-                    onClick={() => { setFocusOpen(false); setClientModal({}); }}>
-                    <Icon name="plus" size={16} /> Adicionar cliente
+                    onClick={() => { setFocusOpen(false); setFocusSearch(''); setView('clientes'); }}>
+                    <Icon name="users" size={16} /> Ver todos / cadastrar clientes
                   </button>
                 </div>
               ) : null}
@@ -1284,6 +1397,9 @@ export default function GestorPage() {
                 onClick={() => askDeleteClient(focusClient)}>
                 Excluir cliente
               </button>
+              {focusClient.stage !== 'Ativo' ? (
+                <span className="badge amber"><i />Etapa {focusClient.stage} — fora do seletor de ativos; gerencie em Clientes/CRM</span>
+              ) : null}
             </div>
           ) : null}
         </header>
@@ -1291,18 +1407,50 @@ export default function GestorPage() {
         <div className="content">
         {view === 'dashboard' && (
           <section className="reveal" key="dashboard">
-            <div className="section-head">
-              <div>
-                <h1>{focusClient ? `Olá! Foco em ${focusClient.name}` : 'Visão da agência'}</h1>
-                <p>{clients.length} cliente(s) no CRM · {pendingPosts.length} aguardando aprovação
-                  {userEmail ? ` · conectado como ${userEmail}` : ''}</p>
+            <div className="dash-hero">
+              <div className="dash-hero-main">
+                <p className="dash-hero-eyebrow">
+                  {todayLabel.charAt(0).toUpperCase() + todayLabel.slice(1)}
+                  {userEmail ? ` · ${userEmail}` : ''}
+                </p>
+                <h1>{greeting()}{focusClient ? `! Foco em ${focusClient.name}` : '! Visão da agência'}</h1>
+                <p className="dash-hero-sub">
+                  {focusClient
+                    ? `${pendingPosts.length} post(s) aguardando aprovação · ${next7Total} nos próximos 7 dias · onboarding ${onboardingPct}%`
+                    : `${activeClients.length} cliente(s) ativo(s) de ${clients.length} no cadastro · ${pendingPosts.length} aguardando aprovação · ${next7Total} post(s) nos próximos 7 dias`}
+                </p>
+                <div className="dash-hero-chips">
+                  <button type="button" onClick={() => setView('clientes')}>
+                    <strong><AnimatedNumber value={activeClients.length} /></strong> clientes ativos
+                  </button>
+                  <button type="button" onClick={() => setView('planejamento')}>
+                    <strong><AnimatedNumber value={monthPosts} /></strong> posts no mês
+                  </button>
+                  <button type="button" onClick={() => setView('metricas')}>
+                    <strong><AnimatedNumber value={publishedCount} /></strong> publicados
+                  </button>
+                  <button type="button" onClick={() => setView('crm')}>
+                    <strong>{onboardingPct}%</strong> onboarding
+                  </button>
+                </div>
               </div>
-              <div className="row">
-                {!hasDemo ? <button className="button ghost" disabled={busy} onClick={() => run(async () => {
-                  const created = await importDemoData(clients);
-                  return created ? `${created} cliente(s) fictícios de demonstração importados.` : 'A demonstração já estava importada.';
-                })}>Carregar demonstração</button> : null}
-                <button className="button" onClick={() => setView('planejamento')}>Abrir planejamento</button>
+              <div className="dash-hero-actions">
+                <button type="button" className="button hero-primary" disabled={busy}
+                  onClick={() => setPostModal({})}>
+                  <Icon name="plus" size={16} /> Novo post
+                </button>
+                <button type="button" className="button green" disabled={busy} onClick={openApprovalLinkFlow}>
+                  <Icon name="link" size={16} /> Gerar Link de Aprovação
+                </button>
+                <button type="button" className="button hero-ghost" onClick={() => setView('planejamento')}>
+                  Abrir planejamento
+                </button>
+                {!hasDemo ? (
+                  <button type="button" className="button hero-ghost" disabled={busy} onClick={() => run(async () => {
+                    const created = await importDemoData(clients);
+                    return created ? `${created} cliente(s) fictícios de demonstração importados.` : 'A demonstração já estava importada.';
+                  })}>Carregar demonstração</button>
+                ) : null}
               </div>
             </div>
 
@@ -1316,39 +1464,62 @@ export default function GestorPage() {
                     return `${created} cliente(s) de demonstração importados.`;
                   })}>Carregar demonstração</button></div>} />
             ) : (<>
-              <div className="grid metrics">
-                <button type="button" className="kpi" onClick={() => setView('aprovacoes')}>
-                  <small>Aguardando aprovação</small>
-                  <strong style={{ color: 'var(--pink)' }}>{pendingPosts.length}</strong>
-                  <span className="hint">{adjustmentPosts.length} ajuste(s) solicitado(s)</span>
+              <div className="grid metrics dash-kpis">
+                <button type="button" className="kpi big reveal" style={{ animationDelay: '0ms' }}
+                  onClick={() => setView('aprovacoes')}>
+                  <small style={{ color: 'var(--pink)' }}>Aguardando aprovação</small>
+                  <strong style={{ color: 'var(--pink)' }}><AnimatedNumber value={pendingPosts.length} /></strong>
+                  <span className="hint">na fila do cliente aprovar →</span>
+                  <span className="kpi-bar"><i style={{ width: `${scopedPosts.length ? Math.min(100, (pendingPosts.length / scopedPosts.length) * 100) : 0}%`, background: 'var(--pink)' }} /></span>
                 </button>
-                <button type="button" className="kpi" onClick={() => setView('planejamento')}>
-                  <small>Atrasados</small>
-                  <strong style={{ color: 'var(--red)' }}>{latePosts.length}</strong>
-                  <span className="hint">posts com data vencida no fluxo</span>
+                <button type="button" className="kpi big reveal" style={{ animationDelay: '60ms' }}
+                  onClick={() => setView('aprovacoes')}>
+                  <small style={{ color: 'var(--red)' }}>Ajustes solicitados</small>
+                  <strong style={{ color: 'var(--red)' }}><AnimatedNumber value={adjustmentPosts.length} /></strong>
+                  <span className="hint">cliente pediu mudança na peça →</span>
+                  <span className="kpi-bar"><i style={{ width: `${scopedPosts.length ? Math.min(100, (adjustmentPosts.length / scopedPosts.length) * 100) : 0}%`, background: 'var(--red)' }} /></span>
                 </button>
-                <button type="button" className="kpi" onClick={() => { setPlanMode('kanban'); setView('planejamento'); }}>
-                  <small>Gargalo atual</small>
-                  <strong style={{ color: 'var(--amber)' }}>{bottleneck?.count ?? 0}</strong>
-                  <span className="hint">em {bottleneck?.status ?? '—'}</span>
+                <button type="button" className="kpi big reveal" style={{ animationDelay: '120ms' }}
+                  onClick={() => setView('planejamento')}>
+                  <small style={{ color: 'var(--accent2)' }}>Próximos 7 dias</small>
+                  <strong style={{ color: 'var(--accent2)' }}><AnimatedNumber value={next7Total} /></strong>
+                  <span className="hint">posts com data na semana →</span>
+                  <span className="kpi-bar"><i style={{ width: `${monthPosts ? Math.min(100, (next7Total / monthPosts) * 100) : 0}%`, background: 'var(--accent2)' }} /></span>
                 </button>
-                <button type="button" className="kpi" onClick={() => setView('metricas')}>
-                  <small>Publicados (total)</small>
-                  <strong style={{ color: 'var(--green)' }}>{scopedPosts.filter((p) => p.status === 'Publicado').length}</strong>
-                  <span className="hint">alcance de {num(totals.reach)} no último mês</span>
+                <button type="button" className="kpi big reveal" style={{ animationDelay: '180ms' }}
+                  onClick={() => setView('planejamento')}>
+                  <small style={{ color: latePosts.length ? 'var(--red)' : 'var(--green)' }}>Atrasados</small>
+                  <strong style={{ color: latePosts.length ? 'var(--red)' : 'var(--green)' }}><AnimatedNumber value={latePosts.length} /></strong>
+                  <span className="hint">{latePosts.length ? 'data vencida ainda no fluxo →' : 'tudo em dia por aqui ✓'}</span>
+                  <span className="kpi-bar"><i style={{ width: `${scopedPosts.length ? Math.min(100, (latePosts.length / scopedPosts.length) * 100) : 0}%`, background: latePosts.length ? 'var(--red)' : 'var(--green)' }} /></span>
                 </button>
               </div>
+
+              {(latePosts.length > 0 || adjustmentPosts.length > 0 || (bottleneck && bottleneck.count >= 3)) ? (
+                <button type="button" className="dash-alert" onClick={() => setView('aprovacoes')}>
+                  <Icon name="zap" size={17} />
+                  <span>
+                    <strong>Atenção ao fluxo:</strong>{' '}
+                    {[latePosts.length ? `${latePosts.length} atrasado(s)` : '',
+                      adjustmentPosts.length ? `${adjustmentPosts.length} ajuste(s) esperando você` : '',
+                      bottleneck && bottleneck.count >= 3 ? `gargalo em “${bottleneck.status}” (${bottleneck.count} posts)` : '']
+                      .filter(Boolean).join(' · ')}
+                  </span>
+                  <span className="dash-alert-cta">Resolver →</span>
+                </button>
+              ) : null}
 
               <div className="home-graphs" style={{ marginTop: 20 }}>
                 <article className="card home-graph">
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-                    <h2>CRM &amp; Onboarding · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
+                    <h2>Funil de clientes · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
                     <button type="button" className="link-action violet" onClick={() => setView('crm')}>
                       Abrir CRM →
                     </button>
                   </div>
                   <p className="muted small" style={{ margin: '0 0 14px' }}>
-                    {scopedClients.length} cliente(s) no funil · onboarding {onboardingTotals.done}/{onboardingTotals.total} itens ({onboardingPct}%)
+                    {scopedClients.length} cliente(s) no funil · {activeClients.length} ativo(s) no seletor ·
+                    onboarding {onboardingTotals.done}/{onboardingTotals.total} itens ({onboardingPct}%)
                   </p>
                   <div className="graph-rows">
                     {crmCounts.map(({ stage, count }) => (
@@ -1377,22 +1548,23 @@ export default function GestorPage() {
                       <i style={{ width: `${onboardingPct}%`, background: 'var(--green)' }} />
                     </div>
                   </div>
-                  {scopedClients.length ? (
-                    <div className="chips" style={{ marginTop: 14 }}>
-                      {scopedClients.slice(0, 6).map((client) => (
-                        <button key={client.id} type="button" className="chip"
-                          onClick={() => { setFocusId(client.id); setView('crm'); }}>
-                          <span className="client-dot" style={{ background: client.color, marginTop: 0 }} />
-                          {client.name} · {client.stage}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
+                  <div className="chips" style={{ marginTop: 14 }}>
+                    <button type="button" className="chip" onClick={() => setView('clientes')}>
+                      <Icon name="users" size={14} /> Cadastro de clientes
+                    </button>
+                    {scopedClients.slice(0, 5).map((client) => (
+                      <button key={client.id} type="button" className="chip"
+                        onClick={() => { setFocusId(client.id); setView('crm'); }}>
+                        <span className="client-dot" style={{ background: client.color, marginTop: 0 }} />
+                        {client.name} · {client.stage}
+                      </button>
+                    ))}
+                  </div>
                 </article>
 
                 <article className="card home-graph">
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-                    <h2>Kanban / Pipeline editorial · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
+                    <h2>Pipeline editorial · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
                     <button type="button" className="link-action violet"
                       onClick={() => { setPlanMode('kanban'); setView('planejamento'); }}>
                       Abrir Kanban →
@@ -1401,6 +1573,7 @@ export default function GestorPage() {
                   <p className="muted small" style={{ margin: '0 0 14px' }}>
                     {scopedPosts.length} post(s) no fluxo · {pendingPosts.length} aguardando aprovação
                     {adjustmentPosts.length ? ` · ${adjustmentPosts.length} ajuste(s) solicitado(s)` : ''}
+                    {bottleneck?.count ? ` · gargalo: ${bottleneck.status}` : ''}
                   </p>
                   <div className="mini-pipeline">
                     {kanbanCounts.map(({ status, count }) => (
@@ -1423,10 +1596,37 @@ export default function GestorPage() {
               </div>
 
               <div className="dash-grid" style={{ marginTop: 20 }}>
-                <div className="grid" style={{ gap: 20 }}>
+                <div className="grid" style={{ gap: 20, alignContent: 'start' }}>
+                  <article className="card">
+                    <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                      <h2>Próximos 7 dias</h2>
+                      <button type="button" className="link-action violet" onClick={() => setView('planejamento')}>
+                        Calendário →
+                      </button>
+                    </div>
+                    <p className="muted small" style={{ margin: '0 0 16px' }}>
+                      {next7Total} post(s) com data na semana{focusClient ? ` de ${focusClient.name}` : ''}.
+                    </p>
+                    <div className="week-chart">
+                      {next7Days.map((day, i) => (
+                        <button key={i} type="button" className={`week-day${i === 0 ? ' today' : ''}`}
+                          aria-label={`${day.label} dia ${day.dayNum}: ${day.count} post(s)`}
+                          onClick={() => setView('planejamento')}>
+                          <strong>{day.count}</strong>
+                          <span className="week-bar-wrap">
+                            <span className="week-bar" style={{
+                              height: `${day.count ? Math.max(14, (day.count / next7Max) * 100) : 4}%`,
+                            }} />
+                          </span>
+                          <span className="week-label">{day.label}</span>
+                          <span className="week-num">{day.dayNum}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </article>
                   <article className="card">
                     <div className="row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
-                      <h2>Próximos prazos</h2>
+                      <h2>Próximos conteúdos</h2>
                       <button className="button ghost small" onClick={() => setView('planejamento')}>Ver planejamento</button>
                     </div>
                     {upcoming.length === 0
@@ -1436,44 +1636,93 @@ export default function GestorPage() {
                 </div>
                 <div className="grid" style={{ gap: 20, alignContent: 'start' }}>
                   <article className="card">
-                    <h2 style={{ marginBottom: 14 }}>Clientes &amp; progresso do mês</h2>
-                    <div className="grid" style={{ gap: 16 }}>
-                      {scopedClients.slice(0, 6).map((client) => {
-                        const clientPosts = posts.filter((p) => p.client_id === client.id);
-                        const ready = clientPosts.filter((p) => ['Aprovado', 'Agendado', 'Publicado'].includes(p.status)).length;
-                        const pct = clientPosts.length ? Math.round((ready / clientPosts.length) * 100) : 0;
-                        const meta = parseClientMeta(client.notes);
-                        return (
-                          <div key={client.id}>
-                            <button type="button" className="client-card" style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
-                              onClick={() => { setFocusId(client.id); setView('planejamento'); }}>
-                              <header>
-                                <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: client.color }}>
-                                  {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(client.name)}
-                                </span>
-                                <span className="grow"><strong style={{ fontSize: 14 }}>{client.name}</strong>
-                                  <small>{client.niche || client.handle || client.stage}</small></span>
-                                <StageBadge stage={client.stage} />
-                              </header>
-                              <span className="progress"><i style={{ width: `${pct}%`, background: client.color }} /></span>
-                              <small>{ready}/{clientPosts.length} posts prontos ou publicados · {pct}%</small>
-                            </button>
-                            <button className="button green wide" style={{ marginTop: 8 }} disabled={busy}
-                              onClick={() => openLinkModal(client)}>
-                              <Icon name="link" size={16} /> Gerar Link de Aprovação (WhatsApp)
-                            </button>
-                            <div className="row" style={{ marginTop: 8 }}>
-                              <button type="button" className="button ghost small"
-                                onClick={() => setClientModal({ client })}>
-                                <Icon name="pencil" size={14} /> Editar cliente</button>
-                              <button type="button" className="button danger small"
-                                onClick={() => askDeleteClient(client)}>
-                                <Icon name="trash" size={14} /> Excluir</button>
-                            </div>
-                          </div>
-                        );
-                      })}
+                    <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+                      <h2>Fila de aprovação</h2>
+                      <button type="button" className="link-action violet" onClick={() => setView('aprovacoes')}>
+                        Abrir fila →
+                      </button>
                     </div>
+                    {approvalQueue.length === 0 ? (
+                      <p className="muted" style={{ margin: 0 }}>
+                        Nenhum post esperando o cliente. Mova um post para “Aguardando Aprovação”
+                        e gere o link para ele entrar aqui.
+                      </p>
+                    ) : (
+                      <div className="grid" style={{ gap: 8 }}>
+                        {approvalQueue.slice(0, 5).map((post) => {
+                          const client = clientById(post.client_id);
+                          return (
+                            <button key={post.id} type="button" className="queue-row"
+                              onClick={() => { setSelectedApprovalId(post.id); setView('aprovacoes'); }}>
+                              <span className="client-dot" style={{ background: client?.color ?? '#11114e', marginTop: 0 }} />
+                              <span className="grow">
+                                <strong>{post.title}</strong>
+                                <small>{client?.name ?? 'Cliente'} · {formatDate(post.scheduled_at)} · {networkLabel(post.network)}</small>
+                              </span>
+                              <StatusBadge status={post.status} />
+                            </button>
+                          );
+                        })}
+                        {approvalQueue.length > 5 ? (
+                          <button type="button" className="link-action violet" style={{ justifySelf: 'start' }}
+                            onClick={() => setView('aprovacoes')}>
+                            + {approvalQueue.length - 5} na fila →
+                          </button>
+                        ) : null}
+                      </div>
+                    )}
+                  </article>
+                  <article className="card">
+                    <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+                      <h2>Saúde dos clientes {focusClient ? '' : 'ativos'}</h2>
+                      <button type="button" className="link-action violet" onClick={() => setView('clientes')}>
+                        Todos os clientes →
+                      </button>
+                    </div>
+                    {healthClients.length === 0 ? (
+                      <p className="muted" style={{ margin: 0 }}>
+                        Nenhum cliente Ativo ainda. Arraste um cliente para Ativo no CRM e ele
+                        passa a aparecer aqui e no seletor de foco.
+                      </p>
+                    ) : (
+                      <div className="grid" style={{ gap: 14 }}>
+                        {healthClients.slice(0, 6).map((h) => {
+                          const meta = parseClientMeta(h.client.notes);
+                          const pct = h.total ? Math.round((h.ready / h.total) * 100) : 0;
+                          const tone = h.late || h.adjustments ? 'var(--red)'
+                            : h.waiting ? 'var(--amber)' : 'var(--green)';
+                          return (
+                            <div key={h.client.id} className="health-row">
+                              <button type="button" className="health-main"
+                                onClick={() => { setFocusId(h.client.id); setView('planejamento'); }}>
+                                <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: h.client.color }}>
+                                  {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(h.client.name)}
+                                </span>
+                                <span className="grow">
+                                  <strong style={{ fontSize: 14 }}>
+                                    <i className="health-dot" style={{ background: tone }} />{h.client.name}
+                                  </strong>
+                                  <small>
+                                    {h.waiting} aguardando · {h.adjustments} ajuste(s) · {h.late} atrasado(s)
+                                    {' '}· onboarding {h.onboardingPct}%
+                                  </small>
+                                  <span className="progress thin" style={{ marginTop: 7 }}>
+                                    <i style={{ width: `${pct}%`, background: h.client.color }} />
+                                  </span>
+                                  <small>{h.ready}/{h.total} posts prontos ou publicados · {pct}%</small>
+                                </span>
+                              </button>
+                              <button type="button" className="icon-btn" disabled={busy}
+                                aria-label={`Gerar Link de Aprovação de ${h.client.name}`}
+                                title="Gerar Link de Aprovação (WhatsApp)"
+                                onClick={() => openLinkModal(h.client)}>
+                                <Icon name="link" size={16} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </article>
                   <article className="card">
                     <h2 style={{ marginBottom: 12 }}>Atividade recente</h2>
@@ -1484,7 +1733,7 @@ export default function GestorPage() {
                           <span className="activity-dot"><Icon name="zap" size={15} /></span>
                           <div className="grow">
                             <span style={{ fontSize: 14 }}>{item.detail || item.event}</span>
-                            <small>{item.client_id ? `${clientById(item.client_id)?.name ?? 'Cliente'} · ` : ''}{formatDate(item.created_at)}</small>
+                            <small>{item.client_id ? `${clientById(item.client_id)?.name ?? 'Cliente'} · ` : ''}{relativeTime(item.created_at)}</small>
                           </div>
                           {item.event === 'automation_alert' ? <span className="badge amber">alerta</span> : null}
                         </div>))}</div>}
@@ -1494,6 +1743,131 @@ export default function GestorPage() {
             </>)}
           </section>
         )}
+
+        {view === 'clientes' && (() => {
+          const term = clientSearch.trim().toLowerCase();
+          const visibleClients = clients.filter((c) =>
+            (clientStageFilter === 'Todas' || c.stage === clientStageFilter)
+            && (!term || `${c.name} ${c.handle ?? ''} ${c.niche ?? ''} ${parseClientMeta(c.notes).contact ?? ''}`
+              .toLowerCase().includes(term)));
+          const waitingTotal = posts.filter((post) => post.status === 'Aguardando Aprovação').length;
+          return (
+          <section className="reveal" key="clientes">
+            <div className="section-head">
+              <div><h1>Clientes</h1>
+                <p>Cadastro completo de todos os clientes e leads — o seletor “Cliente em foco” mostra só os Ativos.</p></div>
+              <button className="button" onClick={() => setClientModal({})}>
+                <Icon name="plus" size={17} /> Novo cliente</button>
+            </div>
+            <div className="registry-stats">
+              <button type="button" className="registry-stat" onClick={() => setClientStageFilter('Todas')}>
+                <strong><AnimatedNumber value={clients.length} /></strong><span>no cadastro</span>
+              </button>
+              <button type="button" className="registry-stat" onClick={() => setClientStageFilter('Ativo')}>
+                <strong style={{ color: 'var(--green)' }}><AnimatedNumber value={activeClients.length} /></strong>
+                <span>ativos (no seletor)</span>
+              </button>
+              <button type="button" className="registry-stat" onClick={() => setView('crm')}>
+                <strong style={{ color: 'var(--amber)' }}><AnimatedNumber value={clients.length - activeClients.length} /></strong>
+                <span>em outras etapas · CRM</span>
+              </button>
+              <button type="button" className="registry-stat" onClick={() => setView('aprovacoes')}>
+                <strong style={{ color: 'var(--pink)' }}><AnimatedNumber value={waitingTotal} /></strong>
+                <span>posts aguardando aprovação</span>
+              </button>
+            </div>
+            <div className="registry-toolbar">
+              <div className="search-pill registry-search">
+                <Icon name="search" size={17} />
+                <input aria-label="Buscar cliente" placeholder="Buscar por nome, @, nicho ou contato…"
+                  value={clientSearch} onChange={(e) => setClientSearch(e.target.value)} />
+              </div>
+              <label className="registry-filter">Etapa
+                <SelectControl ariaLabel="Filtrar por etapa" value={clientStageFilter}
+                  onChange={setClientStageFilter}
+                  options={[{ value: 'Todas', label: `Todas as etapas (${clients.length})` },
+                    ...CLIENT_STAGES.map((stage) => ({
+                      value: stage,
+                      label: `${stage} (${clients.filter((c) => c.stage === stage).length})`,
+                      color: STAGE_COLOR[stage],
+                    }))]} />
+              </label>
+              <span className="muted small">{visibleClients.length} de {clients.length} cliente(s)</span>
+            </div>
+            {clients.length === 0 ? (
+              <Empty title="Nenhum cliente cadastrado"
+                text="Cadastre o primeiro cliente ou lead. Quando ele chegar em Ativo no CRM, passa a aparecer no seletor Cliente em foco."
+                action={<button className="button" style={{ marginTop: 16 }} onClick={() => setClientModal({})}>Novo cliente</button>} />
+            ) : visibleClients.length === 0 ? (
+              <Empty title="Nada por aqui com esse filtro"
+                text="Nenhum cliente bate com a busca/etapa escolhida."
+                action={<button className="button ghost" style={{ marginTop: 16 }}
+                  onClick={() => { setClientSearch(''); setClientStageFilter('Todas'); }}>Limpar busca e filtro</button>} />
+            ) : (
+              <div className="registry-grid">
+                {visibleClients.map((client) => {
+                  const meta = parseClientMeta(client.notes);
+                  const onboarding = meta.onboarding?.length ? meta.onboarding : DEFAULT_ONBOARDING;
+                  const done = onboarding.filter((i) => i.done).length;
+                  const clientPosts = posts.filter((post) => post.client_id === client.id);
+                  const waiting = clientPosts.filter((post) => post.status === 'Aguardando Aprovação').length;
+                  const adjustments = clientPosts.filter((post) => post.status === 'Em Revisão (Ajuste Solicitado)').length;
+                  return (
+                    <article key={client.id} className={`client-card registry-card ${focusId === client.id ? 'selected' : ''}`}>
+                      <header>
+                        <span className={`avatar large${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: client.color }}>
+                          {meta.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" /> : initials(client.name)}
+                        </span>
+                        <div className="grow">
+                          <strong style={{ fontSize: 16 }}>{client.name}</strong>
+                          <small>{[client.handle, client.niche].filter(Boolean).join(' · ') || 'Sem @ / nicho cadastrado'}</small>
+                        </div>
+                        <StageBadge stage={client.stage} />
+                      </header>
+                      <small style={{ margin: 0 }}>
+                        {[meta.contact, meta.whatsapp, meta.email].filter(Boolean).join(' · ') || 'Contato não cadastrado'}
+                      </small>
+                      <div>
+                        <div className="row" style={{ justifyContent: 'space-between' }}>
+                          <strong style={{ fontSize: 13 }}>Onboarding</strong>
+                          <span className="muted small">{done}/{onboarding.length}</span>
+                        </div>
+                        <div className="progress" style={{ marginTop: 7 }}>
+                          <i style={{ width: `${onboarding.length ? (done / onboarding.length) * 100 : 0}%`, background: client.color }} />
+                        </div>
+                      </div>
+                      <div className="chips">
+                        <span className="badge">{clientPosts.length} post(s)</span>
+                        {waiting ? <span className="badge pink"><i />{waiting} aguardando aprovação</span> : null}
+                        {adjustments ? <span className="badge red"><i />{adjustments} ajuste(s)</span> : null}
+                        {focusId === client.id ? <span className="badge green"><i />Em foco</span> : null}
+                      </div>
+                      <div className="row">
+                        <button type="button" className="button small grow"
+                          onClick={() => { setFocusId(client.id); setView('planejamento'); }}>
+                          Abrir workspace →
+                        </button>
+                        <button type="button" className="button green small grow" disabled={busy}
+                          onClick={() => openLinkModal(client)}>
+                          <Icon name="link" size={14} /> Gerar Link de Aprovação
+                        </button>
+                      </div>
+                      <div className="row">
+                        <button type="button" className="button ghost small" onClick={() => setClientModal({ client })}>
+                          <Icon name="pencil" size={14} /> Editar</button>
+                        <button type="button" className="button ghost small" onClick={() => setView('crm')}>
+                          <Icon name="kanban" size={14} /> Ver no CRM</button>
+                        <button type="button" className="button danger small" onClick={() => askDeleteClient(client)}>
+                          <Icon name="trash" size={14} /> Excluir</button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+          );
+        })()}
 
         {view === 'crm' && (
           <section className="reveal" key="crm">
@@ -2478,7 +2852,7 @@ export default function GestorPage() {
               {value === 'aprovacoes' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
             </button>
           ))}
-        <button className={['cofre', 'metricas', 'automacoes', 'configuracoes'].includes(view) ? 'active' : ''}
+        <button className={['clientes', 'cofre', 'metricas', 'automacoes', 'configuracoes'].includes(view) ? 'active' : ''}
           onClick={() => setMoreOpen(true)}>
           <Icon name="more" size={21} />Mais
         </button>
@@ -2508,7 +2882,8 @@ export default function GestorPage() {
             </div>
           ) : (
             <div className="grid" style={{ gap: 10 }}>
-              {clients.map((c) => {
+              {[...clients].sort((a, b) => Number(b.stage === 'Ativo') - Number(a.stage === 'Ativo')
+                || a.name.localeCompare(b.name)).map((c) => {
                 const waiting = posts.filter((post) => post.client_id === c.id
                   && post.status === 'Aguardando Aprovação').length;
                 const meta = parseClientMeta(c.notes);
@@ -2522,6 +2897,7 @@ export default function GestorPage() {
                       <strong style={{ fontSize: 15 }}>{c.name}</strong>
                       <small>{[c.handle, c.niche].filter(Boolean).join(' · ') || c.stage}</small>
                     </span>
+                    <StageBadge stage={c.stage} />
                     <span className={`badge ${waiting ? 'pink' : ''}`}>{waiting} aguardando</span>
                   </button>
                 );
@@ -2534,7 +2910,7 @@ export default function GestorPage() {
       {moreOpen ? (
         <Modal title="Mais módulos" onClose={() => setMoreOpen(false)}>
           <div className="more-sheet">
-            {orderedNav.filter(([value]) => ['cofre', 'metricas', 'automacoes'].includes(value))
+            {orderedNav.filter(([value]) => ['clientes', 'cofre', 'metricas', 'automacoes'].includes(value))
               .map(([value, icon, label]) => (
               <button key={value} type="button" onClick={() => { setView(value); setMoreOpen(false); }}>
                 <Icon name={icon} size={20} /> {label}
@@ -2687,6 +3063,10 @@ export default function GestorPage() {
                     onboarding: meta.onboarding?.length ? meta.onboarding : DEFAULT_ONBOARDING,
                   }),
                 });
+                if (client && focusId === client.id && client.stage === 'Ativo' && saved.stage !== 'Ativo') {
+                  setFocusId('all');
+                  return `${saved.name} saiu de Ativo (${saved.stage}); o foco voltou para Agência / Geral. Ele continua em Clientes e no CRM.`;
+                }
                 if (!client) {
                   await logActivity('client_created', `Cliente ${saved.name} criado`, saved.id);
                   const fired = await runAutomations(automations, 'client_created',

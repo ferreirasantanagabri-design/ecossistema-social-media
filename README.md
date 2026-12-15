@@ -39,8 +39,19 @@ lido/não lido fica no navegador, sem schema novo; atualização por polling
 leve e ao voltar para a aba). Cliente pode ser editado e excluído livremente
 — excluir pede digitar o nome e mostra o que cai em cascata (posts, ativos,
 métricas, links/comentários de aprovação e automações do cliente). Na
-Início, CRM & Onboarding e Kanban/Pipeline editorial são blocos gráficos
-separados e dinâmicos, respeitando o cliente em foco. O Kanban é despoluído
+A Início é um dashboard completo: faixa hero navy/violeta com saudação e
+contexto (Agência ou cliente em foco), KPIs grandes animados (aguardando
+aprovação, ajustes, próximos 7 dias, atrasados), alerta de gargalo, funil de
+clientes e pipeline editorial em blocos gráficos separados, gráfico dos
+próximos 7 dias, fila de aprovação resumida, saúde dos clientes ativos e
+atividade recente — tudo clicável e respeitando o cliente em foco. Há uma
+seção dedicada **Clientes** (cadastro completo de todas as etapas, com busca,
+filtro por etapa, onboarding, contagens e ações; no mobile fica no menu Mais)
+e o seletor **Cliente em foco** lista exclusivamente clientes em **Ativo**
+(com contador, busca quando há muitos e atalho "Ver todos / cadastrar
+clientes"); quem está em outra etapa continua acessível em Clientes/CRM, e
+se o cliente em foco sair de Ativo o foco volta para Agência / Geral com
+aviso. O Kanban é despoluído
 (card só com o primordial: título, cliente, data e rede/formato; o resto vive
 na edição). Artes podem ser enviadas do aparelho com compressão automática
 antes do upload (máx. 1440px, WebP/JPEG mirando menos de 300 KB) para o
@@ -253,12 +264,19 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
 
 ## Módulos do gestor
 
-- **Dashboard / Visão Agência** — KPIs, blocos gráficos separados de
-  CRM & Onboarding e Kanban/Pipeline editorial, próximos conteúdos, atividade
-  recente e importação opcional de dados fictícios de demonstração (um clique,
-  sem duplicar em cliques seguintes). Sino de notificações no topo para
+- **Dashboard / Visão Agência** — hero navy/violeta com saudação/contexto,
+  KPIs grandes animados, alerta de gargalo/atrasos, funil de clientes e
+  pipeline editorial gráficos, próximos 7 dias, fila de aprovação resumida,
+  saúde dos clientes ativos, próximos conteúdos, atividade recente e
+  importação opcional de dados fictícios de demonstração (um clique, sem
+  duplicar em cliques seguintes). Sino de notificações no topo para
   aprovações/ajustes dos clientes pelo link.
-- **CRM & Clientes** — etapas Lead → Renovação, contato/WhatsApp, objetivos,
+- **Clientes** — seção dedicada de cadastro (desktop e mobile via Mais):
+  todos os clientes/leads com logo sem moldura, etapa, contato, onboarding,
+  contagem de posts/aguardando, busca, filtro por etapa e ações (novo,
+  editar, excluir com confirmação forte, abrir workspace, gerar link). O
+  seletor Cliente em foco mostra só os Ativos.
+- **CRM & Onboarding** — funil por etapas Lead → Renovação, contato/WhatsApp, objetivos,
   público, persona, tom de voz, briefing, brandbook e checklist de onboarding
   com progresso.
 - **Planejamento** — calendário mensal e semanal começando no domingo,
