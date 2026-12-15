@@ -392,8 +392,15 @@ servidor na Vercel, nunca com prefixo `NEXT_PUBLIC_` e nunca no navegador.
   fundo xadrez e botão "Remover logo". Com logo, ela aparece **sem tile
   colorido, sem borda e sem raio** (object-fit: contain sobre o fundo do
   sistema) no seletor de clientes, pill Cliente em foco, cards do CRM e do
-  dashboard, fila de aprovação, modal do link e avatar do preview; sem logo,
-  continuam as iniciais no tile colorido. No portal público a logo aparece
+  dashboard, fila de aprovação, modal do link, avatar do preview e em todo
+  seletor de cliente (editor de post, Cofre, métricas, automações — nas
+  opções do painel e no campo fechado); sem logo, continuam as iniciais no
+  tile colorido. Painéis de seletor no desktop são mais largos/respiráveis
+  (cliente ~340px, nome numa linha com @ abaixo), sem mudar o mobile.
+  **Caneta seletora de cor**: no campo Cor do cliente, o botão "Pegar cor da
+  logo" usa a EyeDropper API (Chrome/Edge) e, em qualquer navegador, tocar
+  num ponto da logo no preview amostra a cor daquele pixel (transparente
+  avisa; URL externa sem CORS mostra mensagem clara). No portal público a logo aparece
   após rodar uma vez o SQL opcional
   `ecossistema-social-media-logo-portal.sql` (ou o `supabase/schema.sql`
   atualizado); sem ele, o portal mostra a inicial.

@@ -15,7 +15,51 @@ export default function LogoField({ initialValue }: { initialValue: string }) {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [broken, setBroken] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const previewImgRef = useRef<HTMLImageElement>(null);
   const busy = stage !== '';
+
+  /** Caneta seletora universal: clica num ponto da logo e a cor daquele
+   *  pixel vai pro campo Cor do cliente (evento ouvido pelo ColorControl).
+   *  Funciona sem EyeDropper API (Safari/iPhone); logo enviada do aparelho
+   *  e SVG amostram sempre, URL externa depende do CORS da origem. */
+  async function sampleColor(event: React.MouseEvent<HTMLImageElement>) {
+    if (!value || broken) return;
+    const img = previewImgRef.current;
+    if (!img) return;
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const relX = (event.clientX - rect.left) / rect.width;
+    const relY = (event.clientY - rect.top) / rect.height;
+    try {
+      const probe = new Image();
+      if (!/^(data:|blob:)/.test(value)) probe.crossOrigin = 'anonymous';
+      await new Promise<void>((resolve, reject) => {
+        probe.onload = () => resolve();
+        probe.onerror = () => reject(new Error('load'));
+        probe.src = value;
+      });
+      const width = Math.min(probe.naturalWidth || 512, 1024);
+      const height = Math.max(1, Math.round(width * ((probe.naturalHeight || 512) / (probe.naturalWidth || 512))));
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('canvas');
+      ctx.drawImage(probe, 0, 0, width, height);
+      const x = Math.min(width - 1, Math.max(0, Math.floor(relX * width)));
+      const y = Math.min(height - 1, Math.max(0, Math.floor(relY * height)));
+      const [r, g, b, a] = ctx.getImageData(x, y, 1, 1).data;
+      if (a < 16) {
+        setError('Esse ponto da logo é transparente — clique numa parte colorida dela.');
+        return;
+      }
+      const hex = `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+      window.dispatchEvent(new CustomEvent('ecossistema:logo-color', { detail: hex }));
+      setError('');
+      setInfo(`Cor ${hex} pega da logo e aplicada no campo Cor do cliente.`);
+    } catch {
+      setError('Não consegui amostrar a cor dessa logo por URL externa (o site de origem bloqueia a leitura). Envie a logo do aparelho ou use o botão “Pegar cor da logo” no campo Cor, no Chrome/Edge.');
+    }
+  }
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -38,10 +82,12 @@ export default function LogoField({ initialValue }: { initialValue: string }) {
     <div className="logo-field">
       <span className="logo-field-label">Logo (fundo transparente)</span>
       <div className="logo-field-row">
-        <span className="logo-preview" aria-hidden="true">
+        <span className="logo-preview">
           {value && !broken
             ? /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={value} alt="" onError={() => setBroken(true)} onLoad={() => setBroken(false)} />
+              <img ref={previewImgRef} src={value} alt="" title="Toque num ponto da logo pra pegar a cor dela"
+                className="logo-sample" onClick={sampleColor}
+                onError={() => setBroken(true)} onLoad={() => setBroken(false)} />
             : <span className="muted small">sem logo</span>}
         </span>
         <div className="logo-field-controls">
@@ -69,6 +115,7 @@ export default function LogoField({ initialValue }: { initialValue: string }) {
           <span className="muted small">
             PNG, WebP ou SVG transparente aparece sem moldura no sistema.
             Sem logo, ficam as iniciais coloridas.
+            {value && !broken ? ' Dica: toque num ponto da logo pra pegar a cor dela pro cliente.' : ''}
           </span>
         </div>
       </div>

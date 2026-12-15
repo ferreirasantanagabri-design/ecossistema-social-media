@@ -18,6 +18,7 @@ const PATHS: Record<string, React.ReactNode> = {
   x: (<path d="M6 6l12 12M18 6L6 18" />),
   zap: (<path d="M13 2L4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" />),
   check: (<path d="M4 12.5l5 5L20 6.5" />),
+  pipette: (<><path d="m2 22 1.5-4.5L15 6l3 3L6.5 20.5 2 22z" /><path d="m14 4 2.5-2.5a2.1 2.1 0 0 1 3 3L17 7" /><path d="m13 7 4 4" /></>),
   pencil: (<><path d="M17 3l4 4L8 20l-5 1 1-5L17 3z" /></>),
   copy: (<><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>),
   trash: (<><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></>),

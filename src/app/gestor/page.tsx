@@ -72,6 +72,13 @@ function StageBadge({ stage }: { stage: string }) {
 function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 }
+/** Opção de seletor de cliente: logo cadastrada sem moldura ou iniciais. */
+function clientOption(c: Client) {
+  return {
+    value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined,
+    logoUrl: parseClientMeta(c.notes).logoUrl, avatarText: initials(c.name),
+  };
+}
 function brandHexes(meta: ClientMeta, fallback: string): string[] {
   const found = (meta.brandColors ?? '').match(/#[0-9a-fA-F]{3,8}/g) ?? [];
   return found.length ? [...new Set(found)].slice(0, 6) : [fallback];
@@ -244,10 +251,10 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
           onChange={(e) => set('title', e.target.value)}
           placeholder="Ex.: Carrossel — 5 erros que travam seu alcance" /></label>
         <div className="row">
-          <label>Cliente *<SelectControl ariaLabel="Cliente" required value={draft.clientId}
+          <label>Cliente *<SelectControl ariaLabel="Cliente" required panelMinWidth={340} value={draft.clientId}
             onChange={(v) => set('clientId', v)}
             options={[{ value: '', label: 'Selecione' },
-              ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
+              ...clients.map(clientOption)]} /></label>
           <label>Etapa<SelectControl ariaLabel="Etapa" value={draft.status}
             onChange={(v) => set('status', v as PostStatus)}
             options={POST_STATUSES.map((status) => ({ value: status, label: status, color: STATUS_COLOR[status] }))} /></label>
@@ -412,10 +419,10 @@ function AssetEditor({ asset, clients, focusClient, busy, onClose, onSave }: {
       onSave({ clientId, kind, title: title.trim(), content: content.trim(), url: url.trim() });
     }}>
       <div className="row">
-        <label>Cliente *<SelectControl ariaLabel="Cliente" required value={clientId}
+        <label>Cliente *<SelectControl ariaLabel="Cliente" required panelMinWidth={340} value={clientId}
           onChange={setClientId}
           options={[{ value: '', label: 'Selecione' },
-            ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
+            ...clients.map(clientOption)]} /></label>
         <label>Tipo<SelectControl ariaLabel="Tipo de ativo" value={kind} onChange={setKind}
           options={['Prompt de IA', 'Brandbook', 'Logo', 'Referência', 'Arte', 'Documento', 'Roteiro'].map((k) => ({ value: k, label: k }))} /></label>
       </div>
@@ -3362,7 +3369,7 @@ export default function GestorPage() {
                   <label>Nicho<input name="niche" defaultValue={client?.niche ?? ''} placeholder="Ex.: Estética" /></label>
                   <label>Etapa do CRM<SelectControl name="stage" ariaLabel="Etapa do CRM" defaultValue={client?.stage ?? 'Lead'}
                     options={CLIENT_STAGES.map((stage) => ({ value: stage, label: stage, color: STAGE_COLOR[stage] }))} /></label>
-                  <label style={{ flex: '0 0 150px' }}>Cor<ColorControl name="color" ariaLabel="Cor do cliente" defaultValue={client?.color ?? '#11114e'} /></label>
+                  <label style={{ flex: '0 0 150px' }}>Cor<ColorControl name="color" ariaLabel="Cor do cliente" eyedropper defaultValue={client?.color ?? '#11114e'} /></label>
                 </div>
                 <div className="row">
                   <label>Contato<input name="contact" defaultValue={meta.contact ?? ''} placeholder="Nome de quem aprova" /></label>
@@ -3487,10 +3494,10 @@ export default function GestorPage() {
               }).then(() => setMetricModal(null));
             }}>
               <div className="row">
-                <label>Cliente *<SelectControl name="clientId" ariaLabel="Cliente" required
+                <label>Cliente *<SelectControl name="clientId" ariaLabel="Cliente" required panelMinWidth={340}
                   defaultValue={metric?.client_id ?? focusClient?.id ?? clients[0]?.id ?? ''}
                   options={[{ value: '', label: 'Selecione' },
-                    ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
+                    ...clients.map(clientOption)]} /></label>
                 <label>Mês *<MonthControl name="month" ariaLabel="Mês das métricas" required defaultValue={defaultMonth} /></label>
               </div>
               <div className="row">
@@ -3536,9 +3543,9 @@ export default function GestorPage() {
                 options={AUTOMATION_TRIGGERS.map((t) => ({ value: t.value, label: t.label }))} /></label>
               <label>ENTÃO faça…<SelectControl name="action" ariaLabel="Ação da automação" defaultValue={auto?.action ?? 'schedule_approved'}
                 options={AUTOMATION_ACTIONS.map((a) => ({ value: a.value, label: a.label }))} /></label>
-              <label>Vale para<SelectControl name="clientId" ariaLabel="Cliente da automação" defaultValue={auto?.client_id ?? ''}
+              <label>Vale para<SelectControl name="clientId" ariaLabel="Cliente da automação" panelMinWidth={340} defaultValue={auto?.client_id ?? ''}
                 options={[{ value: '', label: 'Todos os clientes' },
-                  ...clients.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined }))]} /></label>
+                  ...clients.map(clientOption)]} /></label>
               <label className="checkline">
                 <input name="enabled" type="checkbox" defaultChecked={auto?.enabled ?? true} />
                 <span>Automação ativa</span>

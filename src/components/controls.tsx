@@ -4,9 +4,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './icons';
 
-export type ControlOption = { value: string; label: string; color?: string; hint?: string; icon?: string; shortLabel?: string };
+export type ControlOption = { value: string; label: string; color?: string; hint?: string; icon?: string; shortLabel?: string; logoUrl?: string; avatarText?: string };
 
-function useFloating(open: boolean, panelHeight: number, minWidth = 0) {
+function useFloating(open: boolean, panelHeight: number, minWidth = 0, desktopMinWidth = 0) {
   const anchorRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
@@ -19,7 +19,8 @@ function useFloating(open: boolean, panelHeight: number, minWidth = 0) {
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
       setTheme(anchor.closest('[data-theme]')?.getAttribute('data-theme') ?? undefined);
-      const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 24);
+      const effectiveMin = window.innerWidth >= 768 ? Math.max(minWidth, desktopMinWidth) : minWidth;
+      const width = Math.min(Math.max(rect.width, effectiveMin), window.innerWidth - 24);
       const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
       const below = window.innerHeight - rect.bottom - 12;
       const above = rect.top - 12;
@@ -37,7 +38,7 @@ function useFloating(open: boolean, panelHeight: number, minWidth = 0) {
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [open, panelHeight, minWidth]);
+  }, [open, panelHeight, minWidth, desktopMinWidth]);
 
   return { anchorRef, panelRef, style, theme };
 }
@@ -64,18 +65,35 @@ function useDismiss(open: boolean, close: () => void, refs: Array<React.RefObjec
   }, [open, close]);
 }
 
+/** Logo do cliente sem moldura (transparência preservada) ou iniciais coloridas. */
+function OptionAvatar({ option, small = false }: { option: ControlOption; small?: boolean }) {
+  if (!option.logoUrl && !option.avatarText) {
+    return option.color ? <i className="control-dot" style={{ background: option.color }} /> : null;
+  }
+  return (
+    <span className={`control-avatar${small ? ' small' : ''}${option.logoUrl ? ' has-logo' : ''}`}
+      style={option.logoUrl ? undefined : { background: option.color ?? '#11114e' }} aria-hidden="true">
+      {option.logoUrl
+        ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={option.logoUrl} alt="" />
+        : option.avatarText}
+    </span>
+  );
+}
+
 export function SelectControl({
-  name, value, defaultValue = '', onChange, options, placeholder = 'Selecione', required, ariaLabel,
+  name, value, defaultValue = '', onChange, options, placeholder = 'Selecione', required, ariaLabel, panelMinWidth = 280,
 }: {
   name?: string; value?: string; defaultValue?: string; onChange?: (value: string) => void;
   options: ControlOption[]; placeholder?: string; required?: boolean; ariaLabel?: string;
+  /** Largura mínima do painel no desktop (mobile mantém a largura do campo). */
+  panelMinWidth?: number;
 }) {
   const [inner, setInner] = useState(defaultValue);
   const current = value ?? inner;
   const [open, setOpen] = useState(false);
   const selectedIndex = Math.max(0, options.findIndex((o) => o.value === current));
   const [active, setActive] = useState(selectedIndex);
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 340);
+  const { anchorRef, panelRef, style, theme } = useFloating(open, 340, 0, panelMinWidth);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   const selected = options.find((o) => o.value === current);
 
@@ -107,7 +125,7 @@ export function SelectControl({
         aria-label={ariaLabel} onClick={() => { setActive(selectedIndex); setOpen((o) => !o); }}
         onKeyDown={onKeyDown}
       >
-        {selected?.color ? <i className="control-dot" style={{ background: selected.color }} /> : null}
+        {selected ? <OptionAvatar option={selected} small /> : null}
         <span className={`control-value${selected && selected.value !== '' ? '' : ' placeholder'}`}>
           {selected?.label ?? placeholder}
         </span>
@@ -124,8 +142,11 @@ export function SelectControl({
               onMouseEnter={() => setActive(index)}
               onClick={() => choose(option.value)}
             >
-              {option.color ? <i className="control-dot" style={{ background: option.color }} /> : null}
-              <span className="grow">{option.label}{option.hint ? <small>{option.hint}</small> : null}</span>
+              <OptionAvatar option={option} />
+              <span className="grow control-option-text">
+                <span className="control-option-label">{option.label}</span>
+                {option.hint ? <small>{option.hint}</small> : null}
+              </span>
               {option.value === current ? <Icon name="check" size={16} /> : null}
             </button>
           ))}
@@ -147,7 +168,7 @@ export function MultiSelectControl({
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 380, 260);
+  const { anchorRef, panelRef, style, theme } = useFloating(open, 380, 260, 320);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   const selected = options.filter((o) => values.includes(o.value));
   // Campo é meia largura: logos mostram quais são; texto resume sem truncar feio.
@@ -203,7 +224,10 @@ export function MultiSelectControl({
                 onClick={() => toggle(option.value)}
               >
                 {option.icon ? <Icon name={option.icon} size={17} /> : null}
-                <span className="grow">{option.label}{option.hint ? <small>{option.hint}</small> : null}</span>
+                <span className="grow control-option-text">
+                  <span className="control-option-label">{option.label}</span>
+                  {option.hint ? <small>{option.hint}</small> : null}
+                </span>
                 <span className={`control-check${isSelected ? ' on' : ''}`} aria-hidden="true">
                   {isSelected ? <Icon name="check" size={12} /> : null}
                 </span>
@@ -245,7 +269,7 @@ export function DateControl({
     const base = selected ?? new Date();
     return new Date(base.getFullYear(), base.getMonth(), 1);
   });
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 390, 300);
+  const { anchorRef, panelRef, style, theme } = useFloating(open, 390, 300, 330);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
 
   function choose(next: string) {
@@ -325,7 +349,7 @@ export function TimeControl({
   const [open, setOpen] = useState(false);
   const [manual, setManual] = useState('');
   const [manualError, setManualError] = useState('');
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 390, 220);
+  const { anchorRef, panelRef, style, theme } = useFloating(open, 390, 220, 250);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   const options = useMemo(() => Array.from({ length: 48 }, (_, i) => `${pad(Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`), []);
   const now = new Date();
@@ -409,7 +433,7 @@ export function MonthControl({
   const parsed = /^(\d{4})-(\d{2})$/.exec(current);
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(() => parsed ? Number(parsed[1]) : new Date().getFullYear());
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 330, 280);
+  const { anchorRef, panelRef, style, theme } = useFloating(open, 330, 280, 310);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   function choose(month: number) {
     const next = `${year}-${pad(month + 1)}`;
@@ -460,21 +484,55 @@ const COLOR_SWATCHES = [
 ];
 
 export function ColorControl({
-  name, value, defaultValue = '#11114e', onChange, ariaLabel = 'Cor',
+  name, value, defaultValue = '#11114e', onChange, ariaLabel = 'Cor', eyedropper = false,
 }: {
   name?: string; value?: string; defaultValue?: string; onChange?: (value: string) => void; ariaLabel?: string;
+  /** Caneta seletora: EyeDropper API + cor amostrada clicando na logo do formulário. */
+  eyedropper?: boolean;
 }) {
   const [inner, setInner] = useState(defaultValue);
   const current = value ?? inner;
   const [open, setOpen] = useState(false);
   const [hex, setHex] = useState(current);
   const [hexError, setHexError] = useState('');
-  const { anchorRef, panelRef, style, theme } = useFloating(open, 300, 250);
+  const [pickHint, setPickHint] = useState('');
+  const { anchorRef, panelRef, style, theme } = useFloating(open, 340, 250, 290);
   useDismiss(open, () => setOpen(false), [anchorRef, panelRef]);
   function choose(next: string) {
     if (value === undefined) setInner(next);
     setHex(next); setHexError('');
     onChange?.(next);
+  }
+  useEffect(() => {
+    if (!eyedropper) return;
+    function onLogoColor(event: Event) {
+      const hexValue = (event as CustomEvent<string>).detail;
+      if (/^#[0-9a-fA-F]{6}$/.test(hexValue)) { choose(hexValue.toLowerCase()); setPickHint(''); }
+    }
+    window.addEventListener('ecossistema:logo-color', onLogoColor);
+    return () => window.removeEventListener('ecossistema:logo-color', onLogoColor);
+    // choose é estável o bastante para este listener
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eyedropper, value]);
+  async function pickWithEyedropper() {
+    const EyeDropperCtor = (window as unknown as {
+      EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> };
+    }).EyeDropper;
+    if (!EyeDropperCtor) {
+      setPickHint('Neste navegador, toque num ponto da logo (em Brandbook vivo) pra pegar a cor dela.');
+      return;
+    }
+    try {
+      const result = await new EyeDropperCtor().open();
+      if (/^#[0-9a-fA-F]{6}$/.test(result.sRGBHex)) {
+        choose(result.sRGBHex.toLowerCase());
+        setPickHint('');
+        setOpen(false);
+        anchorRef.current?.focus();
+      }
+    } catch {
+      // usuário cancelou o conta-gotas (Esc) — sem erro
+    }
   }
   function applyHex() {
     const raw = hex.trim();
@@ -509,6 +567,12 @@ export function ColorControl({
               </button>
             ))}
           </div>
+          {eyedropper ? (
+            <button type="button" className="control-pick" onClick={pickWithEyedropper}>
+              <Icon name="pipette" size={16} /> Pegar cor da logo
+            </button>
+          ) : null}
+          {pickHint ? <p className="control-hint" role="status">{pickHint}</p> : null}
           <div className="time-manual">
             <input value={hex} placeholder="#11114e" aria-label="Digitar cor em hexadecimal"
               onChange={(e) => { setHex(e.target.value); setHexError(''); }}
