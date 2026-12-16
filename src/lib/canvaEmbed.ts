@@ -97,7 +97,7 @@ export type CanvaLadderPlan = {
   fallbacks: Record<string, string>;
 };
 
-export function planCanvaLadder(html: string): CanvaLadderPlan {
+export function planCanvaLadder(html: string, maxTier: 2 | 3 = 3): CanvaLadderPlan {
   const entries: Entry[] = [];
   for (const m of html.matchAll(ENTRY_RE)) {
     entries.push({
@@ -115,7 +115,10 @@ export function planCanvaLadder(html: string): CanvaLadderPlan {
     const twoX = entries[i + 1];
     if (!twoX || twoX.quality !== 'SCREEN_2X' || !sameAssetLadderStep(screen, twoX, 2.15)) continue;
     const threeX = entries[i + 2];
-    const best = threeX && threeX.quality === 'SCREEN_3X' && sameAssetLadderStep(screen, threeX, 3.2, twoX)
+    // Mobile (maxTier 2): para em SCREEN_2X — foto ~2x a variante que
+    // o iPhone receberia, com ~55% menos pixels para baixar/decodificar
+    // que a 3X (portal travado no vídeo do Gabriel, 16/12). Desktop: 3X.
+    const best = maxTier === 3 && threeX && threeX.quality === 'SCREEN_3X' && sameAssetLadderStep(screen, threeX, 3.2, twoX)
       && threeX.w >= twoX.w
       ? threeX
       : twoX;
@@ -183,7 +186,16 @@ export function upgradeCanvaLadder(html: string): CanvaLadderResult {
  *    também dispara a restauração na hora.
  * Só postMessage para a página mãe, sem ler nada dela.
  */
-export function canvaEmbedShim(fallbacks: Record<string, string>): string {
+export function canvaEmbedShim(fallbacks: Record<string, string>, mobile = false): string {
   const map = JSON.stringify(fallbacks).replace(/</g, '\\u003c');
-  return `<script>(function(){function send(t){try{parent.postMessage({type:t},'*')}catch(e){}}send('ecossistema-canva-alive');var done=false;function ready(){if(done)return;done=true;send('ecossistema-canva-ready')}if(document.readyState==='complete')setTimeout(ready,350);else addEventListener('load',function(){setTimeout(ready,350)});setTimeout(ready,6000);var fb=${map};function restore(bad,orig){try{var imgs=document.querySelectorAll('img');for(var i=0;i<imgs.length;i++){if(imgs[i].src===bad){imgs[i].removeAttribute('srcset');imgs[i].src=orig;}}}catch(e){}try{var nodes=document.querySelectorAll('image');for(var j=0;j<nodes.length;j++){var href=nodes[j].getAttribute('href')||nodes[j].getAttribute('xlink:href');if(href===bad){nodes[j].setAttribute('href',orig);nodes[j].setAttribute('xlink:href',orig);}}}catch(e){}try{var styled=document.querySelectorAll('[style]');for(var k=0;k<styled.length;k++){var bg=styled[k].style&&styled[k].style.backgroundImage;if(bg&&bg.indexOf(bad)>=0){styled[k].style.backgroundImage=bg.split(bad).join(orig);}}}catch(e){}}function arm(bad,orig){var tries=0;function sweep(){restore(bad,orig);tries++;if(tries<12)setTimeout(sweep,800);}sweep();}Object.keys(fb).forEach(function(bad){var probe=new Image();probe.onerror=function(){arm(bad,fb[bad]);};probe.src=bad;});document.addEventListener('error',function(ev){var el=ev.target;if(!el)return;var src=el.src||(el.getAttribute&&(el.getAttribute('href')||el.getAttribute('xlink:href')));if(src&&fb[src])arm(src,fb[src]);},true);})();</script>`;
+  // Mobile: ready assim que há conteúdo pintado (img/svg/canvas com
+  // tamanho), sem esperar o window load das fotos gigantes — era o
+  // "Carregando arte…" preso por ~10s. Sem probe de pré-carga das
+  // URLs reescritas (download duplicado competindo com o player);
+  // o listener de erro continua restaurando o original.
+  const readyJs = mobile
+    ? "var polls=0;function poll(){if(done)return;var el=document.querySelector('img,svg,canvas');if(el&&(el.clientWidth>40||el.getBoundingClientRect().width>40)){requestAnimationFrame(function(){setTimeout(ready,120)});return;}polls++;if(polls<25)setTimeout(poll,200);else ready();}if(document.readyState!=='loading')poll();else addEventListener('DOMContentLoaded',poll);setTimeout(ready,3500);"
+    : "if(document.readyState==='complete')setTimeout(ready,350);else addEventListener('load',function(){setTimeout(ready,350)});setTimeout(ready,6000);";
+  const probeJs = mobile ? '' : "Object.keys(fb).forEach(function(bad){var probe=new Image();probe.onerror=function(){arm(bad,fb[bad]);};probe.src=bad;});";
+  return `<script>(function(){function send(t){try{parent.postMessage({type:t},'*')}catch(e){}}send('ecossistema-canva-alive');var done=false;function ready(){if(done)return;done=true;send('ecossistema-canva-ready')}${readyJs}var fb=${map};function restore(bad,orig){try{var imgs=document.querySelectorAll('img');for(var i=0;i<imgs.length;i++){if(imgs[i].src===bad){imgs[i].removeAttribute('srcset');imgs[i].src=orig;}}}catch(e){}try{var nodes=document.querySelectorAll('image');for(var j=0;j<nodes.length;j++){var href=nodes[j].getAttribute('href')||nodes[j].getAttribute('xlink:href');if(href===bad){nodes[j].setAttribute('href',orig);nodes[j].setAttribute('xlink:href',orig);}}}catch(e){}try{var styled=document.querySelectorAll('[style]');for(var k=0;k<styled.length;k++){var bg=styled[k].style&&styled[k].style.backgroundImage;if(bg&&bg.indexOf(bad)>=0){styled[k].style.backgroundImage=bg.split(bad).join(orig);}}}catch(e){}}function arm(bad,orig){var tries=0;function sweep(){restore(bad,orig);tries++;if(tries<12)setTimeout(sweep,800);}sweep();}${probeJs}document.addEventListener('error',function(ev){var el=ev.target;if(!el)return;var src=el.src||(el.getAttribute&&(el.getAttribute('href')||el.getAttribute('xlink:href')));if(src&&fb[src])arm(src,fb[src]);},true);})();</script>`;
 }

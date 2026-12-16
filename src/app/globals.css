@@ -3047,3 +3047,43 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .canva-page{transition:opacity .01s linear}
   .art-skeleton-shimmer{animation:none}
 }
+
+/* =====================================================================
+   MOBILE ENXUTO (16/12, vídeo do Gabriel: portal/tela cheia travados)
+   TUDO aqui dentro é @media(max-width:767px) — desktop intocado.
+   - Tela cheia mobile reusa o iframe inline já carregado: a arte vira
+     fixed centrada sobre fundo preto, sem segundo pool/recarregar.
+   - Barra Aprovar/Observação NÃO aparece na tela cheia mobile
+     (tampava a arte); decisão segue no card do portal.
+   - Sem backdrop-filter/blur e sem transição de aspect-ratio no
+     mobile: repaint caro no iPhone a cada troca de rede/página.
+   ===================================================================== */
+@media(max-width:767px){
+  .phone-art{transition:none}
+  .canva-page{transition:opacity .22s ease,transform .22s cubic-bezier(.22,.61,.36,1),visibility 0s linear .22s}
+  .canva-page.is-visible{transition-delay:0s}
+  .portal *, .phone-art *{
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .art-skeleton-shimmer{animation-duration:2.2s}
+  /* tela cheia mobile reusando a arte inline */
+  .mobile-fs-backdrop{position:fixed;inset:0;background:#000;z-index:205}
+  .phone-art.mobile-fs{position:fixed;left:50%;top:50%;
+    transform:translate(-50%,-50%);z-index:210;border-radius:0;
+    width:min(100dvw,75dvh);box-shadow:0 0 0 100vmax #000}
+  .phone-art.mobile-fs.vertical{width:min(100dvw,56.25dvh)}
+  .phone-art.mobile-fs.wide{width:min(100dvw,177.78dvh)}
+  .phone-art.mobile-fs.ratio-43{width:min(100dvw,133.33dvh)}
+  .mobile-fs-placeholder{visibility:hidden;pointer-events:none}
+  .mobile-fs-head{position:fixed;z-index:220;max-width:none;
+    top:calc(env(safe-area-inset-top) + 6px);left:14px;right:8px;
+    text-shadow:0 1px 4px rgba(0,0,0,.7);pointer-events:none}
+  .mobile-fs-head .art-fullscreen-close{pointer-events:auto}
+  .mobile-fs-dots{position:fixed;z-index:220;left:50%;
+    transform:translateX(-50%);width:min(92dvw,420px);
+    bottom:calc(env(safe-area-inset-bottom) + 18px);background:transparent}
+  .mobile-fs-hint{position:fixed;z-index:220;left:16px;right:16px;
+    bottom:calc(env(safe-area-inset-bottom) + 52px);
+    text-shadow:0 1px 4px rgba(0,0,0,.75)}
+  /* barra de decisão fora da tela cheia mobile (desktop mantém) */
+  .art-fullscreen-actions{display:none!important}
+}

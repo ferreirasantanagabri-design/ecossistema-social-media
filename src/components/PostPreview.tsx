@@ -123,10 +123,12 @@ function layoutFor(network: string): Layout {
  * (origem isolada), que entrega as fotos na maior variante também no
  * celular; se ela falhar, volta sozinho para o embed direto do Canva.
  */
-function canvaProxyUrl(id: string, token: string | null): string {
+function canvaProxyUrl(id: string, token: string | null, mobile = false): string {
   // v= versiona a rota do embed: correção nova vale na hora, sem
-  // depender de cache do navegador/CDN expirar.
-  const query = `id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}&v=4`;
+  // depender de cache do navegador/CDN expirar. m=1 (só mobile):
+  // variante de foto equilibrada (SCREEN_2X) + shim de ready rápido
+  // — desktop pede exatamente a mesma URL de antes.
+  const query = `id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}&v=4${mobile ? '&m=1' : ''}`;
   if (typeof window !== 'undefined'
     && window.location.hostname === 'ecossistema-social-media.vercel.app') {
     return `https://ecossistema-social-media-embed.vercel.app/api/canva-embed?${query}`;
@@ -152,13 +154,14 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
      espaçada e pausa fora da tela/aba oculta, e card fora da tela
      nem monta iframe. Desktop mantém o pool amplo aprovado. */
   const [mobile, setMobile] = useState(false);
+  const [mobileKnown, setMobileKnown] = useState(false);
   const [inView, setInView] = useState(false);
   const [everInView, setEverInView] = useState(false);
   const [docVisible, setDocVisible] = useState(true);
   const poolRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 767px)');
-    const update = () => setMobile(query.matches);
+    const update = () => { setMobile(query.matches); setMobileKnown(true); };
     update();
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
@@ -172,7 +175,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
       const visibleNow = entries.some((e) => e.isIntersecting);
       setInView(visibleNow);
       if (visibleNow) setEverInView(true);
-    }, { rootMargin: '240px' });
+    }, { rootMargin: window.matchMedia('(max-width: 767px)').matches ? '80px' : '240px' });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -204,7 +207,15 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
     if (!mobile && knownPages && maxPage <= CANVA_PRELOAD_ALL_MAX) {
       return Array.from({ length: maxPage }, (_, i) => i + 1);
     }
-    const radius = mobile ? 1 : knownPages ? 10 : 3;
+    if (mobile) {
+      // Mobile enxuto (16/12, vídeo do Gabriel: portal travado):
+      // só a página atual + a próxima pré-carregada. ±1 mantinha 3
+      // players vivos por card (× vários cards + tela cheia) e o
+      // iPhone engasgava/recarregava. Voltar remonta sob demanda,
+      // segurando a atual visível até renderizar (sem flash).
+      return page < maxPage ? [page, page + 1] : [page];
+    }
+    const radius = knownPages ? 10 : 3;
     const targets: number[] = [];
     for (let p = Math.max(1, page - radius); p <= Math.min(maxPage, page + radius); p += 1) targets.push(p);
     return targets;
@@ -236,7 +247,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
   // remonta e só troca quando renderizar, sem tela vazia.
   useEffect(() => {
     if (!mobile) return;
-    const allowed = new Set([visible, page - 1, page, page + 1]);
+    const allowed = new Set(inView ? [visible, page, page + 1] : [visible]);
     setMountedPages((current) => {
       const next = new Set([...current].filter((p) => allowed.has(p)));
       return next.size === current.size ? current : next;
@@ -245,7 +256,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
       const next = new Set([...current].filter((p) => allowed.has(p)));
       return next.size === current.size ? current : next;
     });
-  }, [mobile, page, visible]);
+  }, [mobile, page, visible, inView]);
 
   useEffect(() => {
     if (!ready.has(visible)) return undefined;
@@ -258,7 +269,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
         if (current.has(pending[0])) return current;
         const next = new Set(current); next.add(pending[0]); return next;
       });
-    }, mobile ? 700 : 280);
+    }, mobile ? 1600 : 280);
     return () => window.clearTimeout(timer);
     // preloadQueue deriva de page/maxPage/knownPages a cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -302,9 +313,9 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
     const timer = window.setTimeout(() => {
       if (alive) markReady(visible);
       else { setFallback(true); setReady(new Set()); }
-    }, alive ? 10000 : 7000);
+    }, mobile ? (alive ? 2800 : 5000) : (alive ? 10000 : 7000));
     return () => window.clearTimeout(timer);
-  }, [fallback, ready, visible, alive, markReady]);
+  }, [fallback, ready, visible, alive, markReady, mobile]);
 
   // Pool suspenso no mobile desmontou os iframes: nada está pronto.
   useEffect(() => {
@@ -320,7 +331,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
   // janela atual ±1 (distante já desmontou acima), card que nunca
   // entrou na tela não monta iframe e pool inline suspenso atrás da
   // tela cheia desmonta tudo — memória do iPhone agradece.
-  const gated = mobile && (suspended || !everInView);
+  const gated = !mobileKnown || (mobile && (suspended || !everInView));
   const mounted = gated ? [] : [...mountedPages]
     .filter((p) => p >= 1 && p <= maxPage)
     .sort((a, b) => a - b);
@@ -332,7 +343,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
         const isVisible = p === visible;
         const src = fallback
           ? canvaEmbedUrl(designId, p, token)
-          : `${canvaProxyUrl(designId, token)}#${p}`;
+          : `${canvaProxyUrl(designId, token, mobile)}#${p}`;
         return (
           <div key={`${fallback ? 'direct' : 'proxy'}-${p}`}
             className={`canva-page${isVisible ? ' is-visible' : ''}`}
@@ -355,7 +366,12 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
               sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
               onLoad={() => {
                 // Embed direto não tem shim: load + folga de render.
+                // Mobile: load do iframe = arte renderizada; não
+                // espera o sinal do shim (que aguardava o window
+                // load com as fotos gigantes — "Carregando arte…"
+                // preso por ~10s no vídeo do Gabriel).
                 if (fallback) window.setTimeout(() => markReady(p), 900);
+                else if (mobile) window.setTimeout(() => markReady(p), 500);
               }}
             />
           </div>
@@ -401,6 +417,19 @@ export default function PostPreview({
   const [videoProgress, setVideoProgress] = useState(0);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  /* Mobile (≤767px): tela cheia REUSA o pool inline já carregado
+     (a arte vira fixed por CSS) em vez de montar um segundo pool do
+     zero — era o "Carregando arte…" de ~10s + reload no iPhone.
+     Desktop mantém o overlay/pool próprios, intocado. */
+  const [isMobile, setIsMobile] = useState(false);
+  const [artInView, setArtInView] = useState(true);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px)');
+    const update = () => setIsMobile(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   /* Supersampling do Canva pelo DPR REAL (JS): a media query
      min-resolution nem sempre dispara no Safari do iPhone, e o fator
      ficava em 2x numa tela DPR 3 — canvas menor que os pixels físicos
@@ -414,13 +443,17 @@ export default function PostPreview({
       // a foto já vem na maior variante pela rota de embed). 4x em
       // vários iframes vivos pesava na memória e o iOS recarregava
       // o web app (Gabriel, 16/12).
-      const cap = window.matchMedia('(max-width: 767px)').matches ? 3 : 4;
-      setCanvaSs(Math.min(cap, Math.max(2, Math.ceil(dpr) + 1)));
+      const mobileNow = window.matchMedia('(max-width: 767px)').matches;
+      // Mobile preview 2x (canvas ~700px + foto SCREEN_2X: nítido e
+      // leve); tela cheia mobile sobe para 3x só no resize do CSS,
+      // sem recarregar o iframe. Desktop: regra de antes.
+      if (mobileNow) { setCanvaSs(fullscreen ? 3 : 2); return; }
+      setCanvaSs(Math.min(4, Math.max(2, Math.ceil(dpr) + 1)));
     };
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
-  }, []);
+  }, [fullscreen]);
   const canvaVars = {
     '--canva-ss': canvaSs,
     '--canva-scale': 1 / canvaSs,
@@ -553,13 +586,26 @@ export default function PostPreview({
 
   // Rotação automática entre redes a cada 5s, pausada por hover/interação.
   useEffect(() => {
+    const el = artRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      setArtInView(entries.some((e) => e.isIntersecting));
+    }, { rootMargin: '60px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     if (networks.length <= 1 || reducedMotion || hover) return undefined;
+    // Mobile: não gira rede fora da tela nem na tela cheia (cada
+    // troca muda o layout e força relayout do player — engasgo).
+    if (isMobile && (fullscreen || !artInView)) return undefined;
     const delay = Math.max(ROTATE_MS, pauseUntil - Date.now());
     const timer = window.setTimeout(() => {
       setActiveIdx((idx) => (idx + 1) % networks.length);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion]);
+  }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion, isMobile, fullscreen, artInView]);
 
   // Pílula ativa sempre visível: rola só a faixa, nunca a página.
   useEffect(() => {
@@ -589,7 +635,7 @@ export default function PostPreview({
     const doc = document as Document & { webkitFullscreenElement?: Element | null };
     const request = el?.requestFullscreen?.bind(el) ?? el?.webkitRequestFullscreen?.bind(el);
     let cancelRaf: (() => void) | undefined;
-    if (el && request && !doc.fullscreenElement && !doc.webkitFullscreenElement) {
+    if (!isMobile && el && request && !doc.fullscreenElement && !doc.webkitFullscreenElement) {
       // No próximo frame o portal já está no DOM; a ativação do toque
       // ainda vale para o navegador aceitar o pedido.
       const raf = window.requestAnimationFrame(() => {
@@ -732,17 +778,17 @@ export default function PostPreview({
     </div>
   );
 
-  const artSurface = (inFullscreen: boolean) => (
+  const artSurface = (inFullscreen: boolean, reusePool = false) => (
     <>
       {/* Moldura da arte: tela toda nas redes normais; no TikTok com arte
           3:4, faixa central de 75% da tela 9:16 (barras pretas fora). */}
       <div className={`art-frame${hasRealArt ? ' has-art' : ''}`}
         style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}>
         {media.kind === 'canva' && canvaDesign ? (
-          <CanvaPool key={inFullscreen ? 'fs' : 'pv'}
+          <CanvaPool key={inFullscreen && !reusePool ? 'fs' : 'pv'}
             designId={canvaDesign.id} token={canvaDesign.token}
             page={page} maxPage={maxPage} knownPages={total > 1}
-            suspended={!inFullscreen && fullscreen} />
+            suspended={!inFullscreen && fullscreen && !isMobile} />
         ) : null}
 
         {media.kind === 'canva' && !canvaDesign ? (
@@ -1083,9 +1129,12 @@ export default function PostPreview({
           </div>
         ) : null}
 
+        {fullscreen && isMobile ? (
+          <div className={`phone-art ${ratioClass} mobile-fs-placeholder`} aria-hidden="true" />
+        ) : null}
         <div
           ref={artRef}
-          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
+          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
           style={{ ...canvaVars, background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
@@ -1102,7 +1151,7 @@ export default function PostPreview({
           onPointerUp={(e) => endGesture(e)}
           onPointerCancel={(e) => endGesture(e, true)}
         >
-          {artSurface(false)}
+          {artSurface(fullscreen && isMobile, isMobile)}
         </div>
 
         {total > 1 && !isStories && !tiktokLetterbox ? (
@@ -1186,7 +1235,43 @@ export default function PostPreview({
         </div>
       </div>
 
-      {fullscreen ? createPortal(
+      {fullscreen && isMobile ? createPortal(
+        <>
+          {/* Mobile: a arte inline vira fixed (mesmo iframe, sem
+              recarregar); aqui só fundo preto, título/X e bolinhas.
+              SEM barra Aprovar/Observação tampando a arte (pedido do
+              Gabriel) — decisão segue no card do portal. */}
+          <div className="mobile-fs-backdrop" onClick={closeFullscreen} aria-hidden="true" />
+          <div className="art-fullscreen-head mobile-fs-head">
+            <span className="grow fs-title" title={post.title?.trim() ? post.title : undefined}>
+              {post.title?.trim() ? <strong>{post.title}</strong> : null}
+              <small>{total > 1
+                ? `Página ${page} de ${total}`
+                : canExploreCanva && page > 1 ? `Página ${page}` : activeNetwork}</small>
+            </span>
+            <button type="button" className="art-fullscreen-close" aria-label="Fechar tela cheia"
+              onClick={closeFullscreen}>
+              <Icon name="x" size={20} />
+            </button>
+          </div>
+          {total > 1 && !isStories && !tiktokLetterbox ? (
+            <div className="art-dots dark mobile-fs-dots" role="tablist" aria-label="Páginas do carrossel">
+              {Array.from({ length: total }, (_, i) => (
+                <button key={i} type="button" role="tab" aria-selected={page === i + 1}
+                  className={page === i + 1 ? 'active' : ''}
+                  aria-label={`Ir para a página ${i + 1} de ${total}`}
+                  onClick={() => goTo(i + 1)}><span /></button>
+              ))}
+            </div>
+          ) : null}
+          {pinMode && onPin ? (
+            <p className="art-fullscreen-hint mobile-fs-hint">
+              Toque no design para marcar o ponto do ajuste — depois feche e escreva o comentário.
+            </p>
+          ) : null}
+        </>, document.body) : null}
+
+      {fullscreen && !isMobile ? createPortal(
         <div ref={fullscreenRef} className={`art-fullscreen${isStories ? ' stories-fs' : ''}${fullscreenActions ? ' has-fs-actions' : ''}`} role="dialog" aria-modal="true"
           aria-label={`Design em tela cheia — ${post.title}`}
           onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>

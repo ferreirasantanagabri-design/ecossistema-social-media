@@ -46,6 +46,9 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const id = params.get('id') ?? '';
   const token = params.get('token') ?? '';
+  // m=1 só vem do mobile: variante equilibrada + shim rápido.
+  // Sem o parâmetro (desktop), a resposta é a de antes.
+  const mobile = params.get('m') === '1';
   if (!ID_RE.test(id) || (token && !ID_RE.test(token))) return failure(400, 'CANVA_EMBED_INVALID');
 
   const target = `https://www.canva.com/design/${id}${token ? `/${token}` : ''}/view?embed`;
@@ -85,13 +88,13 @@ export async function GET(request: Request) {
   // variante se ela responder imagem de verdade. Qualquer dúvida
   // (timeout, erro, tipo estranho) mantém o arquivo original do
   // elemento — integridade da arte acima da qualidade.
-  const plan = planCanvaLadder(html);
+  const plan = planCanvaLadder(html, mobile ? 2 : 3);
   const approved = new Set<string>();
-  await Promise.all(plan.candidates.slice(0, 40).map(async (url) => {
+  await Promise.all(plan.candidates.slice(0, mobile ? 24 : 40).map(async (url) => {
     try {
       const check = await fetch(url, {
         headers: { Range: 'bytes=0-1023' },
-        signal: AbortSignal.timeout(2500),
+        signal: AbortSignal.timeout(mobile ? 1800 : 2500),
         cache: 'no-store',
       });
       const type = check.headers.get('content-type') ?? '';
@@ -103,7 +106,7 @@ export async function GET(request: Request) {
   }));
   const upgraded = applyCanvaLadder(html, plan, approved);
   html = upgraded.html;
-  const shim = canvaEmbedShim(upgraded.fallbacks);
+  const shim = canvaEmbedShim(upgraded.fallbacks, mobile);
   // Injeta antes do ÚLTIMO </body>: o primeiro costuma estar dentro de
   // uma string do bootstrap (template de erro do Canva) e injetar ali
   // quebra o script de dados do player — elementos da arte somem.
@@ -117,7 +120,9 @@ export async function GET(request: Request) {
       'Content-Type': 'text/html; charset=utf-8',
       // URLs assinadas das fotos expiram em poucas horas; cache curto
       // acelera troca de página/fullscreen sem servir link vencido.
-      'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800',
+      'Cache-Control': mobile
+        ? 'public, max-age=900, s-maxage=900, stale-while-revalidate=1800'
+        : 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800',
       // Só o nosso site (e dev local) pode embutir esta rota.
       'Content-Security-Policy': [
         "default-src https: data: blob: 'unsafe-inline' 'unsafe-eval'",
