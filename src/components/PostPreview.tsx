@@ -371,9 +371,10 @@ export default function PostPreview({
         if (y < 0 || y > 100) return;
       }
       if (isStories) {
-        // Stories: arte 9:16 entre faixas pretas (8,97% em cima/embaixo
-        // da tela 9:19,5); pin só na arte, toque na faixa não marca.
-        y = ((y - 8.97) / 82.05) * 100;
+        // Stories como o real: arte do topo da tela até a tarja preta
+        // inferior (91,03% da tela 9:19,5); pin só na arte, toque na
+        // tarja de baixo não marca.
+        y = (y / 91.03) * 100;
         if (y < 0 || y > 100) return;
       }
       onPin({ x: Math.round(x), y: Math.round(y) });
@@ -661,7 +662,7 @@ export default function PostPreview({
 
         {allPins.map((p, i) => (
           <i key={i} className={`pin${p.resolved ? ' resolved' : ''}`}
-             style={{ left: `${p.x}%`, top: tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${8.97 + p.y * 0.8205}%` : `${p.y}%` }}>{i + 1}</i>
+             style={{ left: `${p.x}%`, top: tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${p.y * 0.9103}%` : `${p.y}%` }}>{i + 1}</i>
         ))}
     </>
   );

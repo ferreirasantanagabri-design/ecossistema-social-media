@@ -2676,3 +2676,26 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   border-radius:14px;padding:11px 13px;font:inherit;font-size:16px;font-weight:500;
   background:var(--surface,#fff);color:var(--text);resize:vertical;min-height:52px}
 .approve-observation textarea:focus{outline:none;border-color:var(--green)}
+
+/* =====================================================================
+   STORIES LITERALMENTE COMO O REAL (16/12, anexo do Gabriel)
+   Restava tarja preta acima do chrome: a moldura da arte (topo até a
+   tarja inferior) é mais alta que 9:16 — 91,03% da tela 9:19,5 — e o
+   embed do Canva centraliza o design 9:16 com letterbox, sobrando
+   faixa preta em cima (e embaixo) dentro do iframe. No Stories real
+   a arte preenche até a borda superior e o chrome vive SOBRE ela.
+   Correção: embed em modo cover na moldura — viewport do iframe com
+   largura de 110,94% da moldura (centrado, -5,47% de cada lado), de
+   modo que o design 9:16 nasce com a altura exata da moldura, topo
+   colado na borda superior e base colada na tarja inferior, com
+   recorte lateral simétrico (~5,5%) igual ao app real, sem distorcer.
+   O excesso vertical de 96px em cima/embaixo (recorte da toolbar do
+   Canva) continua: a margem do letterbox vira exatamente esses 96px,
+   então o topo do design encosta no topo da moldura e a toolbar cai
+   abaixo da base, escondida atrás da tarja inferior. Imagem/vídeo já
+   eram object-fit:cover na moldura. Progresso bem no topo, sobre a
+   arte; só embaixo a tarja preta com mensagem/coração/enviar.
+   ===================================================================== */
+.phone-art.stories .art-embed{left:-5.47%;
+  width:calc(var(--canva-ss) * 110.94%)}
+.stories-top{padding-top:8px}
