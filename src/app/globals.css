@@ -2607,3 +2607,52 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .stories-avatar{position:relative;overflow:hidden}
 .stories-avatar.has-logo{border:0!important;background:transparent!important}
 .stories-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+
+/* =====================================================================
+   SIDEBAR DESKTOP FIXA + RODAPÉ SÓ ÍCONES (16/12, vídeo do Gabriel)
+   A sidebar inteira rolava (overflow-y:auto nela): logo, menus e
+   rodapé deslizavam juntos. Agora a casca é fixa na altura exata da
+   viewport, logo e rodapé nunca saem do lugar e, se os menus não
+   couberem em tela baixa, só a lista de menus rola por dentro, com
+   a scrollbar da UI dentro da sidebar. Texto do atalho removido
+   (arrastar e tecla N seguem funcionando). Rodapé compacto:
+   Configurações e Sair só ícones, lado a lado no expandido (com
+   Recolher como ícone à direita); recolhido, um em cima do outro.
+   ===================================================================== */
+@media(min-width:1024px){
+  .sidebar{height:100dvh;max-height:100dvh;overflow:hidden}
+  .sidebar .brand{flex:none}
+  .sidebar .nav{flex:1 1 auto;min-height:0;align-content:start;
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+    scrollbar-gutter:stable;--scroll-track:transparent;
+    --scroll-thumb:rgba(255,255,255,.30);
+    --scroll-thumb-hover:rgba(255,255,255,.55)}
+  .side-foot{flex:none;margin-top:0;display:flex;flex-wrap:wrap;
+    align-items:center;gap:6px}
+  .side-foot button{width:44px;height:44px;flex:none;
+    justify-content:center;padding:0;gap:0}
+  .sidebar.collapsed .side-foot button{width:44px;padding:0}
+  .side-foot .side-collapse{margin-left:auto}
+  .sidebar.collapsed .side-foot .side-collapse{margin-left:0}
+}
+
+/* =====================================================================
+   STORIES: TOPO SOBREPOSTO, SÓ RODAPÉ NA TARJA PRETA (16/12)
+   Gabriel aprovou a faixa inferior preta com responder/envios e
+   pediu o topo como no print dele: barrinhas de progresso,
+   avatar/logo, nome, agora, ⋯ e X SOBREPOSTOS ao design, sem faixa
+   preta superior. A arte sobe até o topo e preenche até a tarja
+   inferior (mantida exatamente como estava, 8,97%); chrome do topo
+   só com sombra discreta de legibilidade, sem halo nem faixa.
+   Selo das redes sem Stories também sobreposto no topo.
+   ===================================================================== */
+.phone-art.stories .art-frame{top:0;height:91.03%}
+.stories-top{height:auto;min-height:0}
+.stories-progress{filter:drop-shadow(0 1px 3px rgba(0,0,0,.55))}
+.stories-unsupported{top:26px}
+@media(min-width:1024px){
+  /* rodapé encolhe junto com a sidebar: os ícones empilham durante
+     a transição, sem sumir nem saltar de uma vez */
+  .side-foot{width:226px;transition:width var(--side-dur) var(--side-ease)}
+  .sidebar.collapsed .side-foot{width:44px}
+}

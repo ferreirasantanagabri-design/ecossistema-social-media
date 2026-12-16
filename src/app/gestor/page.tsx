@@ -1985,16 +1985,16 @@ export default function GestorPage() {
           ) : null;
         })() : null}
         <div className="side-foot">
-          <p className="side-hint">Arraste os menus para reordenar. Atalho: tecla N cria um novo post.</p>
           <button className={view === 'configuracoes' ? 'active' : ''}
             title="Configurações" aria-label="Configurações"
             onClick={() => setView('configuracoes')}>
-            <Icon name="settings" size={19} /><span>Configurações</span></button>
-          <button onClick={() => setCollapsed(!collapsed)}
+            <Icon name="settings" size={19} /></button>
+          <button title="Sair" aria-label="Sair"
+            onClick={() => run(async () => { await signOut(); setLogged(false); }, 'Você saiu.')}>
+            <Icon name="logout" size={19} /></button>
+          <button className="side-collapse" onClick={() => setCollapsed(!collapsed)}
             title={collapsed ? 'Expandir' : 'Recolher'} aria-label={collapsed ? 'Expandir' : 'Recolher'}>
-            <Icon name="panel" size={19} /><span>Recolher</span></button>
-          <button onClick={() => run(async () => { await signOut(); setLogged(false); }, 'Você saiu.')}>
-            <Icon name="logout" size={19} /><span>Sair</span></button>
+            <Icon name="panel" size={19} /></button>
         </div>
       </aside>
 
