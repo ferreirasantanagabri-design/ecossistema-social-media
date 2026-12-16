@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canvaEmbedShim, upgradeCanvaLadder } from '@/lib/canvaEmbed';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,9 @@ export const dynamic = 'force-dynamic';
  * SCREEN/SCREEN_2X passam a apontar para a MAIOR variante da mesma
  * foto (URL assinada original do Canva, sem editar parâmetro nenhum).
  * O player continua escolhendo "SCREEN" no mobile — mas recebe o
- * arquivo SCREEN_3X, igual ao desktop.
+ * arquivo SCREEN_3X, igual ao desktop. A reescrita só acontece em
+ * escadas comprovadamente do mesmo asset (ver lib/canvaEmbed.ts):
+ * integridade da arte acima da qualidade — nenhum elemento some.
  *
  * Origem isolada: o cliente carrega esta rota pelo domínio
  * ecossistema-social-media-embed.vercel.app (mesmo projeto, origem
@@ -34,44 +37,6 @@ export const dynamic = 'force-dynamic';
 const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 const MAX_BODY = 4_000_000;
 const TIMEOUT_MS = 10_000;
-
-const ENTRY_RE = /\{"url":"(https:\/\/media\.canva\.com\/[^"]+)","urlExpiry":(\d+),"width":(\d+),"height":(\d+),"quality":"(SCREEN|SCREEN_2X|SCREEN_3X|PRINT|ORIGINAL)"/g;
-
-/**
- * Reescreve a escada de variantes: SCREEN/2X -> maior variante da foto.
- * Cada variante é um arquivo distinto; elas vêm consecutivas no JSON
- * do bootstrap (SCREEN, SCREEN_2X, SCREEN_3X a ~450 caracteres uma da
- * outra, mesma proporção, largura 2x/3x). Agrupamos por vizinhança +
- * proporção idêntica — nunca troca a foto, só o arquivo da mesma foto.
- */
-function upgradeCanvaLadder(html: string): string {
-  type Entry = { index: number; url: string; w: number; h: number; quality: string };
-  const entries: Entry[] = [];
-  for (const m of html.matchAll(ENTRY_RE)) {
-    entries.push({ index: m.index, url: m[1], w: Number(m[3]), h: Number(m[4]), quality: m[5] });
-  }
-  if (!entries.length) return html;
-  return html.replace(ENTRY_RE, (full, url: string, expiry: string, w: string, h: string, quality: string, offset: number) => {
-    if (quality !== 'SCREEN' && quality !== 'SCREEN_2X') return full;
-    const width = Number(w);
-    const ratio = width / Number(h);
-    let best: Entry | null = null;
-    for (const e of entries) {
-      if (e.index <= offset || e.index > offset + 2000) continue;
-      if (e.w <= width || Math.abs(e.w / e.h - ratio) / ratio > 0.02) continue;
-      if (!best || e.w > best.w) best = e;
-    }
-    if (!best || best.url === url) return full;
-    return `{"url":"${best.url}","urlExpiry":${expiry},"width":${best.w},"height":${best.h},"quality":"${quality}"`;
-  });
-}
-
-/**
- * Sinal de "página renderizada" para o preview segurar a página atual
- * e só fazer crossfade quando a próxima estiver pronta (sem piscar
- * fundo vazio). Só postMessage para a página mãe, sem ler nada dela.
- */
-const READY_SHIM = `<script>(function(){function send(t){try{parent.postMessage({type:t},'*')}catch(e){}}send('ecossistema-canva-alive');var done=false;function ready(){if(done)return;done=true;send('ecossistema-canva-ready')}if(document.readyState==='complete')setTimeout(ready,350);else addEventListener('load',function(){setTimeout(ready,350)});setTimeout(ready,6000);})();</script>`;
 
 function failure(status: number, error: string) {
   return NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -116,8 +81,16 @@ export async function GET(request: Request) {
   if (!html.includes('static.canva.com/web/') || html.includes('UnsupportedPage')) {
     return failure(502, 'CANVA_EMBED_FAILED');
   }
-  html = upgradeCanvaLadder(html);
-  html = html.includes('</body>') ? html.replace('</body>', `${READY_SHIM}</body>`) : html + READY_SHIM;
+  const upgraded = upgradeCanvaLadder(html);
+  html = upgraded.html;
+  const shim = canvaEmbedShim(upgraded.fallbacks);
+  // Injeta antes do ÚLTIMO </body>: o primeiro costuma estar dentro de
+  // uma string do bootstrap (template de erro do Canva) e injetar ali
+  // quebra o script de dados do player — elementos da arte somem.
+  const bodyClose = html.lastIndexOf('</body>');
+  html = bodyClose >= 0
+    ? html.slice(0, bodyClose) + shim + html.slice(bodyClose)
+    : html + shim;
 
   return new NextResponse(html, {
     headers: {

@@ -108,10 +108,17 @@ function layoutFor(network: string): Layout {
  * - Pin de ajuste: toque parado marca o ponto; arrastar troca de página.
  */
 /**
- * Pool de páginas do Canva: pré-carrega as páginas vizinhas em iframes
- * vivos, segura a página atual visível até a próxima renderizar e faz
- * crossfade/slide suave — sem piscar fundo vazio nem remontar o player
- * a cada troca (era ~1s de flash navy/branco + elementos em etapas).
+ * Pool de páginas do Canva: pré-carrega TODAS as páginas em iframes
+ * vivos (escalonado, depois da atual, sem travar), segura a página
+ * atual visível até a próxima renderizar e faz crossfade/slide suave
+ * — sem piscar fundo vazio nem remontar o player a cada troca (era
+ * ~1s de flash navy/branco + elementos em etapas; só vizinhas ainda
+ * deixava a troca lenta quando o cliente pulava páginas). Página
+ * montada nunca desmonta (keep-alive): voltar é instantâneo e nunca
+ * cai em tela vazia. Teto de 20 páginas pré-carregadas; design maior
+ * usa janela ampla de ±10 ao redor da atual. Sem quantidade de
+ * páginas informada (exploração), janela de ±3 que cresce conforme o
+ * cliente navega — não monta página que talvez nem exista.
  * O embed vem da nossa rota /api/canva-embed no domínio de embed
  * (origem isolada), que entrega as fotos na maior variante também no
  * celular; se ela falhar, volta sozinho para o embed direto do Canva.
@@ -125,22 +132,72 @@ function canvaProxyUrl(id: string, token: string | null): string {
   return `/api/canva-embed?${query}`;
 }
 
-function CanvaPool({ designId, token, page, maxPage }: {
+const CANVA_PRELOAD_ALL_MAX = 20;
+
+function CanvaPool({ designId, token, page, maxPage, knownPages }: {
   designId: string; token: string | null; page: number; maxPage: number;
+  /** Quantidade de páginas informada: pré-carrega todas (até o teto). */
+  knownPages: boolean;
 }) {
   const [ready, setReady] = useState<ReadonlySet<number>>(new Set());
   const [alive, setAlive] = useState(false);
   const [visible, setVisible] = useState(page);
   const [fallback, setFallback] = useState(false);
   const [direction, setDirection] = useState(1);
+  const [mountedPages, setMountedPages] = useState<ReadonlySet<number>>(() => new Set([page]));
   const frames = useRef(new Map<number, HTMLIFrameElement>());
   const prevPage = useRef(page);
 
   // Design trocou (editor): pool nasce de novo na página atual.
   useEffect(() => {
-    setReady(new Set()); setAlive(false); setVisible(page); setFallback(false); prevPage.current = page;
+    setReady(new Set()); setAlive(false); setVisible(page); setFallback(false);
+    setMountedPages(new Set([page])); prevPage.current = page;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [designId, token]);
+
+  // Páginas que devem estar montadas: todas (quantidade conhecida e
+  // dentro do teto), janela ampla em design enorme, ou ±3 explorando.
+  const preloadTargets = (() => {
+    if (knownPages && maxPage <= CANVA_PRELOAD_ALL_MAX) {
+      return Array.from({ length: maxPage }, (_, i) => i + 1);
+    }
+    const radius = knownPages ? 10 : 3;
+    const targets: number[] = [];
+    for (let p = Math.max(1, page - radius); p <= Math.min(maxPage, page + radius); p += 1) targets.push(p);
+    return targets;
+  })();
+  // Ordem de pré-carga: da página atual para fora (vizinhas primeiro).
+  const preloadQueue = [...preloadTargets].sort(
+    (a, b) => Math.abs(a - page) - Math.abs(b - page) || a - b,
+  );
+
+  // Página alvo e vizinhas imediatas montam na hora ao navegar; o
+  // restante entra escalonado depois que a atual renderizou, uma a
+  // cada ~280ms, sem competir com o primeiro carregamento.
+  useEffect(() => {
+    setMountedPages((current) => {
+      const next = new Set(current);
+      next.add(visible); next.add(page);
+      if (page > 1) next.add(page - 1);
+      if (page < maxPage) next.add(page + 1);
+      return next.size === current.size ? current : next;
+    });
+  }, [page, visible, maxPage]);
+
+  useEffect(() => {
+    if (!ready.has(visible)) return undefined;
+    const pending = preloadQueue.filter((p) => !mountedPages.has(p));
+    if (!pending.length) return undefined;
+    const timer = window.setTimeout(() => {
+      setMountedPages((current) => {
+        if (current.has(pending[0])) return current;
+        const next = new Set(current); next.add(pending[0]); return next;
+      });
+    }, 280);
+    return () => window.clearTimeout(timer);
+    // preloadQueue deriva de page/maxPage/knownPages a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, visible, mountedPages, page, maxPage, knownPages]);
 
   useEffect(() => {
     if (page !== prevPage.current) {
@@ -189,11 +246,9 @@ function CanvaPool({ designId, token, page, maxPage }: {
     if (ready.has(page) && visible !== page) setVisible(page);
   }, [ready, page, visible]);
 
-  // Vizinhas só entram depois da atual pronta: primeiro carregamento
-  // rápido, pré-carga em segundo plano sem competir com ele.
-  const mounted = [...new Set(ready.size
-    ? [visible, page, page - 1, page + 1]
-    : [visible, page])]
+  // Keep-alive: página montada nunca desmonta; voltar é instantâneo
+  // e a tela nunca fica vazia esperando remontagem.
+  const mounted = [...mountedPages]
     .filter((p) => p >= 1 && p <= maxPage)
     .sort((a, b) => a - b);
   const firstLoading = !ready.has(visible);
@@ -608,7 +663,7 @@ export default function PostPreview({
         {media.kind === 'canva' && canvaDesign ? (
           <CanvaPool key={inFullscreen ? 'fs' : 'pv'}
             designId={canvaDesign.id} token={canvaDesign.token}
-            page={page} maxPage={maxPage} />
+            page={page} maxPage={maxPage} knownPages={total > 1} />
         ) : null}
 
         {media.kind === 'canva' && !canvaDesign ? (
