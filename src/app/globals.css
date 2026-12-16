@@ -1624,8 +1624,8 @@ textarea,.prompt-box{--scroll-track:transparent}
   .sidebar{scrollbar-gutter:stable;--scroll-track:transparent;padding-right:6px}
 }
 
-/* expandir do TikTok no topo (abaixo do selo), sem cobrir o rail */
-.phone-art.layout-tiktok .art-expand{bottom:auto;top:34px;right:4px}
+/* expandir: posição unificada no canto inferior direito — ver bloco
+   final "EXPANDIR FIXO NO CANTO INFERIOR DIREITO" (16/12) */
 
 /* ---------- Configurações (só mobile): menus da barra inferior ---------- */
 .mobile-nav-config{display:grid;gap:12px;margin-bottom:16px}
@@ -2741,3 +2741,25 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .stories-tiktok .stories-foot{gap:18px;padding-left:14px;padding-right:16px}
 .stories-tiktok .stories-reply{padding:12px 17px;font-size:14.5px;
   border-color:rgba(255,255,255,.55);background:rgba(0,0,0,.35)}
+
+/* =====================================================================
+   EXPANDIR FIXO NO CANTO INFERIOR DIREITO (16/12, anexos do Gabriel)
+   Gabriel gostou do ícone de tela cheia e da discrição (sem halo),
+   mas ele NÃO fica no topo dos Stories: fica fixo no canto inferior
+   direito da arte, logo acima da tarja preta inferior, independente
+   da rede — e na mesma região em vídeo/Reels, post, mini-carrossel,
+   carrossel e demais formatos. Causa do topo: regra antiga do TikTok
+   (top:34px) vazava pros Stories (top+bottom+height = bottom
+   ignorado). Agora posição única: bottom/right 4px com alvo invisível
+   de 44px; nos Stories, logo acima da tarja (8,97% + 2px). TikTok/
+   Shorts: abaixo do rail (que termina a 86px da base) e à direita da
+   legenda (que para a 70px da direita) — sem sobrepor rail, bolinhas
+   (centro/base fora da arte ou acima da barra letterbox), setas
+   (meio da altura) nem mute. Dentro do fullscreen o X não muda.
+   ===================================================================== */
+.phone-art .art-expand,
+.phone-art.layout-tiktok .art-expand,
+.phone-art.layout-shorts .art-expand{top:auto;right:4px;bottom:4px}
+.phone-art.stories .art-expand,
+.phone-art.stories.layout-tiktok .art-expand,
+.phone-art.stories.layout-shorts .art-expand{top:auto;right:4px;bottom:calc(8.97% + 2px)}
