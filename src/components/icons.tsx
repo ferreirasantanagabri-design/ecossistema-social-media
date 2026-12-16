@@ -50,6 +50,8 @@ const PATHS: Record<string, React.ReactNode> = {
   globe: (<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>),
   bookmark: (<path d="M6 3.5h12V21l-6-4.2L6 21z" />),
   share: (<><circle cx="6" cy="12" r="2.6" /><circle cx="17.5" cy="5.5" r="2.6" /><circle cx="17.5" cy="18.5" r="2.6" /><path d="M8.3 10.8l6.9-4M8.3 13.2l6.9 4" /></>),
+  /* seta curva de compartilhar do Stories do TikTok */
+  shareArrow: (<><path d="M13.5 4.5L20 11l-6.5 6.5v-4.2C8.7 13.3 5.4 15 3.5 19c.2-6.2 3.6-9.9 10-10.4V4.5z" /></>),
   thumbsUp: (<path d="M7 21H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3m0 10V11l4.2-7.2c1.6 0 2.8 1.2 2.8 2.8L13.4 10H20a2 2 0 0 1 2 2.4l-1.2 6.4A2 2 0 0 1 18.8 20H7" />),
   thumbsDown: (<path d="M17 3h3a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-3m0-10v10l-4.2 7.2c-1.6 0-2.8-1.2-2.8-2.8L10.6 14H4a2 2 0 0 1-2-2.4l1.2-6.4A2 2 0 0 1 5.2 4H17" />),
   play: (<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none" />),

@@ -572,7 +572,12 @@ export default function PostPreview({
           <div className={`stories-chrome net-chrome stories-${layout}`} key={`stories-${layout}`} aria-hidden="true">
             <div className="stories-top">
             <div className="stories-progress">
-              {Array.from({ length: Math.min(Math.max(total, 1), 20) }, (_, i) => (
+              {layout === 'tiktok' ? (
+                /* TikTok: barrinha única, como no print real */
+                <span className="stories-seg">
+                  <i style={{ width: `${total <= 1 ? 55 : Math.min(100, ((page - 1 + 0.55) / total) * 100)}%` }} />
+                </span>
+              ) : Array.from({ length: Math.min(Math.max(total, 1), 20) }, (_, i) => (
                 <span key={i} className="stories-seg">
                   <i style={{ width: i < page - 1 ? '100%' : i === page - 1 ? '55%' : '0%' }} />
                 </span>
@@ -581,23 +586,25 @@ export default function PostPreview({
             <div className="stories-head">
               {avatar('avatar round stories-avatar')}
               <span className="stories-who">
-                <strong>{layout === 'facebook' ? clientName : layout === 'tiktok' ? atHandle : displayHandle.replace(/^@/, '')}</strong>
-                <small>agora</small>
+                <strong>{layout === 'instagram' ? displayHandle.replace(/^@/, '') : clientName}</strong>
+                <small>{layout === 'tiktok' ? '· agora' : 'agora'}</small>
               </span>
               <span className="stories-head-icons">
-                {layout !== 'tiktok' ? <Icon name="more" size={20} /> : null}
+                {layout === 'tiktok' ? (
+                  <span className="stories-tiktok-mark"><Icon name="tiktok" size={21} /></span>
+                ) : <Icon name="more" size={20} />}
                 {!inFullscreen ? <Icon name="x" size={22} /> : <span className="stories-x-space" />}
               </span>
             </div>
             </div>
             <div className="stories-foot">
               <span className="stories-reply">
-                {layout === 'facebook' ? 'Comentar…' : layout === 'tiktok' ? 'Responder…' : `Responder a ${atHandle}…`}
+                {layout === 'facebook' ? 'Comentar…' : layout === 'tiktok' ? 'Mensagem…' : `Responder a ${atHandle}…`}
               </span>
               {layout === 'facebook' ? (
                 <><Icon name="thumbsUp" size={25} /><Icon name="heart" size={25} /><Icon name="share" size={24} /></>
               ) : layout === 'tiktok' ? (
-                <><Icon name="heart" size={26} /><Icon name="message" size={25} /><Icon name="share" size={24} /></>
+                <><Icon name="heart" size={28} /><Icon name="shareArrow" size={28} /></>
               ) : (
                 <><Icon name="heart" size={26} /><Icon name="send" size={25} /></>
               )}

@@ -2715,3 +2715,29 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .art-fullscreen.stories-fs .stories-foot{
   padding-top:env(safe-area-inset-bottom);
   padding-bottom:env(safe-area-inset-bottom)}
+
+/* =====================================================================
+   STORIES DO TIKTOK COMO O PRINT REAL (16/12, anexo do Gabriel)
+   Dinâmica igual à do Instagram (arte até a borda superior, topo
+   sobreposto, tarja preta só embaixo); muda o topo e a digitação:
+   barrinha de progresso ÚNICA bem no topo, avatar/logo + nome do
+   cliente + "· agora", ícone TikTok/nota e X à direita; tarja
+   inferior com caixa "Mensagem…" larga à esquerda e coração + seta
+   curva de compartilhar à direita, centrados na tarja. Sem números,
+   "Sua vez" ou @ de terceiros do print. IG/FB intocados.
+   ===================================================================== */
+.stories-tiktok .stories-top{padding:9px 12px 4px}
+.stories-tiktok .stories-progress{gap:0}
+.stories-tiktok .stories-seg{height:3px;background:rgba(255,255,255,.42)}
+.stories-tiktok .stories-head{margin-top:11px;gap:10px}
+.stories-tiktok .stories-avatar{width:36px;height:36px}
+.stories-tiktok .stories-who{gap:6px}
+.stories-tiktok .stories-who strong{font-size:15px;font-weight:700}
+.stories-tiktok .stories-who small{font-size:13px}
+.stories-tiktok .stories-head-icons{gap:18px}
+.stories-tiktok-mark{display:flex;align-items:center;justify-content:center;
+  width:30px;height:30px;border-radius:9px;background:rgba(0,0,0,.78);
+  box-shadow:0 1px 6px rgba(0,0,0,.45)}
+.stories-tiktok .stories-foot{gap:18px;padding-left:14px;padding-right:16px}
+.stories-tiktok .stories-reply{padding:12px 17px;font-size:14.5px;
+  border-color:rgba(255,255,255,.55);background:rgba(0,0,0,.35)}
