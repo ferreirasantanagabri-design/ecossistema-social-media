@@ -17,7 +17,7 @@ import { readCustomIcon } from '@/lib/customIcons';
 
 const FULL = '/brand/kaules-logo-v3.png'; // branca (fundo escuro)
 const NAVY = '/brand/kaules-logo-escura-v3.png'; // navy (fundo claro)
-const MINI = '/brand/kaules-logo-abreviada-v3.png'; // sidebar recolhida
+const MINI = '/brand/kaules-logo-abreviada-v4.png'; // sidebar recolhida
 
 type Variant = 'themed' | 'sidebar' | 'mobile';
 
@@ -122,7 +122,11 @@ export default function BrandLogo({ variant, collapsed = false }: {
           style={{
             opacity: 1 - fade,
             visibility: fade >= 1 ? 'hidden' : 'visible',
-            transform: `translateX(${anchor - 67}px) scale(${lerp(1, 0.46)})`,
+            // parado (p=0): sem transform/will-change, pra camada não
+            // rasterizar a logo borrada no estado final
+            transform: p === 0 ? 'none'
+              : `translateX(${anchor - 67}px) scale(${lerp(1, 0.46)})`,
+            willChange: p === 0 ? 'auto' : 'transform, opacity',
           }} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={MINI} alt="" draggable={false} suppressHydrationWarning
@@ -130,7 +134,9 @@ export default function BrandLogo({ variant, collapsed = false }: {
           style={{
             opacity: fade,
             visibility: fade <= 0 ? 'hidden' : 'visible',
-            transform: `translateX(${anchor - 22}px) scale(${lerp(0.51, 1)})`,
+            transform: p === 1 ? 'none'
+              : `translateX(${anchor - 22}px) scale(${lerp(0.51, 1)})`,
+            willChange: p === 1 ? 'auto' : 'transform, opacity',
           }} />
       </span>
     );

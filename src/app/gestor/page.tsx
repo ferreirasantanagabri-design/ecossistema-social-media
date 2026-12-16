@@ -2045,7 +2045,8 @@ export default function GestorPage() {
           <button className="side-collapse" onClick={() => setCollapsed(!collapsed)}
             title={collapsed ? 'Expandir' : 'Recolher'} aria-label={collapsed ? 'Expandir' : 'Recolher'}>
             <Icon name="panel" size={19} /></button>
-          <button title="Sair" aria-label="Sair"
+          <button className="side-logout" title="Sair" aria-label="Sair"
+            aria-hidden={collapsed} tabIndex={collapsed ? -1 : 0}
             onClick={() => run(async () => { await signOut(); setLogged(false); }, 'Você saiu.')}>
             <Icon name="logout" size={19} /></button>
         </div>

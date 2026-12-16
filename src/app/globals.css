@@ -1674,7 +1674,7 @@ html.has-system-icon .brand-logo{background-image:var(--custom-system-icon)}
 .sidebar .brand{justify-content:center;padding:12px 0 8px;transition:padding .25s ease}
 /* Desktop expandido: logo completa discreta (136px). Recolhido
    (visualização simples): logo abreviada Kaules (símbolo K,
-   /brand/kaules-logo-abreviada-v3.png) centralizada na área estreita,
+   /brand/kaules-logo-abreviada-v4.png) centralizada na área estreita,
    com crossfade suave ao recolher/expandir. O SVG abreviado é
    quadrado com respiro; o recorte é via background-size/position
    (conteúdo ~235×386 de 540), pois mexer no viewBox desloca a
@@ -1685,7 +1685,7 @@ html.has-system-icon .brand-logo{background-image:var(--custom-system-icon)}
 .sidebar .brand-logo{position:absolute;inset:0;width:100%;height:100%;
   transition:opacity .2s ease}
 .sidebar .brand-logo-mini{opacity:0;aspect-ratio:auto;
-  background-image:url('/brand/kaules-logo-abreviada-v3.png');
+  background-image:url('/brand/kaules-logo-abreviada-v4.png');
   background-size:229.8% 139.9%;background-position:50.8% 42.2%}
 html.has-system-icon .sidebar .brand-logo{background-image:var(--custom-system-icon);
   background-size:contain;background-position:center}
@@ -2797,4 +2797,65 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 @media (max-width:720px){
   .script-row{flex-wrap:wrap}
   .script-actions{justify-content:flex-start}
+}
+
+/* =====================================================================
+   SIDEBAR RECOLHIDA: SEM LOGOUT + HOVER QUADRADO (16/12, Gabriel)
+   1) Recolhido, o logout some da exibição (expandido continua) e
+      Configurações + recolher descem pro fundo do rodapé, centrados
+      no eixo dos ícones: a altura do logout anima até 0 na mesma
+      curva da sidebar, então os dois descem suaves, sem salto nem
+      buraco (margin-bottom:-6px no rodapé cancela o gap residual).
+   2) Hover recolhido era o fundo do botão de geometria fixa (226px)
+      recortado pela sidebar: pílula larga cortada. Agora é um
+      quadrado arredondado de 44px centrado no ícone (pseudo-elemento),
+      igual ao anexo do Gabriel; o indicador ativo recolhido ganha o
+      mesmo formato 44x44/raio 14. Expandido intocado.
+   ===================================================================== */
+@media(min-width:1024px){
+  .side-foot .side-logout{
+    transition:height var(--side-dur) var(--side-ease),
+      margin-top var(--side-dur) var(--side-ease),
+      opacity 160ms var(--ease-soft) 140ms,
+      background-color var(--dur-1) var(--ease-soft),
+      color var(--dur-1) var(--ease-soft)}
+  .sidebar.collapsed .side-foot .side-logout{height:0;opacity:0;
+    margin-top:-6px;pointer-events:none;overflow:hidden;
+    transition:height var(--side-dur) var(--side-ease),
+      margin-top var(--side-dur) var(--side-ease),
+      opacity 110ms var(--ease-soft) 0ms,
+      background-color var(--dur-1) var(--ease-soft),
+      color var(--dur-1) var(--ease-soft)}
+  .side-foot{transition:width var(--side-dur) var(--side-ease),
+      margin-bottom var(--side-dur) var(--side-ease)}
+  .sidebar.collapsed .side-foot{margin-bottom:-6px}
+  /* quadrado de hover centrado no ícone (ícone em x=22 do botão) */
+  .nav button::before{content:'';position:absolute;left:0;top:50%;
+    width:44px;height:44px;transform:translateY(-50%);border-radius:14px;
+    background:rgba(255,255,255,.12);opacity:0;pointer-events:none;z-index:0;
+    transition:opacity var(--dur-1) var(--ease-soft)}
+  .sidebar.collapsed .nav button{overflow:visible}
+  .sidebar.collapsed .nav button:hover,
+  .sidebar.collapsed .nav button:focus-visible{background:transparent}
+  .sidebar.collapsed .nav button:not(.active):hover::before,
+  .sidebar.collapsed .nav button:not(.active):focus-visible::before{opacity:1}
+  /* ativo recolhido: mesmo quadrado 44x44, raio 14, centrado no ícone */
+  .nav-indicator{height:40px!important;margin-top:0;border-radius:12px;
+    transition:width var(--side-dur) var(--side-ease),
+      height var(--side-dur) var(--side-ease),
+      margin-top var(--side-dur) var(--side-ease),
+      border-radius var(--side-dur) var(--side-ease),
+      opacity var(--dur-1) var(--ease-soft)}
+  .nav-indicator.animate{
+    transition:transform 220ms var(--ease-out),
+      width var(--side-dur) var(--side-ease),
+      height var(--side-dur) var(--side-ease),
+      margin-top var(--side-dur) var(--side-ease),
+      border-radius var(--side-dur) var(--side-ease),
+      opacity var(--dur-1) var(--ease-soft)}
+  .sidebar.collapsed .nav-indicator{height:44px!important;
+    margin-top:-2px;border-radius:14px}
+  /* rodapé recolhido: hover/ativo no mesmo quadrado arredondado */
+  .sidebar.collapsed .side-foot button{border-radius:14px}
+  .sidebar.collapsed .side-foot button:hover{background:rgba(255,255,255,.12)}
 }
