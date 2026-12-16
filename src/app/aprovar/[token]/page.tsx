@@ -171,7 +171,7 @@ export default function ApprovalPage() {
         </div>
         <p className="greet">
           {portalView.aprovar
-            ? 'Olá! Aqui você aprova os próximos posts em um toque ou pede ajuste comentando — inclusive marcando o ponto exato na arte. Sem senha: este link é só seu.'
+            ? 'Olá! Aqui você aprova os próximos conteúdos em um toque ou pede ajuste comentando. Sem senha: este link é só seu.'
             : 'Olá! Aqui você acompanha seus conteúdos e resultados. Sem senha: este link é só seu.'}
         </p>
         {portalView.pdf ? (
@@ -230,9 +230,13 @@ export default function ApprovalPage() {
               <p>Não há posts aguardando sua aprovação neste momento. Quando houver novidade, este mesmo link mostra.</p>
             </div>
           ) : (<>
-            <p className="muted" style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>
-              {pending.length} post(s) esperando sua decisão. Aprove em 1 clique ou solicite um
-              ajuste comentando — ou marcando o ponto exato na arte.
+            <p className="portal-pending-intro">
+              <strong>
+                {pending.length === 1
+                  ? '1 post esperando sua decisão'
+                  : `${pending.length} posts esperando sua decisão`}
+              </strong>
+              <span>Aprove em um clique ou solicite um ajuste comentando no conteúdo.</span>
             </p>
             {pending.map((post, postIndex) => {
               const postComments = bundleComments.filter((c) => c.post_id === post.id);

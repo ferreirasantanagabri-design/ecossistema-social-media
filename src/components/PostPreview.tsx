@@ -899,8 +899,11 @@ export default function PostPreview({
           aria-label={`Design em tela cheia — ${post.title}`}
           onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>
           <div className="art-fullscreen-head">
-            <span className="grow">
-              <strong>{post.title}</strong>
+            {/* Título do post no canto superior direito, ao lado do X —
+                qualquer formato/rede (pedido do Gabriel, 16/12). No
+                editor acompanha a digitação ao vivo. */}
+            <span className="grow fs-title" title={post.title?.trim() ? post.title : undefined}>
+              {post.title?.trim() ? <strong>{post.title}</strong> : null}
               <small>{total > 1
                 ? `Página ${page} de ${total}`
                 : canExploreCanva && page > 1 ? `Página ${page}` : activeNetwork}</small>
