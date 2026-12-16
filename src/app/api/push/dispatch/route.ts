@@ -101,7 +101,9 @@ export async function POST(request: Request) {
     let failed = 0;
     const deadEndpoints: string[] = [];
     for (const event of events) {
-      const subscriptions = Array.isArray(event.subscriptions) ? event.subscriptions : [];
+      // Aparelho pausado na lista de Configurações não recebe push.
+      const subscriptions = (Array.isArray(event.subscriptions) ? event.subscriptions : [])
+        .filter((sub) => sub.keys?.paused !== true);
       if (subscriptions.length === 0) continue;
       const summary = await sendPushToSubscriptions(subscriptions, buildPushPayload(event));
       sent += summary.sent;

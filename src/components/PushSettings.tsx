@@ -4,9 +4,16 @@ import { useCallback, useEffect, useState } from 'react';
 import Icon from '@/components/icons';
 import {
   PUSH_SQL_PENDING_MESSAGE, activatePushOnThisDevice,
-  deactivatePushOnThisDevice, readPushDeviceState, sendPushTest,
-  type PushDeviceState,
+  deactivatePushOnThisDevice, describePushDevice, listPushDevices,
+  readPushDeviceState, removePushDevice, sendPushTest, setPushDevicePaused,
+  type PushDevice, type PushDeviceState,
 } from '@/lib/push';
+
+function formatDeviceDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+}
 
 /**
  * Configurações → Notificações push.
@@ -18,12 +25,35 @@ export default function PushSettings({ ownerId, onMessage }: {
   onMessage: (text: string) => void;
 }) {
   const [state, setState] = useState<PushDeviceState | null>(null);
+  const [devices, setDevices] = useState<PushDevice[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyDevice, setBusyDevice] = useState('');
+  const [confirmRemove, setConfirmRemove] = useState('');
   const [error, setError] = useState('');
 
   const refresh = useCallback(async () => {
-    setState(await readPushDeviceState());
+    const fresh = await readPushDeviceState();
+    setState(fresh);
+    if (fresh.sqlPending) { setDevices(null); return; }
+    try {
+      setDevices(await listPushDevices());
+    } catch { setDevices(null); }
   }, []);
+
+  async function runDevice(device: PushDevice, action: () => Promise<string>) {
+    setBusyDevice(device.id); setError('');
+    try {
+      const message = await action();
+      setConfirmRemove('');
+      await refresh();
+      if (message) onMessage(message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Algo deu errado com esse aparelho.');
+      await refresh();
+    } finally {
+      setBusyDevice('');
+    }
+  }
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -159,13 +189,128 @@ export default function PushSettings({ ownerId, onMessage }: {
               </button>
             </>
           )}
-          {state.deviceCount !== null && state.deviceCount > 0 ? (
-            <span className="muted small">
-              {state.deviceCount === 1
-                ? '1 aparelho registrado na sua conta.'
-                : `${state.deviceCount} aparelhos registrados na sua conta.`}
-            </span>
-          ) : null}
+        </div>
+      ) : null}
+
+      {state && !state.sqlPending && devices !== null ? (
+        <div style={{ display: 'grid', gap: 10 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <strong style={{ fontSize: 14 }}>
+              Aparelhos conectados{devices.length > 0 ? ` (${devices.length})` : ''}
+            </strong>
+          </div>
+          {devices.length === 0 ? (
+            <p className="muted small" style={{ margin: 0 }}>
+              Nenhum aparelho registrado ainda. Ative neste aparelho ou abra o
+              Ecossistema no outro aparelho e ative por lá — por segurança, cada
+              aparelho só pode ser ativado nele mesmo.
+            </p>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gap: 8 }}>
+                {devices.map((device) => {
+                  const description = describePushDevice(device.userAgent);
+                  const isCurrent = Boolean(state.endpoint)
+                    && device.endpoint === state.endpoint;
+                  const deviceBusy = busyDevice === device.id;
+                  return (
+                    <div key={device.id} className="push-device">
+                      <span className="push-device-icon">
+                        <Icon name={description.kind} size={20} />
+                      </span>
+                      <div className="grow" style={{ minWidth: 0 }}>
+                        <div className="row" style={{ gap: 6 }}>
+                          <strong style={{ fontSize: 14 }}>{description.name}</strong>
+                          {isCurrent ? <span className="badge green"><i />Este aparelho</span> : null}
+                          {device.paused
+                            ? <span className="badge amber"><i />Pausado</span>
+                            : <span className="badge green"><i />Ativo</span>}
+                        </div>
+                        <p className="muted small" style={{ margin: '2px 0 0' }}>
+                          Registrado em {formatDeviceDate(device.createdAt)}
+                          {' · '}última atividade em {formatDeviceDate(device.updatedAt)}
+                        </p>
+                      </div>
+                      <div className="push-device-actions">
+                        <label className="push-device-toggle">
+                          <span className="muted small">{device.paused ? 'Pausado' : 'Notificando'}</span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={!device.paused}
+                            aria-label={`${device.paused ? 'Retomar' : 'Pausar'} notificações em ${description.name}`}
+                            className={`switch${device.paused ? '' : ' on'}`}
+                            disabled={deviceBusy || busy}
+                            onClick={() => void runDevice(device, async () => {
+                              await setPushDevicePaused(device.id, !device.paused);
+                              return device.paused
+                                ? `Notificações retomadas em ${description.name}.`
+                                : `${description.name} pausado — não recebe mais push até retomar.`;
+                            })}
+                          >
+                            <i />
+                          </button>
+                        </label>
+                        <button
+                          type="button"
+                          className="button ghost small"
+                          disabled={deviceBusy || busy}
+                          onClick={() => void runDevice(device, async () => {
+                            const result = await sendPushTest(device.endpoint);
+                            return result.sent > 0
+                              ? `Teste enviado para ${description.name}.`
+                              : `O teste não chegou a ${description.name} — a assinatura pode ter expirado. Desconecte e ative de novo nele.`;
+                          })}
+                        >
+                          <Icon name="send" size={14} />
+                          {deviceBusy ? '…' : 'Testar'}
+                        </button>
+                        {confirmRemove === device.id ? (
+                          <>
+                            <button
+                              type="button"
+                              className="button small push-device-remove"
+                              disabled={deviceBusy}
+                              onClick={() => void runDevice(device, async () => {
+                                await removePushDevice(device, isCurrent);
+                                return `${description.name} desconectado.`;
+                              })}
+                            >
+                              Confirmar desconectar
+                            </button>
+                            <button
+                              type="button"
+                              className="button ghost small"
+                              disabled={deviceBusy}
+                              onClick={() => setConfirmRemove('')}
+                            >
+                              Cancelar
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="button ghost small"
+                            disabled={deviceBusy || busy}
+                            onClick={() => setConfirmRemove(device.id)}
+                          >
+                            <Icon name="trash" size={14} />
+                            Desconectar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="muted small" style={{ margin: 0 }}>
+                Pausar mantém o aparelho registrado, só para de notificar.
+                Desconectar apaga o registro — pra voltar, é só ativar de novo
+                no próprio aparelho. Aparelho novo também só ativa nele mesmo,
+                por segurança do navegador.
+              </p>
+            </>
+          )}
         </div>
       ) : null}
 

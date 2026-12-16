@@ -379,6 +379,20 @@ textarea.copybox{min-height:130px;line-height:1.55}
   box-shadow:var(--shadow-sm);transition:left .2s ease;display:block}
 .switch.on{background:var(--green)}
 .switch.on i{left:24px}
+.push-device{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  border:1px solid var(--border);border-radius:16px;padding:12px 14px;
+  background:color-mix(in srgb,var(--surface2) 45%,var(--surface))}
+.push-device-icon{width:40px;height:40px;border-radius:14px;background:#11114e;color:#fff;
+  display:grid;place-items:center;flex:none}
+.push-device-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.push-device-toggle{display:flex;align-items:center;gap:8px}
+.push-device-remove{background:var(--red);color:#fff}
+@media(max-width:767px){
+  .push-device{align-items:flex-start}
+  .push-device-actions{margin-left:0;width:100%}
+  .push-device-actions .button{min-height:44px}
+  .push-device-toggle{margin-right:auto}
+}
 .activity-dot{color:var(--accent2);flex:none;margin-top:2px}
 
 /* ---------- preview celular ---------- */

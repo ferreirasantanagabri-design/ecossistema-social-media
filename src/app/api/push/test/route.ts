@@ -63,7 +63,17 @@ export async function POST(request: Request) {
     }, 502);
   }
 
-  const subscriptions = (data ?? []) as PushSubscriptionRow[];
+  // Teste por aparelho: com endpoint no corpo, vai só pra ele (mesmo
+  // pausado — foi pedido explícito). Sem endpoint, pula os pausados.
+  let onlyEndpoint = '';
+  try {
+    const body = await request.json() as { endpoint?: unknown };
+    if (typeof body.endpoint === 'string') onlyEndpoint = body.endpoint;
+  } catch { /* sem corpo: teste geral */ }
+  const all = (data ?? []) as PushSubscriptionRow[];
+  const subscriptions = onlyEndpoint
+    ? all.filter((sub) => sub.endpoint === onlyEndpoint)
+    : all.filter((sub) => sub.keys?.paused !== true);
   if (subscriptions.length === 0) {
     return json({
       ok: false,

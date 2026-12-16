@@ -13,7 +13,7 @@ import * as webpush from 'web-push';
 
 export interface PushSubscriptionRow {
   endpoint: string;
-  keys: { p256dh: string; auth: string };
+  keys: { p256dh: string; auth: string; paused?: boolean };
 }
 
 export interface PushPayload {
@@ -61,7 +61,7 @@ export async function sendPushToSubscriptions(
   await Promise.all(subscriptions.map(async (subscription) => {
     try {
       await webpush.sendNotification(
-        { endpoint: subscription.endpoint, keys: subscription.keys },
+        { endpoint: subscription.endpoint, keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth } },
         body,
         { TTL: 24 * 60 * 60, urgency: 'high' },
       );

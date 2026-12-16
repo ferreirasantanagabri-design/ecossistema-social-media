@@ -123,12 +123,25 @@ async function saveSubscription(ownerId: string, subscription: PushSubscription)
   if (!json.endpoint || !p256dh || !auth) {
     throw new Error('O navegador não entregou a assinatura completa. Tente de novo.');
   }
+  // Preserva o "pausado" escolhido na lista de aparelhos: a sincronização
+  // silenciosa não pode reativar sozinha um aparelho pausado pelo gestor.
+  // (O estado mora em keys.paused — sem coluna nova, sem SQL novo; o
+  // disparo e o teste leem e respeitam.)
+  let paused = false;
+  try {
+    const { data: existing } = await getSupabaseBrowser()
+      .from('push_subscriptions')
+      .select('keys')
+      .eq('endpoint', json.endpoint)
+      .maybeSingle();
+    paused = (existing?.keys as { paused?: boolean } | null)?.paused === true;
+  } catch { /* sem linha ainda: segue ativo */ }
   const { error } = await getSupabaseBrowser()
     .from('push_subscriptions')
     .upsert({
       owner_id: ownerId,
       endpoint: json.endpoint,
-      keys: { p256dh, auth },
+      keys: paused ? { p256dh, auth, paused: true } : { p256dh, auth },
       user_agent: navigator.userAgent.slice(0, 300),
       updated_at: new Date().toISOString(),
     }, { onConflict: 'endpoint' });
@@ -204,13 +217,14 @@ export interface PushTestResult {
 }
 
 /** Pede ao servidor uma notificação de teste só pras assinaturas do usuário. */
-export async function sendPushTest(): Promise<PushTestResult> {
+export async function sendPushTest(endpoint?: string): Promise<PushTestResult> {
   const { data } = await getSupabaseBrowser().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('Faça login para enviar a notificação de teste.');
   const response = await fetch('/api/push/test', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(endpoint ? { endpoint } : {}),
   });
   const body = await response.json().catch(() => ({})) as {
     ok?: boolean; sent?: number; total?: number; error?: string; message?: string;
@@ -220,4 +234,107 @@ export async function sendPushTest(): Promise<PushTestResult> {
     throw new Error(body.message || 'Não consegui enviar a notificação de teste.');
   }
   return { sent: body.sent ?? 0, total: body.total ?? 0 };
+}
+
+
+/* ---------- aparelhos registrados (Configurações → Notificações push) ---------- */
+
+export interface PushDevice {
+  id: string;
+  endpoint: string;
+  userAgent: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Pausado pelo gestor: continua registrado, mas não recebe push. */
+  paused: boolean;
+}
+
+export async function listPushDevices(): Promise<PushDevice[]> {
+  const { data, error } = await getSupabaseBrowser()
+    .from('push_subscriptions')
+    .select('id, endpoint, user_agent, created_at, updated_at, keys')
+    .order('created_at', { ascending: true });
+  if (error) {
+    if (isMissingTableError(error)) throw new PushSetupError(PUSH_SQL_PENDING_MESSAGE);
+    throw new Error(`Não consegui listar os aparelhos: ${error.message}`);
+  }
+  return (data ?? []).map((row) => ({
+    id: row.id as string,
+    endpoint: row.endpoint as string,
+    userAgent: (row.user_agent as string | null) ?? null,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+    paused: (row.keys as { paused?: boolean } | null)?.paused === true,
+  }));
+}
+
+/** Pausa/retoma um aparelho registrado (vale pra qualquer aparelho da conta). */
+export async function setPushDevicePaused(deviceId: string, paused: boolean): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  const { data, error: readError } = await supabase
+    .from('push_subscriptions')
+    .select('keys')
+    .eq('id', deviceId)
+    .maybeSingle();
+  if (readError || !data) {
+    throw new Error('Não encontrei esse aparelho. Atualize a lista e tente de novo.');
+  }
+  const keys = { ...(data.keys as Record<string, unknown>), paused };
+  const { error } = await supabase
+    .from('push_subscriptions')
+    .update({ keys })
+    .eq('id', deviceId);
+  if (error) throw new Error(`Não consegui ${paused ? 'pausar' : 'retomar'} o aparelho: ${error.message}`);
+}
+
+/**
+ * Desconecta um aparelho: apaga a assinatura. Se for o aparelho atual,
+ * cancela também a assinatura local do navegador.
+ */
+export async function removePushDevice(device: PushDevice, isCurrent: boolean): Promise<void> {
+  const { error } = await getSupabaseBrowser()
+    .from('push_subscriptions')
+    .delete()
+    .eq('id', device.id);
+  if (error && !isMissingTableError(error)) {
+    throw new Error(`Não consegui desconectar o aparelho: ${error.message}`);
+  }
+  if (isCurrent && isPushSupported()) {
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription && subscription.endpoint === device.endpoint) {
+        await subscription.unsubscribe();
+      }
+    } catch { /* linha já apagada; assinatura local órfã não recebe nada */ }
+  }
+}
+
+export interface PushDeviceDescription {
+  kind: 'phone' | 'tablet' | 'desktop';
+  name: string;
+}
+
+/** Nome amigável a partir do user-agent salvo na ativação. */
+export function describePushDevice(userAgent: string | null): PushDeviceDescription {
+  const ua = userAgent ?? '';
+  const browser = /edg\//i.test(ua) ? 'Edge'
+    : /firefox|fxios/i.test(ua) ? 'Firefox'
+    : /crios|chrome|chromium/i.test(ua) ? 'Chrome'
+    : /safari/i.test(ua) ? 'Safari'
+    : 'Navegador';
+  if (/iphone/i.test(ua)) return { kind: 'phone', name: `iPhone · ${browser}` };
+  if (/ipad/i.test(ua)) return { kind: 'tablet', name: `iPad · ${browser}` };
+  if (/android/i.test(ua)) {
+    const model = ua.match(/;\s*([^;)]+?)\s+build\//i)?.[1]?.trim();
+    const tablet = !/mobile/i.test(ua);
+    return {
+      kind: tablet ? 'tablet' : 'phone',
+      name: `${model && model.length <= 28 ? model : 'Android'} · ${browser}`,
+    };
+  }
+  if (/windows/i.test(ua)) return { kind: 'desktop', name: `Computador Windows · ${browser}` };
+  if (/macintosh|mac os/i.test(ua)) return { kind: 'desktop', name: `Mac · ${browser}` };
+  if (/linux/i.test(ua)) return { kind: 'desktop', name: `Computador Linux · ${browser}` };
+  return { kind: 'desktop', name: `Aparelho · ${browser}` };
 }
