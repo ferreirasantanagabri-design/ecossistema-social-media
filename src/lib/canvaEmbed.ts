@@ -33,6 +33,14 @@
  * 5) Rede de segurança no aparelho: o shim pré-carrega cada URL
  *    reescrita; se falhar, restaura a URL original em <img>, <image>
  *    de SVG e background-image daquele elemento. Nunca fica vazio.
+ * 6) Causa real da logo Semalo sumida (provada no design real,
+ *    16/12/2026): o elemento é um "blueprint" cuja definição o
+ *    player busca em /_ajax/documents/{id}/resources relativo à
+ *    origem do embed — fora do canva.com dava 404 e o elemento nem
+ *    era criado, com ou sem reescrita (o embed direto hospedado
+ *    fora do Canva perde o mesmo elemento). O proxy desse endpoint
+ *    mora em src/app/api/canva-ajax/[...path]/route.ts (rewrite
+ *    /_ajax/* em next.config.mjs). Não remover.
  */
 
 type Entry = {

@@ -126,7 +126,7 @@ function layoutFor(network: string): Layout {
 function canvaProxyUrl(id: string, token: string | null): string {
   // v= versiona a rota do embed: correção nova vale na hora, sem
   // depender de cache do navegador/CDN expirar.
-  const query = `id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}&v=3`;
+  const query = `id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}&v=4`;
   if (typeof window !== 'undefined'
     && window.location.hostname === 'ecossistema-social-media.vercel.app') {
     return `https://ecossistema-social-media-embed.vercel.app/api/canva-embed?${query}`;

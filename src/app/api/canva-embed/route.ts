@@ -121,6 +121,10 @@ export async function GET(request: Request) {
       // Só o nosso site (e dev local) pode embutir esta rota.
       'Content-Security-Policy': [
         "default-src https: data: blob: 'unsafe-inline' 'unsafe-eval'",
+        // O player busca /_ajax/... na própria origem do embed
+        // (proxy em api/canva-ajax): 'self' libera isso também em
+        // dev http, onde o default-src https: bloquearia.
+        "connect-src https: 'self'",
         "frame-ancestors 'self' https://ecossistema-social-media.vercel.app http://localhost:* http://127.0.0.1:*",
         "base-uri 'none'",
       ].join('; '),
