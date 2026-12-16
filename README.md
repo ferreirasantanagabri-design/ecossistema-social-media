@@ -1,4 +1,12 @@
 # Ecossistema Social Media — pacote externo Next.js + Supabase
+> **Visualização do Cliente (16/12/2026):** em Configurações, por cliente,
+> checks do que consta no portal dele — Para Aprovar, Calendário Aprovado,
+> Relatórios e botão Imprimir/PDF (pelo menos uma aba sempre visível).
+> Para ativar em banco já existente, rode **uma vez**
+> `supabase/visualizacao-cliente-2026-12-16.sql` no SQL Editor do Supabase
+> (idempotente, sem segredos). Antes disso, o portal segue como hoje,
+> tudo visível. Aba oculta nem viaja no bundle do portal.
+>
 
 > **Observação ao aprovar (16/12/2026):** no portal, o cliente pode escrever
 > uma **observação opcional** junto com a aprovação (não só ao pedir ajuste).

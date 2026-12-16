@@ -9,6 +9,26 @@ export interface ClientMeta {
   contact?: string; whatsapp?: string; email?: string; objectives?: string; audience?: string;
   briefing?: string; brandColors?: string; brandFonts?: string; logoUrl?: string;
   references?: string; notesText?: string; demoKey?: string; onboarding?: OnboardingItem[];
+  portalView?: Partial<PortalView>;
+}
+/** O que o cliente vê no portal de aprovação (Configurações → Visualização
+ *  do Cliente, por cliente). Sem config = tudo visível, como sempre foi. */
+export interface PortalView {
+  aprovar: boolean; calendario: boolean; relatorios: boolean; pdf: boolean;
+}
+export const DEFAULT_PORTAL_VIEW: PortalView = {
+  aprovar: true, calendario: true, relatorios: true, pdf: true,
+};
+export function resolvePortalView(raw?: Partial<PortalView> | null): PortalView {
+  const view: PortalView = {
+    aprovar: raw?.aprovar !== false,
+    calendario: raw?.calendario !== false,
+    relatorios: raw?.relatorios !== false,
+    pdf: raw?.pdf !== false,
+  };
+  // Nunca um portal sem aba nenhuma: config corrompida volta a mostrar aprovar.
+  if (!view.aprovar && !view.calendario && !view.relatorios) view.aprovar = true;
+  return view;
 }
 const META_PREFIX = '__ECOSSISTEMA_META_V1__';
 export function parseClientMeta(notes: string | null): ClientMeta {
@@ -34,7 +54,7 @@ export interface Asset { id: string; owner_id: string; client_id: string; kind: 
 export interface Metric { id: string; owner_id: string; client_id: string; month: string; reach: number; engagement: number; followers: number; clicks: number; leads: number; created_at: string; updated_at: string }
 export interface Automation { id: string; owner_id: string; client_id: string | null; name: string; trigger_event: string; action: string; enabled: boolean; created_at: string; updated_at: string }
 export interface Activity { id: string; owner_id: string; client_id: string | null; post_id: string | null; event: string; detail: string | null; created_at: string }
-export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[] }
+export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[] }
 export const AUTOMATION_TRIGGERS = [
   { value: 'post_created', label: 'Um post for criado' },
   { value: 'post_status_changed', label: 'Um post mudar de etapa' },

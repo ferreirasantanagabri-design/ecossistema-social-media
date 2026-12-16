@@ -6,7 +6,7 @@ import PostPreview, { formatDateFull } from '@/components/PostPreview';
 import Icon from '@/components/icons';
 import { networkLabel } from '@/lib/networks';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
-import type { ApprovalBundle } from '@/types/domain';
+import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
 
 type Tab = 'aprovar' | 'calendario' | 'relatorios';
 const KNOWN_LINK_ERRORS = ['APPROVAL_LINK_EXPIRED', 'APPROVAL_LINK_REVOKED', 'APPROVAL_LINK_INVALID'];
@@ -137,6 +137,10 @@ export default function ApprovalPage() {
   );
 
   const { client, pending, approved, metrics } = bundle;
+  const portalView = resolvePortalView(client.portalView);
+  const visibleTabs: Tab[] = (['aprovar', 'calendario', 'relatorios'] as Tab[])
+    .filter((t) => portalView[t]);
+  const activeTab: Tab = visibleTabs.includes(tab) ? tab : visibleTabs[0];
   const bundleComments = bundle.comments ?? [];
   const latest = metrics[0];
   const previous = metrics[1];
@@ -165,26 +169,39 @@ export default function ApprovalPage() {
           </div>
         </div>
         <p className="greet">
-          Olá! Aqui você aprova os próximos posts em um toque ou pede ajuste
-          comentando — inclusive marcando o ponto exato na arte. Sem senha: este link é só seu.
+          {portalView.aprovar
+            ? 'Olá! Aqui você aprova os próximos posts em um toque ou pede ajuste comentando — inclusive marcando o ponto exato na arte. Sem senha: este link é só seu.'
+            : 'Olá! Aqui você acompanha seus conteúdos e resultados. Sem senha: este link é só seu.'}
         </p>
-        <div className="head-actions">
-          <button type="button" className="pdf-pill no-print" onClick={() => window.print()}>
-            <Icon name="printer" size={15} /> Imprimir / Salvar PDF para Cliente
-          </button>
-        </div>
-        <nav className="portal-tabs no-print" aria-label="Áreas do portal">
+        {portalView.pdf ? (
+          <div className="head-actions">
+            <button type="button" className="pdf-pill no-print" onClick={() => window.print()}>
+              <Icon name="printer" size={15} /> Imprimir / Salvar PDF para Cliente
+            </button>
+          </div>
+        ) : null}
+        <nav className="portal-tabs no-print" aria-label="Áreas do portal"
+          style={{ gridTemplateColumns: `repeat(${visibleTabs.length}, 1fr)` }}>
           <span aria-hidden="true" className="portal-tabs-indicator"
-            style={{ transform: `translateX(${['aprovar', 'calendario', 'relatorios'].indexOf(tab) * 100}%)` }} />
-          <button className={tab === 'aprovar' ? 'active' : ''} onClick={() => setTab('aprovar')}>
-            Para Aprovar{pending.length ? ` (${pending.length})` : ''}
-          </button>
-          <button className={tab === 'calendario' ? 'active' : ''} onClick={() => setTab('calendario')}>
-            Calendário Aprovado
-          </button>
-          <button className={tab === 'relatorios' ? 'active' : ''} onClick={() => setTab('relatorios')}>
-            Relatórios
-          </button>
+            style={{
+              width: `calc((100% - ${(visibleTabs.length - 1) * 6}px) / ${visibleTabs.length})`,
+              transform: `translateX(calc(${visibleTabs.indexOf(activeTab) * 100}% + ${visibleTabs.indexOf(activeTab) * 6}px))`,
+            }} />
+          {portalView.aprovar ? (
+            <button className={activeTab === 'aprovar' ? 'active' : ''} onClick={() => setTab('aprovar')}>
+              Para Aprovar{pending.length ? ` (${pending.length})` : ''}
+            </button>
+          ) : null}
+          {portalView.calendario ? (
+            <button className={activeTab === 'calendario' ? 'active' : ''} onClick={() => setTab('calendario')}>
+              Calendário Aprovado
+            </button>
+          ) : null}
+          {portalView.relatorios ? (
+            <button className={activeTab === 'relatorios' ? 'active' : ''} onClick={() => setTab('relatorios')}>
+              Relatórios
+            </button>
+          ) : null}
         </nav>
       </header>
 
@@ -204,7 +221,7 @@ export default function ApprovalPage() {
         ) : null}
         {error ? <p className="error" role="alert">{error}</p> : null}
 
-        {tab === 'aprovar' && (
+        {activeTab === 'aprovar' && (
           pending.length === 0 ? (
             <div className="empty reveal">
               <span className="big" style={{ color: 'var(--green)' }}><Icon name="check" size={40} /></span>
@@ -338,7 +355,7 @@ export default function ApprovalPage() {
           </>)
         )}
 
-        {tab === 'calendario' && (
+        {activeTab === 'calendario' && (
           approved.length === 0 ? (
             <div className="empty reveal">
               <span className="big"><Icon name="calendar" size={36} /></span>
@@ -365,7 +382,7 @@ export default function ApprovalPage() {
           })
         )}
 
-        {tab === 'relatorios' && (
+        {activeTab === 'relatorios' && (
           latest ? (<>
             <div className="portal-kpis">
               {metricRows.map(([label, value, prev, color]) => {
@@ -416,9 +433,11 @@ export default function ApprovalPage() {
           )
         )}
 
-        <button type="button" className="button ghost wide no-print" onClick={() => window.print()}>
-          <Icon name="printer" size={16} /> Imprimir / Salvar PDF para Cliente
-        </button>
+        {portalView.pdf ? (
+          <button type="button" className="button ghost wide no-print" onClick={() => window.print()}>
+            <Icon name="printer" size={16} /> Imprimir / Salvar PDF para Cliente
+          </button>
+        ) : null}
       </div>
     </main>
   );

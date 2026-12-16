@@ -35,7 +35,7 @@ import { ColorControl, DateControl, MonthControl, MultiSelectControl, SelectCont
 import { joinNetworks, networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/lib/networks';
 import {
   AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, CLIENT_STAGES, DEFAULT_ONBOARDING, FORMATS, NETWORKS,
-  POST_STATUSES, parseClientMeta, serializeClientMeta,
+  POST_STATUSES, parseClientMeta, resolvePortalView, serializeClientMeta, type PortalView,
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
@@ -684,6 +684,8 @@ export default function GestorPage() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [cleanupAnalysis, setCleanupAnalysis] = useState<CleanupAnalysis | null>(null);
   const [cleanupChecking, setCleanupChecking] = useState(false);
+  const [portalClientId, setPortalClientId] = useState('');
+  const [portalViewWarning, setPortalViewWarning] = useState('');
   const [cleanupPreviewOpen, setCleanupPreviewOpen] = useState(false);
   const [cleanupSummary, setCleanupSummary] = useState<CleanupSummary | null>(null);
   const [lastAutoCleanup, setLastAutoCleanup] = useState<CleanupRecord | null>(null);
@@ -3484,6 +3486,95 @@ export default function GestorPage() {
                 onClick={() => { persistMobileNavOrder(DEFAULT_MOBILE_NAV); setMessage('Barra inferior restaurada ao padrão.'); }}>
                 Restaurar padrão da barra inferior
               </button>
+            </article>
+
+
+            <article className="card" style={{ display: 'grid', gap: 14, marginBottom: 16 }}>
+              <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                <span className="auto-icon"><Icon name="eye" size={20} /></span>
+                <div className="grow">
+                  <h2>Visualização do Cliente</h2>
+                  <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
+                    O que consta na tela do portal de aprovação de cada cliente.
+                    Desmarque o que ele não deve ver — a aba some do link dele.
+                    Vale cliente a cliente e já vale pros links gerados.
+                  </p>
+                </div>
+              </div>
+              {clients.length === 0 ? (
+                <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+                  Cadastre um cliente para personalizar a visualização dele.
+                </p>
+              ) : (() => {
+                const portalClient = clients.find((c) => c.id === portalClientId)
+                  ?? focusClient ?? clients[0];
+                const portalMeta = parseClientMeta(portalClient.notes);
+                const portalView = resolvePortalView(portalMeta.portalView);
+                const rows: Array<[keyof PortalView, string, string, string]> = [
+                  ['aprovar', 'clipboard', 'Para Aprovar',
+                    'Posts aguardando aprovação, com Aprovar / Solicitar Ajuste e observação.'],
+                  ['calendario', 'calendar', 'Calendário Aprovado',
+                    'Lista dos conteúdos já aprovados, agendados e publicados, com data.'],
+                  ['relatorios', 'chart', 'Relatórios',
+                    'Métricas do mês (alcance, engajamento, seguidores, cliques e leads).'],
+                  ['pdf', 'printer', 'Botão Imprimir / Salvar PDF',
+                    'Botão no topo e no fim do portal para o cliente imprimir ou salvar em PDF.'],
+                ];
+                const togglePortalView = (key: keyof PortalView) => {
+                  const next = { ...portalView, [key]: !portalView[key] };
+                  if (!next.aprovar && !next.calendario && !next.relatorios) {
+                    setPortalViewWarning(
+                      'Pelo menos uma aba precisa ficar visível — o portal não pode abrir vazio.');
+                    return;
+                  }
+                  setPortalViewWarning('');
+                  run(async () => {
+                    await saveClient({
+                      ...portalClient,
+                      notes: serializeClientMeta({ ...portalMeta, portalView: next }),
+                    });
+                  }, `Visualização de ${portalClient.name} atualizada.`);
+                };
+                return (<>
+                  <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 700 }}>
+                    Cliente
+                    <SelectControl ariaLabel="Cliente da visualização" panelMinWidth={340}
+                      value={portalClient.id}
+                      onChange={(value) => { setPortalClientId(value); setPortalViewWarning(''); }}
+                      options={clients.map(clientOption)} />
+                  </label>
+                  <div className="link-select-list" style={{ maxHeight: 'none', overflow: 'visible' }}
+                    role="group" aria-label={`Visualização do portal de ${portalClient.name}`}>
+                    {rows.map(([key, icon, label, hint]) => {
+                      const checked = portalView[key];
+                      return (
+                        <button key={key} type="button" role="checkbox" aria-checked={checked}
+                          className={`link-select-row${checked ? ' selected' : ''}`}
+                          disabled={busy} onClick={() => togglePortalView(key)}>
+                          <span className="check-box" aria-hidden="true">
+                            {checked ? <Icon name="check" size={15} /> : null}
+                          </span>
+                          <Icon name={icon} size={20} />
+                          <span className="grow">
+                            <strong>{label}</strong>
+                            <small>{hint}</small>
+                          </span>
+                          <span className={`badge ${checked ? 'green' : ''}`}>
+                            <i />{checked ? 'visível' : 'oculto'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {portalViewWarning
+                    ? <p className="error" role="alert" style={{ margin: 0 }}>{portalViewWarning}</p>
+                    : null}
+                  <p className="muted small" style={{ margin: 0 }}>
+                    Cliente sem personalização vê tudo, como hoje. A primeira aba
+                    marcada é a que abre quando ele entra pelo link.
+                  </p>
+                </>);
+              })()}
             </article>
 
             <PushSettings ownerId={ownerIdState}
