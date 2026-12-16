@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { canvaEmbedShim, upgradeCanvaLadder } from '@/lib/canvaEmbed';
+import { applyCanvaLadder, canvaEmbedShim, planCanvaLadder } from '@/lib/canvaEmbed';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -81,7 +81,27 @@ export async function GET(request: Request) {
   if (!html.includes('static.canva.com/web/') || html.includes('UnsupportedPage')) {
     return failure(502, 'CANVA_EMBED_FAILED');
   }
-  const upgraded = upgradeCanvaLadder(html);
+  // Valida cada URL reescrita antes de servir: só entra a maior
+  // variante se ela responder imagem de verdade. Qualquer dúvida
+  // (timeout, erro, tipo estranho) mantém o arquivo original do
+  // elemento — integridade da arte acima da qualidade.
+  const plan = planCanvaLadder(html);
+  const approved = new Set<string>();
+  await Promise.all(plan.candidates.slice(0, 40).map(async (url) => {
+    try {
+      const check = await fetch(url, {
+        headers: { Range: 'bytes=0-1023' },
+        signal: AbortSignal.timeout(2500),
+        cache: 'no-store',
+      });
+      const type = check.headers.get('content-type') ?? '';
+      await check.body?.cancel().catch(() => undefined);
+      if ((check.status === 200 || check.status === 206) && type.startsWith('image/')) {
+        approved.add(url);
+      }
+    } catch { /* sem validação: elemento fica com o original */ }
+  }));
+  const upgraded = applyCanvaLadder(html, plan, approved);
   html = upgraded.html;
   const shim = canvaEmbedShim(upgraded.fallbacks);
   // Injeta antes do ÚLTIMO </body>: o primeiro costuma estar dentro de
