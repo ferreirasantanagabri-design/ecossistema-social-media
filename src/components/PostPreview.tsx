@@ -136,11 +136,52 @@ function canvaProxyUrl(id: string, token: string | null): string {
 
 const CANVA_PRELOAD_ALL_MAX = 20;
 
-function CanvaPool({ designId, token, page, maxPage, knownPages }: {
+function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = false }: {
   designId: string; token: string | null; page: number; maxPage: number;
   /** Quantidade de páginas informada: pré-carrega todas (até o teto). */
   knownPages: boolean;
+  /** Pool inline com a tela cheia aberta: no mobile desmonta os
+      iframes para não duplicar o custo de memória atrás do overlay. */
+  suspended?: boolean;
 }) {
+  /* Mobile (Gabriel, 16/12): o web app começou a fechar/voltar do
+     nada — pool com TODAS as páginas vivas + supersampling + fotos
+     na maior variante estourava a memória do iPhone e o iOS
+     recarregava o app. No mobile a janela é atual ±1 (máx. 3
+     iframes, distante desmonta de verdade), a pré-carga é mais
+     espaçada e pausa fora da tela/aba oculta, e card fora da tela
+     nem monta iframe. Desktop mantém o pool amplo aprovado. */
+  const [mobile, setMobile] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [everInView, setEverInView] = useState(false);
+  const [docVisible, setDocVisible] = useState(true);
+  const poolRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px)');
+    const update = () => setMobile(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  useEffect(() => {
+    const el = poolRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInView(true); setEverInView(true); return undefined;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      const visibleNow = entries.some((e) => e.isIntersecting);
+      setInView(visibleNow);
+      if (visibleNow) setEverInView(true);
+    }, { rootMargin: '240px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const update = () => setDocVisible(!document.hidden);
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
   const [ready, setReady] = useState<ReadonlySet<number>>(new Set());
   const [alive, setAlive] = useState(false);
   const [visible, setVisible] = useState(page);
@@ -160,10 +201,10 @@ function CanvaPool({ designId, token, page, maxPage, knownPages }: {
   // Páginas que devem estar montadas: todas (quantidade conhecida e
   // dentro do teto), janela ampla em design enorme, ou ±3 explorando.
   const preloadTargets = (() => {
-    if (knownPages && maxPage <= CANVA_PRELOAD_ALL_MAX) {
+    if (!mobile && knownPages && maxPage <= CANVA_PRELOAD_ALL_MAX) {
       return Array.from({ length: maxPage }, (_, i) => i + 1);
     }
-    const radius = knownPages ? 10 : 3;
+    const radius = mobile ? 1 : knownPages ? 10 : 3;
     const targets: number[] = [];
     for (let p = Math.max(1, page - radius); p <= Math.min(maxPage, page + radius); p += 1) targets.push(p);
     return targets;
@@ -180,14 +221,36 @@ function CanvaPool({ designId, token, page, maxPage, knownPages }: {
     setMountedPages((current) => {
       const next = new Set(current);
       next.add(visible); next.add(page);
-      if (page > 1) next.add(page - 1);
-      if (page < maxPage) next.add(page + 1);
+      // No mobile as vizinhas entram escalonadas (abaixo), não em
+      // rajada junto da página alvo.
+      if (!mobile) {
+        if (page > 1) next.add(page - 1);
+        if (page < maxPage) next.add(page + 1);
+      }
       return next.size === current.size ? current : next;
     });
-  }, [page, visible, maxPage]);
+  }, [page, visible, maxPage, mobile]);
+
+  // Mobile: distante da janela atual ±1 desmonta de verdade (libera
+  // a memória do iframe) e sai do conjunto de prontas — ao voltar,
+  // remonta e só troca quando renderizar, sem tela vazia.
+  useEffect(() => {
+    if (!mobile) return;
+    const allowed = new Set([visible, page - 1, page, page + 1]);
+    setMountedPages((current) => {
+      const next = new Set([...current].filter((p) => allowed.has(p)));
+      return next.size === current.size ? current : next;
+    });
+    setReady((current) => {
+      const next = new Set([...current].filter((p) => allowed.has(p)));
+      return next.size === current.size ? current : next;
+    });
+  }, [mobile, page, visible]);
 
   useEffect(() => {
     if (!ready.has(visible)) return undefined;
+    // Pré-carga pausa fora da tela ou com a aba oculta.
+    if (!inView || !docVisible || (mobile && suspended)) return undefined;
     const pending = preloadQueue.filter((p) => !mountedPages.has(p));
     if (!pending.length) return undefined;
     const timer = window.setTimeout(() => {
@@ -195,11 +258,11 @@ function CanvaPool({ designId, token, page, maxPage, knownPages }: {
         if (current.has(pending[0])) return current;
         const next = new Set(current); next.add(pending[0]); return next;
       });
-    }, 280);
+    }, mobile ? 700 : 280);
     return () => window.clearTimeout(timer);
     // preloadQueue deriva de page/maxPage/knownPages a cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, visible, mountedPages, page, maxPage, knownPages]);
+  }, [ready, visible, mountedPages, page, maxPage, knownPages, mobile, inView, docVisible, suspended]);
 
   useEffect(() => {
     if (page !== prevPage.current) {
@@ -243,20 +306,28 @@ function CanvaPool({ designId, token, page, maxPage, knownPages }: {
     return () => window.clearTimeout(timer);
   }, [fallback, ready, visible, alive, markReady]);
 
+  // Pool suspenso no mobile desmontou os iframes: nada está pronto.
+  useEffect(() => {
+    if (mobile && suspended) setReady(new Set());
+  }, [mobile, suspended]);
+
   // Página alvo pronta -> crossfade para ela.
   useEffect(() => {
     if (ready.has(page) && visible !== page) setVisible(page);
   }, [ready, page, visible]);
 
-  // Keep-alive: página montada nunca desmonta; voltar é instantâneo
-  // e a tela nunca fica vazia esperando remontagem.
-  const mounted = [...mountedPages]
+  // Desktop: keep-alive, página montada nunca desmonta. Mobile:
+  // janela atual ±1 (distante já desmontou acima), card que nunca
+  // entrou na tela não monta iframe e pool inline suspenso atrás da
+  // tela cheia desmonta tudo — memória do iPhone agradece.
+  const gated = mobile && (suspended || !everInView);
+  const mounted = gated ? [] : [...mountedPages]
     .filter((p) => p >= 1 && p <= maxPage)
     .sort((a, b) => a - b);
-  const firstLoading = !ready.has(visible);
+  const firstLoading = !ready.has(visible) || gated;
 
   return (
-    <>
+    <div ref={poolRef} className="canva-pool">
       {mounted.map((p) => {
         const isVisible = p === visible;
         const src = fallback
@@ -296,7 +367,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages }: {
           <span className="art-skeleton-label">Carregando arte…</span>
         </span>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -339,7 +410,12 @@ export default function PostPreview({
   useEffect(() => {
     const update = () => {
       const dpr = window.devicePixelRatio || 1;
-      setCanvaSs(Math.min(4, Math.max(2, Math.ceil(dpr) + 1)));
+      // Mobile: teto 3x (canvas 1:1 com os pixels físicos do iPhone;
+      // a foto já vem na maior variante pela rota de embed). 4x em
+      // vários iframes vivos pesava na memória e o iOS recarregava
+      // o web app (Gabriel, 16/12).
+      const cap = window.matchMedia('(max-width: 767px)').matches ? 3 : 4;
+      setCanvaSs(Math.min(cap, Math.max(2, Math.ceil(dpr) + 1)));
     };
     update();
     window.addEventListener('resize', update);
@@ -665,7 +741,8 @@ export default function PostPreview({
         {media.kind === 'canva' && canvaDesign ? (
           <CanvaPool key={inFullscreen ? 'fs' : 'pv'}
             designId={canvaDesign.id} token={canvaDesign.token}
-            page={page} maxPage={maxPage} knownPages={total > 1} />
+            page={page} maxPage={maxPage} knownPages={total > 1}
+            suspended={!inFullscreen && fullscreen} />
         ) : null}
 
         {media.kind === 'canva' && !canvaDesign ? (

@@ -3028,9 +3028,11 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
    da moldura; iframe transparente para nunca piscar fundo vazio.
    ===================================================================== */
 .art-embed{background:transparent}
+.canva-pool{position:absolute;inset:0}
 .canva-page{position:absolute;inset:0;overflow:hidden;opacity:0;pointer-events:none;
-  transition:opacity .38s ease,transform .38s cubic-bezier(.22,.61,.36,1)}
-.canva-page.is-visible{opacity:1}
+  visibility:hidden;
+  transition:opacity .38s ease,transform .38s cubic-bezier(.22,.61,.36,1),visibility 0s linear .38s}
+.canva-page.is-visible{opacity:1;visibility:visible;transition-delay:0s}
 .art-skeleton{position:absolute;inset:0;z-index:3;display:grid;place-items:center;
   overflow:hidden;pointer-events:none}
 .art-skeleton-shimmer{position:absolute;inset:0;
