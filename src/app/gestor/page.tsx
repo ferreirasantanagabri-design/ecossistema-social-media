@@ -26,6 +26,7 @@ import {
 } from '@/lib/documents';
 import PushSettings from '@/components/PushSettings';
 import { syncPushSubscriptionSilently } from '@/lib/push';
+import { managerDeviceHeartbeat } from '@/lib/devices';
 import { PUSH_BODY_ADJUSTMENT, PUSH_BODY_APPROVED, truncateElegant } from '@/lib/pushFormat';
 import {
   STORAGE_SETUP_SQL, analyzeCleanup, formatBytes, runCleanup,
@@ -922,6 +923,9 @@ export default function GestorPage() {
   }, []);
 
   async function run(action: () => Promise<string | void>, fallback = 'Pronto!') {
+    // Antes de qualquer ação: se este aparelho foi desconectado, nem executa.
+    const beat = await managerDeviceHeartbeat();
+    if (beat.status === 'revoked') { void handleSessionRevoked(); return; }
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await action();
@@ -1407,6 +1411,41 @@ export default function GestorPage() {
      o painel (nunca pede permissão) + quando o service worker avisa que
      o navegador trocou o endpoint. Sem SQL rodado, falha em silêncio e o
      estado aparece explicado em Configurações → Notificações push. */
+  /* Aparelhos com acesso: heartbeat deste navegador a cada 20s + ao focar
+     a aba. Se o gestor desconectou este aparelho em Configurações, o
+     heartbeat volta 'revoked' e aqui a sessão cai pra tela de login com
+     aviso — desconectar é de verdade, não só parar o push. Sem o SQL de
+     aparelhos, o heartbeat degrada em silêncio e nada muda. */
+  const sessionRevokedRef = useRef(false);
+  const handleSessionRevoked = useCallback(async () => {
+    if (sessionRevokedRef.current) return;
+    sessionRevokedRef.current = true;
+    try { await signOut(); } catch { /* sessão local cai de qualquer jeito */ }
+    setLogged(false);
+    setOwnerIdState('');
+    setError('Este aparelho foi desconectado em Configurações → Aparelhos e '
+      + 'notificações. Entre de novo com e-mail e senha para voltar.');
+  }, []);
+  useEffect(() => {
+    if (!logged || !ownerIdState) return undefined;
+    let cancelled = false;
+    async function beat() {
+      const result = await managerDeviceHeartbeat();
+      if (!cancelled && result.status === 'revoked') void handleSessionRevoked();
+    }
+    void beat();
+    const timer = window.setInterval(beat, 20000);
+    const onFocus = () => { void beat(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [logged, ownerIdState, handleSessionRevoked]);
+
   useEffect(() => {
     if (!logged || !ownerIdState) return;
     void syncPushSubscriptionSilently(ownerIdState);
@@ -3677,6 +3716,7 @@ export default function GestorPage() {
             </article>
 
             <PushSettings ownerId={ownerIdState}
+              onSessionRevoked={() => { void handleSessionRevoked(); }}
               onMessage={(text) => { setMessage(text); setError(''); }} />
 
             <IconSettings onMessage={(text) => { setMessage(text); setError(''); }} />

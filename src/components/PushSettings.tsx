@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '@/components/icons';
 import {
   PUSH_SQL_PENDING_MESSAGE, activatePushOnThisDevice,
@@ -8,6 +8,11 @@ import {
   readPushDeviceState, removePushDevice, sendPushTest, setPushDevicePaused,
   type PushDevice, type PushDeviceState,
 } from '@/lib/push';
+import {
+  DEVICES_SQL_PENDING_MESSAGE, DevicesSetupError, formatLastSeen,
+  getDeviceKey, listManagerDevices, managerDeviceHeartbeat,
+  restoreManagerDevice, revokeManagerDevice, type ManagerDevice,
+} from '@/lib/devices';
 
 function formatDeviceDate(iso: string): string {
   const date = new Date(iso);
@@ -15,23 +20,38 @@ function formatDeviceDate(iso: string): string {
   return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+const KIND_ICON = { phone: 'smartphone', tablet: 'tablet', desktop: 'monitor' } as const;
+
 /**
- * Configurações → Notificações push.
- * Estado por aparelho: cada celular/computador ativa o seu. A permissão
- * só é pedida no toque em "Ativar neste aparelho".
+ * Configurações → Aparelhos e notificações.
+ *
+ * Duas coisas DIFERENTES, separadas na tela:
+ *  1) Aparelhos com acesso (sessões): quem está logado, online agora,
+ *     última atividade — atualizar ao vivo e desconectar acesso de
+ *     verdade (o aparelho cai pra tela de login).
+ *  2) Notificações push por aparelho: pausar/retomar/testar/remover a
+ *     assinatura. Remover push NÃO desloga ninguém.
  */
-export default function PushSettings({ ownerId, onMessage }: {
+export default function PushSettings({ ownerId, onMessage, onSessionRevoked }: {
   ownerId: string;
   onMessage: (text: string) => void;
+  /** Chamado quando ESTE aparelho é desconectado (acesso revogado). */
+  onSessionRevoked?: () => void;
 }) {
   const [state, setState] = useState<PushDeviceState | null>(null);
   const [devices, setDevices] = useState<PushDevice[] | null>(null);
+  const [sessions, setSessions] = useState<ManagerDevice[] | null>(null);
+  const [sessionsSqlPending, setSessionsSqlPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyDevice, setBusyDevice] = useState('');
   const [confirmRemove, setConfirmRemove] = useState('');
+  const [confirmRevoke, setConfirmRevoke] = useState('');
   const [error, setError] = useState('');
+  const [, setTick] = useState(0);
+  const revokedHandledRef = useRef(false);
+  const thisDeviceKey = typeof window !== 'undefined' ? getDeviceKey() : '';
 
-  const refresh = useCallback(async () => {
+  const refreshPush = useCallback(async () => {
     const fresh = await readPushDeviceState();
     setState(fresh);
     if (fresh.sqlPending) { setDevices(null); return; }
@@ -40,11 +60,61 @@ export default function PushSettings({ ownerId, onMessage }: {
     } catch { setDevices(null); }
   }, []);
 
-  async function runDevice(device: PushDevice, action: () => Promise<string>) {
-    setBusyDevice(device.id); setError('');
+  const refreshSessions = useCallback(async () => {
+    try {
+      setSessions(await listManagerDevices());
+      setSessionsSqlPending(false);
+    } catch (err) {
+      if (err instanceof DevicesSetupError) {
+        setSessions(null);
+        setSessionsSqlPending(true);
+      }
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshPush(), refreshSessions()]);
+  }, [refreshPush, refreshSessions]);
+
+  // Ao vivo, sem F5: sessões + push a cada 5s enquanto a tela está aberta
+  // e visível, na hora ao focar a aba, e o relógio de "visto há X" anda
+  // junto. O heartbeat deste aparelho também roda aqui pra "online agora"
+  // e pra detectar revogação sem esperar o ciclo do painel.
+  useEffect(() => {
+    void refresh();
+    let cancelled = false;
+    async function cycle() {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      const beat = await managerDeviceHeartbeat();
+      if (beat.status === 'revoked' && !revokedHandledRef.current) {
+        revokedHandledRef.current = true;
+        onSessionRevoked?.();
+        return;
+      }
+      if (beat.status === 'sql-pending') setSessionsSqlPending(true);
+      await refresh();
+      if (!cancelled) setTick((value) => value + 1);
+    }
+    const timer = window.setInterval(cycle, 5000);
+    const onFocus = () => { void cycle(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+    // onSessionRevoked é estável o bastante; ciclo não pode reiniciar à toa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refresh]);
+
+  async function runDevice(id: string, action: () => Promise<string>) {
+    setBusyDevice(id); setError('');
     try {
       const message = await action();
       setConfirmRemove('');
+      setConfirmRevoke('');
       await refresh();
       if (message) onMessage(message);
     } catch (err) {
@@ -54,8 +124,6 @@ export default function PushSettings({ ownerId, onMessage }: {
       setBusyDevice('');
     }
   }
-
-  useEffect(() => { void refresh(); }, [refresh]);
 
   async function run(action: () => Promise<string>) {
     setBusy(true); setError('');
@@ -75,20 +143,170 @@ export default function PushSettings({ ownerId, onMessage }: {
   const iosNeedsHomeScreen = Boolean(state?.ios && !state?.standalone);
   const denied = state?.permission === 'denied';
   const unsupported = state !== null && !state.supported && !iosNeedsHomeScreen;
+  const onlineCount = sessions?.filter((session) => session.online).length ?? 0;
+  const sessionNameByKey = new Map(
+    (sessions ?? []).map((session) => [
+      session.deviceKey, describePushDevice(session.userAgent).name,
+    ]),
+  );
 
   return (
     <article className="card" style={{ display: 'grid', gap: 14, marginBottom: 16 }}>
       <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <span className="auto-icon"><Icon name="bell" size={20} /></span>
         <div className="grow">
-          <h2>Notificações push</h2>
+          <h2>Aparelhos e notificações</h2>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
-            Receba na tela do aparelho, <strong>mesmo com o app fechado</strong>, quando um
-            cliente <strong>aprovar</strong> ou <strong>solicitar ajuste</strong> pelo link de
-            aprovação. Decisão manual sua não notifica. Cada aparelho ativa o seu —
-            pode ativar no celular e no computador ao mesmo tempo.
+            <strong>Acesso</strong> é quem está logado no sistema;{' '}
+            <strong>notificações push</strong> é quem recebe o aviso na tela,
+            mesmo com o app fechado, quando um cliente{' '}
+            <strong>aprovar</strong> ou <strong>solicitar ajuste</strong> pelo
+            link. São coisas separadas: pausar notificação não desloga, e
+            desconectar o acesso encerra a sessão daquele aparelho.
           </p>
         </div>
+        {state && active && !state.sqlPending ? (
+          <span className="badge green"><i />Push ativo aqui</span>
+        ) : null}
+      </div>
+
+      {/* ---------- 1) aparelhos com acesso (sessões) ---------- */}
+      <div style={{ display: 'grid', gap: 10 }}>
+        <div className="row" style={{ gap: 8 }}>
+          <strong style={{ fontSize: 14 }}>
+            Aparelhos com acesso
+            {sessions && sessions.length > 0 ? ` (${sessions.length})` : ''}
+          </strong>
+          {sessions && onlineCount > 0 ? (
+            <span className="badge green"><i />{onlineCount} online agora</span>
+          ) : null}
+          <span className="muted small">atualiza ao vivo</span>
+        </div>
+
+        {sessionsSqlPending ? (
+          <div className="approval-rule">
+            <strong>Falta um passo no Supabase</strong>
+            <span className="muted">{DEVICES_SQL_PENDING_MESSAGE}</span>
+            <div className="row">
+              <button type="button" className="button ghost small" disabled={busy}
+                onClick={() => void run(async () => {
+                  const beat = await managerDeviceHeartbeat();
+                  await refreshSessions();
+                  return beat.status === 'sql-pending'
+                    ? 'Ainda não encontrei a tabela de aparelhos. Confira se o SQL rodou no projeto certo.'
+                    : 'Pronto! Os aparelhos com acesso já aparecem aqui ao vivo.';
+                })}>
+                Já rodei o SQL — verificar de novo
+              </button>
+            </div>
+          </div>
+        ) : sessions === null ? (
+          <p className="muted small" style={{ margin: 0 }}>Carregando aparelhos com acesso…</p>
+        ) : sessions.length === 0 ? (
+          <p className="muted small" style={{ margin: 0 }}>
+            Nenhum aparelho registrado ainda — este aqui entra na lista em
+            instantes, e cada novo login aparece automaticamente.
+          </p>
+        ) : (
+          <div style={{ display: 'grid', gap: 8 }}>
+            {sessions.map((session) => {
+              const description = describePushDevice(session.userAgent);
+              const isCurrent = session.deviceKey === thisDeviceKey;
+              const deviceBusy = busyDevice === session.id;
+              const revoked = Boolean(session.revokedAt);
+              return (
+                <div key={session.id} className="push-device"
+                  style={revoked ? { opacity: 0.72 } : undefined}>
+                  <span className="push-device-icon">
+                    <Icon name={KIND_ICON[description.kind]} size={20} />
+                  </span>
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <div className="row" style={{ gap: 6 }}>
+                      <strong style={{ fontSize: 14 }}>{description.name}</strong>
+                      {isCurrent ? <span className="badge green"><i />Este aparelho</span> : null}
+                      {revoked
+                        ? <span className="badge amber"><i />Acesso desconectado</span>
+                        : session.online
+                          ? <span className="badge green"><i />Online agora</span>
+                          : <span className="badge"><i />Offline</span>}
+                    </div>
+                    <p className="muted small" style={{ margin: '2px 0 0' }}>
+                      {revoked
+                        ? `Desconectado em ${formatDeviceDate(session.revokedAt ?? '')} · `
+                        : `${formatLastSeen(session.lastSeenAt)} · `}
+                      primeiro acesso em {formatDeviceDate(session.firstSeenAt)}
+                    </p>
+                  </div>
+                  <div className="push-device-actions">
+                    {revoked ? (
+                      <button
+                        type="button"
+                        className="button ghost small"
+                        disabled={deviceBusy || busy}
+                        onClick={() => void runDevice(session.id, async () => {
+                          await restoreManagerDevice(session.id);
+                          return `Acesso de ${description.name} restaurado — ele pode entrar de novo com e-mail e senha.`;
+                        })}
+                      >
+                        <Icon name="check" size={14} />
+                        {deviceBusy ? '…' : 'Restaurar acesso'}
+                      </button>
+                    ) : confirmRevoke === session.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="button small push-device-remove"
+                          disabled={deviceBusy}
+                          onClick={() => void runDevice(session.id, async () => {
+                            await revokeManagerDevice(session.id);
+                            if (isCurrent) {
+                              revokedHandledRef.current = true;
+                              onSessionRevoked?.();
+                              return '';
+                            }
+                            return `${description.name} desconectado: ele cai para a tela de login em segundos e só volta com e-mail e senha.`;
+                          })}
+                        >
+                          Confirmar desconectar
+                        </button>
+                        <button
+                          type="button"
+                          className="button ghost small"
+                          disabled={deviceBusy}
+                          onClick={() => setConfirmRevoke('')}
+                        >
+                          Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="button ghost small"
+                        disabled={deviceBusy || busy}
+                        onClick={() => setConfirmRevoke(session.id)}
+                      >
+                        <Icon name="logout" size={14} />
+                        Desconectar acesso
+                      </button>
+                    )}
+                  </div>
+                  {confirmRevoke === session.id && !revoked ? (
+                    <p className="muted small" style={{ margin: 0, width: '100%' }}>
+                      {isCurrent
+                        ? 'É este aparelho: você sai do sistema agora e volta pela tela de login.'
+                        : 'Aquele aparelho sai do sistema em segundos (ou ao focar a aba) e só volta entrando com e-mail e senha. As notificações push dele não são apagadas.'}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ---------- 2) notificações push ---------- */}
+      <div className="row" style={{ gap: 8, marginTop: 2 }}>
+        <strong style={{ fontSize: 14 }}>Notificações push</strong>
         {state && active && !state.sqlPending ? (
           <span className="badge green"><i />Ativo neste aparelho</span>
         ) : null}
@@ -173,9 +391,8 @@ export default function PushSettings({ ownerId, onMessage }: {
                 disabled={busy}
                 onClick={() => void run(async () => {
                   const result = await sendPushTest();
-                  return result.sent > 0
-                    ? `Teste enviado para ${result.sent} aparelho(s). Olhe a tela de bloqueio/central de notificações.`
-                    : 'O teste não chegou a nenhum aparelho. Desative e ative de novo neste aparelho.';
+                  return result.message
+                    || `Teste enviado para ${result.sent} aparelho(s). Olhe a tela de bloqueio/central de notificações.`;
                 })}>
                 <Icon name="bell" size={16} />
                 {busy ? 'Enviando…' : 'Enviar notificação de teste'}
@@ -183,7 +400,7 @@ export default function PushSettings({ ownerId, onMessage }: {
               <button type="button" className="button ghost" disabled={busy}
                 onClick={() => void run(async () => {
                   await deactivatePushOnThisDevice();
-                  return 'Notificações desativadas neste aparelho.';
+                  return 'Notificações desativadas neste aparelho. Seu acesso continua logado.';
                 })}>
                 Desativar neste aparelho
               </button>
@@ -196,27 +413,30 @@ export default function PushSettings({ ownerId, onMessage }: {
         <div style={{ display: 'grid', gap: 10 }}>
           <div className="row" style={{ gap: 8 }}>
             <strong style={{ fontSize: 14 }}>
-              Aparelhos conectados{devices.length > 0 ? ` (${devices.length})` : ''}
+              Aparelhos que recebem push{devices.length > 0 ? ` (${devices.length})` : ''}
             </strong>
           </div>
           {devices.length === 0 ? (
             <p className="muted small" style={{ margin: 0 }}>
-              Nenhum aparelho registrado ainda. Ative neste aparelho ou abra o
-              Ecossistema no outro aparelho e ative por lá — por segurança, cada
-              aparelho só pode ser ativado nele mesmo.
+              Nenhum aparelho registrado para push ainda. Ative neste aparelho
+              ou abra o Ecossistema no outro aparelho e ative por lá — por
+              segurança, cada aparelho só pode ser ativado nele mesmo.
             </p>
           ) : (
             <>
               <div style={{ display: 'grid', gap: 8 }}>
                 {devices.map((device) => {
                   const description = describePushDevice(device.userAgent);
-                  const isCurrent = Boolean(state.endpoint)
-                    && device.endpoint === state.endpoint;
+                  const isCurrent = (Boolean(state.endpoint)
+                    && device.endpoint === state.endpoint)
+                    || (Boolean(device.deviceKey) && device.deviceKey === thisDeviceKey);
+                  const linkedName = device.deviceKey
+                    ? sessionNameByKey.get(device.deviceKey) : undefined;
                   const deviceBusy = busyDevice === device.id;
                   return (
                     <div key={device.id} className="push-device">
                       <span className="push-device-icon">
-                        <Icon name={description.kind} size={20} />
+                        <Icon name={KIND_ICON[description.kind]} size={20} />
                       </span>
                       <div className="grow" style={{ minWidth: 0 }}>
                         <div className="row" style={{ gap: 6 }}>
@@ -224,11 +444,12 @@ export default function PushSettings({ ownerId, onMessage }: {
                           {isCurrent ? <span className="badge green"><i />Este aparelho</span> : null}
                           {device.paused
                             ? <span className="badge amber"><i />Pausado</span>
-                            : <span className="badge green"><i />Ativo</span>}
+                            : <span className="badge green"><i />Notificando</span>}
                         </div>
                         <p className="muted small" style={{ margin: '2px 0 0' }}>
-                          Registrado em {formatDeviceDate(device.createdAt)}
-                          {' · '}última atividade em {formatDeviceDate(device.updatedAt)}
+                          Push desde {formatDeviceDate(device.createdAt)}
+                          {' · '}sincronizado em {formatDeviceDate(device.updatedAt)}
+                          {linkedName && !isCurrent ? ` · mesmo acesso de ${linkedName}` : ''}
                         </p>
                       </div>
                       <div className="push-device-actions">
@@ -241,11 +462,11 @@ export default function PushSettings({ ownerId, onMessage }: {
                             aria-label={`${device.paused ? 'Retomar' : 'Pausar'} notificações em ${description.name}`}
                             className={`switch${device.paused ? '' : ' on'}`}
                             disabled={deviceBusy || busy}
-                            onClick={() => void runDevice(device, async () => {
+                            onClick={() => void runDevice(device.id, async () => {
                               await setPushDevicePaused(device.id, !device.paused);
                               return device.paused
                                 ? `Notificações retomadas em ${description.name}.`
-                                : `${description.name} pausado — não recebe mais push até retomar.`;
+                                : `${description.name} pausado — não recebe mais push até retomar. O acesso dele continua.`;
                             })}
                           >
                             <i />
@@ -255,11 +476,10 @@ export default function PushSettings({ ownerId, onMessage }: {
                           type="button"
                           className="button ghost small"
                           disabled={deviceBusy || busy}
-                          onClick={() => void runDevice(device, async () => {
+                          onClick={() => void runDevice(device.id, async () => {
                             const result = await sendPushTest(device.endpoint);
-                            return result.sent > 0
-                              ? `Teste enviado para ${description.name}.`
-                              : `O teste não chegou a ${description.name} — a assinatura pode ter expirado. Desconecte e ative de novo nele.`;
+                            return result.message
+                              || `Teste enviado para ${description.name}.`;
                           })}
                         >
                           <Icon name="send" size={14} />
@@ -271,12 +491,12 @@ export default function PushSettings({ ownerId, onMessage }: {
                               type="button"
                               className="button small push-device-remove"
                               disabled={deviceBusy}
-                              onClick={() => void runDevice(device, async () => {
+                              onClick={() => void runDevice(device.id, async () => {
                                 await removePushDevice(device, isCurrent);
-                                return `${description.name} desconectado.`;
+                                return `Push removido de ${description.name}. O acesso dele ao sistema continua — pra encerrar a sessão, use “Desconectar acesso” acima.`;
                               })}
                             >
-                              Confirmar desconectar
+                              Confirmar remover push
                             </button>
                             <button
                               type="button"
@@ -295,7 +515,7 @@ export default function PushSettings({ ownerId, onMessage }: {
                             onClick={() => setConfirmRemove(device.id)}
                           >
                             <Icon name="trash" size={14} />
-                            Desconectar
+                            Remover push
                           </button>
                         )}
                       </div>
@@ -305,9 +525,11 @@ export default function PushSettings({ ownerId, onMessage }: {
               </div>
               <p className="muted small" style={{ margin: 0 }}>
                 Pausar mantém o aparelho registrado, só para de notificar.
-                Desconectar apaga o registro — pra voltar, é só ativar de novo
-                no próprio aparelho. Aparelho novo também só ativa nele mesmo,
-                por segurança do navegador.
+                Remover push apaga só a assinatura de notificação —{' '}
+                <strong>não desloga ninguém</strong>; pra encerrar a sessão de
+                um aparelho, use <strong>Desconectar acesso</strong> na lista
+                de cima. Aparelho novo só ativa o push nele mesmo, por
+                segurança do navegador.
               </p>
             </>
           )}

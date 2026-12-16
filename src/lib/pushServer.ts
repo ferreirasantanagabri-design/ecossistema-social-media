@@ -44,11 +44,29 @@ function ensureVapid(): void {
   vapidReady = true;
 }
 
+export interface PushSendFailure {
+  endpoint: string;
+  /** Código HTTP do serviço de push (0 = nem chegou lá / chave inválida). */
+  statusCode: number;
+  /** Mensagem curta do serviço, pra diagnóstico honesto na tela. */
+  detail: string;
+}
+
 export interface PushSendSummary {
   sent: number;
   failed: number;
   /** Endpoints mortos (404/410): assinatura cancelada/expirada, apagar do banco. */
   deadEndpoints: string[];
+  failures: PushSendFailure[];
+}
+
+/** Chaves limpas e no formato esperado — nada além de p256dh/auth sai daqui. */
+function cleanKeys(subscription: PushSubscriptionRow): { p256dh: string; auth: string } | null {
+  const p256dh = subscription.keys?.p256dh;
+  const auth = subscription.keys?.auth;
+  if (typeof p256dh !== 'string' || typeof auth !== 'string') return null;
+  if (!/^[A-Za-z0-9_-]{80,}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,}$/.test(auth)) return null;
+  return { p256dh, auth };
 }
 
 export async function sendPushToSubscriptions(
@@ -56,18 +74,33 @@ export async function sendPushToSubscriptions(
   payload: PushPayload,
 ): Promise<PushSendSummary> {
   ensureVapid();
-  const summary: PushSendSummary = { sent: 0, failed: 0, deadEndpoints: [] };
+  const summary: PushSendSummary = { sent: 0, failed: 0, deadEndpoints: [], failures: [] };
   const body = JSON.stringify(payload);
   await Promise.all(subscriptions.map(async (subscription) => {
+    const keys = cleanKeys(subscription);
+    if (!keys || !/^https:\/\//.test(subscription.endpoint ?? '')) {
+      summary.failed += 1;
+      summary.deadEndpoints.push(subscription.endpoint);
+      summary.failures.push({
+        endpoint: subscription.endpoint, statusCode: 0,
+        detail: 'assinatura salva incompleta ou inválida',
+      });
+      return;
+    }
     try {
       await webpush.sendNotification(
-        { endpoint: subscription.endpoint, keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth } },
+        { endpoint: subscription.endpoint, keys },
         body,
-        { TTL: 24 * 60 * 60, urgency: 'high' },
+        { TTL: 24 * 60 * 60, urgency: 'high', timeout: 10_000 },
       );
       summary.sent += 1;
     } catch (err) {
-      const statusCode = (err as { statusCode?: number })?.statusCode;
+      const statusCode = (err as { statusCode?: number })?.statusCode ?? 0;
+      const detail = String(
+        (err as { body?: string })?.body
+        || (err instanceof Error ? err.message : 'erro desconhecido'),
+      ).slice(0, 180);
+      summary.failures.push({ endpoint: subscription.endpoint, statusCode, detail });
       if (statusCode === 404 || statusCode === 410) {
         summary.deadEndpoints.push(subscription.endpoint);
       } else {

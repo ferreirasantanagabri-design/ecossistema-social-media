@@ -1,4 +1,5 @@
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
+import { getDeviceKey } from '@/lib/devices';
 
 /**
  * Web Push no navegador do gestor.
@@ -136,15 +137,25 @@ async function saveSubscription(ownerId: string, subscription: PushSubscription)
       .maybeSingle();
     paused = (existing?.keys as { paused?: boolean } | null)?.paused === true;
   } catch { /* sem linha ainda: segue ativo */ }
-  const { error } = await getSupabaseBrowser()
+  const row = {
+    owner_id: ownerId,
+    endpoint: json.endpoint,
+    keys: paused ? { p256dh, auth, paused: true } : { p256dh, auth },
+    user_agent: navigator.userAgent.slice(0, 300),
+    updated_at: new Date().toISOString(),
+  };
+  // Vínculo com o aparelho/sessão (coluna device_key do SQL de aparelhos).
+  // Antes desse SQL, a coluna não existe: tenta com vínculo e, se o banco
+  // recusar a coluna, salva sem — o push nunca quebra por causa disso.
+  let { error } = await getSupabaseBrowser()
     .from('push_subscriptions')
-    .upsert({
-      owner_id: ownerId,
-      endpoint: json.endpoint,
-      keys: paused ? { p256dh, auth, paused: true } : { p256dh, auth },
-      user_agent: navigator.userAgent.slice(0, 300),
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'endpoint' });
+    .upsert({ ...row, device_key: getDeviceKey() }, { onConflict: 'endpoint' });
+  if (error && (error.code === 'PGRST204' || error.code === '42703'
+    || /device_key/i.test(error.message ?? ''))) {
+    ({ error } = await getSupabaseBrowser()
+      .from('push_subscriptions')
+      .upsert(row, { onConflict: 'endpoint' }));
+  }
   if (error) {
     if (isMissingTableError(error)) throw new PushSetupError(PUSH_SQL_PENDING_MESSAGE);
     throw new Error(`Não consegui salvar este aparelho: ${error.message}`);
@@ -214,6 +225,11 @@ export async function syncPushSubscriptionSilently(ownerId: string): Promise<voi
 export interface PushTestResult {
   sent: number;
   total: number;
+  failed: number;
+  /** Assinaturas expiradas que o servidor já removeu da lista. */
+  dead: number;
+  /** Resumo honesto do servidor (ex.: por que um aparelho não recebeu). */
+  message: string;
 }
 
 /** Pede ao servidor uma notificação de teste só pras assinaturas do usuário. */
@@ -221,19 +237,34 @@ export async function sendPushTest(endpoint?: string): Promise<PushTestResult> {
   const { data } = await getSupabaseBrowser().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('Faça login para enviar a notificação de teste.');
-  const response = await fetch('/api/push/test', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(endpoint ? { endpoint } : {}),
-  });
+  let response: Response;
+  try {
+    response = await fetch('/api/push/test', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(endpoint ? { endpoint } : {}),
+      // Sem teto, um serviço de push travado deixava o botão girando pra sempre.
+      signal: AbortSignal.timeout(25_000),
+    });
+  } catch {
+    throw new Error('O teste demorou demais e foi cancelado. Confira a conexão '
+      + 'e tente de novo — se repetir, desative e ative o push neste aparelho.');
+  }
   const body = await response.json().catch(() => ({})) as {
-    ok?: boolean; sent?: number; total?: number; error?: string; message?: string;
+    ok?: boolean; sent?: number; total?: number; failed?: number;
+    dead?: number; error?: string; message?: string;
   };
   if (!response.ok || !body.ok) {
     if (body.error === 'PUSH_SQL_PENDING') throw new PushSetupError(PUSH_SQL_PENDING_MESSAGE);
     throw new Error(body.message || 'Não consegui enviar a notificação de teste.');
   }
-  return { sent: body.sent ?? 0, total: body.total ?? 0 };
+  return {
+    sent: body.sent ?? 0,
+    total: body.total ?? 0,
+    failed: body.failed ?? 0,
+    dead: body.dead ?? 0,
+    message: body.message ?? '',
+  };
 }
 
 
@@ -247,13 +278,24 @@ export interface PushDevice {
   updatedAt: string;
   /** Pausado pelo gestor: continua registrado, mas não recebe push. */
   paused: boolean;
+  /** Aparelho/sessão de onde a assinatura veio (null = anterior ao vínculo). */
+  deviceKey: string | null;
 }
 
 export async function listPushDevices(): Promise<PushDevice[]> {
-  const { data, error } = await getSupabaseBrowser()
+  // device_key só existe depois do SQL de aparelhos: se a coluna faltar,
+  // lista sem vínculo em vez de quebrar a tela.
+  let { data, error } = await getSupabaseBrowser()
     .from('push_subscriptions')
-    .select('id, endpoint, user_agent, created_at, updated_at, keys')
+    .select('id, endpoint, user_agent, created_at, updated_at, keys, device_key')
     .order('created_at', { ascending: true });
+  if (error && (error.code === 'PGRST204' || error.code === '42703'
+    || /device_key/i.test(error.message ?? ''))) {
+    ({ data, error } = await getSupabaseBrowser()
+      .from('push_subscriptions')
+      .select('id, endpoint, user_agent, created_at, updated_at, keys')
+      .order('created_at', { ascending: true }) as typeof data extends never ? never : { data: typeof data; error: typeof error });
+  }
   if (error) {
     if (isMissingTableError(error)) throw new PushSetupError(PUSH_SQL_PENDING_MESSAGE);
     throw new Error(`Não consegui listar os aparelhos: ${error.message}`);
@@ -265,6 +307,7 @@ export async function listPushDevices(): Promise<PushDevice[]> {
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
     paused: (row.keys as { paused?: boolean } | null)?.paused === true,
+    deviceKey: ((row as { device_key?: string | null }).device_key) ?? null,
   }));
 }
 

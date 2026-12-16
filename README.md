@@ -768,3 +768,16 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
 - **Stories do TikTok como o print real (16/12)** — dinâmica igual à do Instagram (arte até a borda superior, topo sobreposto, tarja preta só embaixo); muda o topo e a digitação: barrinha de progresso única bem no topo sobre a arte, avatar/logo + nome do cliente + "· agora", ícone TikTok/nota e X à direita; tarja inferior com caixa "Mensagem…" larga à esquerda e coração + seta curva de compartilhar à direita, centrados na tarja. Sem números/"Sua vez"/@ de terceiros do print; IG/FB intocados; editor/gestor/portal/fullscreen.
 - **Expandir fixo no canto inferior direito (16/12)** — Gabriel gostou do ícone de tela cheia e da discrição (sem halo), mas ele não fica no topo dos Stories: fica fixo no canto inferior direito da arte, logo acima da tarja preta inferior, independente da rede, e na mesma região em vídeo/Reels, post, mini-carrossel, carrossel e demais formatos (editor/gestor/portal). Causa do topo era regra antiga do TikTok (`top:34px`) vazando pros Stories. Alvo invisível de 44px mantido; no TikTok/Shorts fica abaixo do rail e à direita da legenda, sem sobrepor bolinhas/setas/mute; X do fullscreen intocado.
 - **Sidebar recolhida sem logout + hover quadrado (16/12)** — recolhida, o ícone de Sair some da exibição (expandido continua) e Configurações + recolher descem pro fundo do rodapé, centrados no eixo dos ícones, sem buraco (altura do logout anima na mesma curva da sidebar). Hover nos ícones recolhidos deixa de ser a pílula larga cortada (fundo do botão de 226px recortado) e vira quadrado arredondado de 44px centrado no ícone, em todos os menus e no rodapé; o indicador ativo recolhido ganha o mesmo formato 44×44. Expandido intocado. Logo abreviada do recolhido regerada do SVG como PNG transparente em alta resolução (`kaules-logo-abreviada-v4.png`, render 2160px + alpha firmado; a v3 tinha alpha intermediário e parecia borrada), mesma dimensão/posição 38×62, morph sem ghosting e sem transform no estado parado.
+- **Aparelhos com acesso × push (16/12)** — a lista de aparelhos era só
+  assinaturas push (desconectar não deslogava) e não atualizava ao vivo.
+  Agora Configurações → "Aparelhos e notificações" separa: (1) aparelhos
+  com acesso/sessões — heartbeat por navegador (device_key persistente),
+  online agora/última atividade/primeiro acesso, lista ao vivo (polling
+  5s + foco) e "Desconectar acesso" revogando de verdade (o aparelho cai
+  pra tela de login em ≤20s ou ao focar, com aviso; restaurar disponível);
+  (2) push por aparelho — pausar/retomar/testar/remover assinatura, com
+  vínculo device_key. Teste push com erro honesto em português
+  (expirada removida da lista, chave divergente, limite, timeout de 10s
+  no envio e 25s no cliente — antes podia girar pra sempre). Requer o SQL
+  idempotente `supabase/aparelhos-2026-12-16.sql` (também somado ao SQL
+  cumulativo de roteiros/portal); antes dele, push segue e a tela avisa.

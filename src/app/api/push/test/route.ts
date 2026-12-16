@@ -78,7 +78,13 @@ export async function POST(request: Request) {
     return json({
       ok: false,
       error: 'NO_SUBSCRIPTION',
-      message: 'Nenhum aparelho ativado ainda. Toque em “Ativar neste aparelho” primeiro.',
+      message: onlyEndpoint
+        ? 'Esse aparelho não está mais registrado para notificações. '
+          + 'Ative de novo nele, em Configurações → Notificações push.'
+        : all.length > 0
+          ? 'Todos os aparelhos estão pausados. Retome um na lista abaixo '
+            + 'ou teste um aparelho específico.'
+          : 'Nenhum aparelho ativado ainda. Toque em “Ativar neste aparelho” primeiro.',
     }, 404);
   }
 
@@ -96,11 +102,53 @@ export async function POST(request: Request) {
       .then(() => undefined, () => undefined);
   }
 
+  // Erro honesto em português: o gestor precisa saber O QUE fazer, não
+  // só que "não chegou". Assinatura morta já foi apagada acima.
+  const dead = summary.deadEndpoints.length;
+  const firstFailure = summary.failures.find(
+    (failure) => !summary.deadEndpoints.includes(failure.endpoint),
+  );
+  let message = '';
+  if (summary.sent > 0) {
+    message = `Teste entregue ao serviço de push de ${summary.sent} aparelho(s). `
+      + 'Olhe a tela de bloqueio/central de notificações.';
+    if (dead > 0) {
+      message += ` ${dead} assinatura(s) expirada(s) foi(ram) removida(s) da lista — `
+        + 'ative de novo naquele aparelho se quiser voltar a receber.';
+    } else if (summary.failed > 0) {
+      message += ` ${summary.failed} aparelho(s) recusou(ram) o envio.`;
+    }
+  } else if (dead > 0 && summary.failed === 0) {
+    message = 'A assinatura desse aparelho expirou (o navegador trocou ou '
+      + 'cancelou o registro) e já foi removida da lista. Abra o Ecossistema '
+      + 'nele e toque em “Ativar neste aparelho” para registrar de novo.';
+  } else if (firstFailure?.statusCode === 401 || firstFailure?.statusCode === 403) {
+    message = 'O serviço de push recusou a assinatura (chave de notificação '
+      + 'divergente). Desative e ative de novo neste aparelho para gerar uma '
+      + 'assinatura nova.';
+  } else if (firstFailure?.statusCode === 429) {
+    message = 'O serviço de push pediu para aguardar (limite de envios). '
+      + 'Espere um minuto e teste de novo.';
+  } else {
+    message = 'O serviço de push não aceitou o envio'
+      + (firstFailure?.statusCode ? ` (código ${firstFailure.statusCode})` : '')
+      + '. Confira a conexão do aparelho, desative e ative de novo nele e '
+      + 'teste outra vez.';
+  }
+  if (summary.sent === 0) {
+    console.error('[push/test] nenhum envio aceito:', summary.failures
+      .map((failure) => `${failure.statusCode}:${failure.detail}`).join(' | ').slice(0, 300));
+    return json({
+      ok: false, error: 'PUSH_SEND_FAILED', message,
+      sent: 0, failed: summary.failed, total: subscriptions.length, dead,
+    }, 502);
+  }
   return json({
     ok: true,
     sent: summary.sent,
     failed: summary.failed,
     total: subscriptions.length,
-    dead: summary.deadEndpoints.length,
+    dead,
+    message,
   });
 }
