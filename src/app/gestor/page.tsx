@@ -3986,9 +3986,11 @@ export default function GestorPage() {
                       <strong style={{ fontSize: 15 }}>{c.name}</strong>
                       <small>{[c.handle, c.niche].filter(Boolean).join(' · ') || c.stage}</small>
                     </span>
-                    <StageBadge stage={c.stage} />
-                    <span className={`badge ${waiting ? 'pink' : ''}`}>{waiting} aguardando</span>
-                    {inReview ? <span className="badge amber">{inReview} em revisão</span> : null}
+                    <span className="link-picker-badges">
+                      <StageBadge stage={c.stage} />
+                      <span className={`badge ${waiting ? 'pink' : ''}`}>{waiting} aguardando</span>
+                      {inReview ? <span className="badge amber">{inReview} em revisão</span> : null}
+                    </span>
                   </button>
                 );
               })}

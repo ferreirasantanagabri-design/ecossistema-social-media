@@ -137,6 +137,25 @@ export default function PostPreview({
   const [videoProgress, setVideoProgress] = useState(0);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  /* Supersampling do Canva pelo DPR REAL (JS): a media query
+     min-resolution nem sempre dispara no Safari do iPhone, e o fator
+     ficava em 2x numa tela DPR 3 — canvas menor que os pixels físicos
+     e foto macia no preview/tela cheia. Fator = DPR + 1 (teto 4):
+     iPhone DPR 3 -> 4x, retina DPR 2 -> 3x, desktop DPR 1 -> 2x. */
+  const [canvaSs, setCanvaSs] = useState(2);
+  useEffect(() => {
+    const update = () => {
+      const dpr = window.devicePixelRatio || 1;
+      setCanvaSs(Math.min(4, Math.max(2, Math.ceil(dpr) + 1)));
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  const canvaVars = {
+    '--canva-ss': canvaSs,
+    '--canva-scale': 1 / canvaSs,
+  } as React.CSSProperties;
   const [canvaResolution, setCanvaResolution] = useState<CanvaResolution>({ status: 'loading' });
   const [capcutResolution, setCapcutResolution] = useState<CapCutResolution>({ status: 'loading' });
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
@@ -794,7 +813,7 @@ export default function PostPreview({
         <div
           ref={artRef}
           className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-          style={{ background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+          style={{ ...canvaVars, background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
@@ -915,7 +934,7 @@ export default function PostPreview({
           </div>
           <div
             className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-            style={{ background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            style={{ ...canvaVars, background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
               ? 'Design em tela cheia. Toque para marcar o ponto do ajuste; deslize para ver as páginas.'

@@ -2927,3 +2927,51 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   letter-spacing:-.01em;color:var(--text);line-height:1.35}
 .portal-pending-intro span{font-size:13.5px;font-weight:600;
   color:var(--dim);line-height:1.55}
+
+/* =====================================================================
+   MOBILE SEM SOBREPOSIÇÃO (16/12, prints do Gabriel) + CANVA NÍTIDO
+   1) Modal Gerar Link: selos (Ativo/aguardando/revisão) espremiam a
+      coluna de texto e o @ longo vazava por baixo dos selos, nome
+      quebrando palavra a palavra. No mobile o card vira grade:
+      avatar + nome/@/nicho em cima, selos em fileira própria embaixo.
+      Mesmo tratamento no menu Cliente em foco e nas linhas de seleção
+      (link/Visualização), que tinham o mesmo padrão avatar+texto+selo.
+   2) Cards de Configurações (ícone+título+descrição+botão numa linha
+      nowrap): descrição virava coluna de uma palavra. No mobile o
+      botão desce pra fileira própria, alinhado ao texto.
+   3) Selo nunca encolhe nem quebra; @/nome longo quebra dentro da
+      própria coluna, sem vazar sobre vizinho. Desktop intocado.
+   4) Canva: fallback -webkit- da media query de resolução (Safari);
+      o fator principal agora vem do JS pelo devicePixelRatio real
+      (PostPreview), DPR+1 com teto 4 — iPhone DPR 3 renderiza 4x.
+   ===================================================================== */
+.badge{flex:none}
+.link-picker-badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;margin-left:auto}
+.link-picker-row .grow{flex:1 1 220px;min-width:0}
+.link-picker-row .grow small{overflow-wrap:anywhere}
+@media(-webkit-min-device-pixel-ratio:2.01){.phone-art{--canva-ss:3;--canva-scale:.333333}}
+@media(-webkit-min-device-pixel-ratio:3.01){.phone-art{--canva-ss:4;--canva-scale:.25}}
+@media(max-width:767px){
+  .link-picker-row{display:grid;grid-template-columns:42px minmax(0,1fr);
+    column-gap:12px;row-gap:10px;align-items:start}
+  .link-picker-row .avatar{grid-row:1}
+  .link-picker-row .grow{min-width:0}
+  .link-picker-row .grow strong{display:block;line-height:1.3;overflow-wrap:anywhere}
+  .link-picker-row .grow small{overflow-wrap:anywhere;line-height:1.45}
+  .link-picker-badges{grid-column:2}
+  .focus-menu button{flex-wrap:wrap}
+  .focus-menu button .grow{flex:1 1 calc(100% - 70px);min-width:0}
+  .focus-menu button .grow strong{display:block;line-height:1.3;overflow-wrap:anywhere}
+  .focus-menu button .grow small{overflow-wrap:anywhere;line-height:1.45}
+  .focus-menu button .badge{margin-left:44px}
+  .link-select-row{flex-wrap:wrap}
+  .link-select-row .grow{flex:1 1 calc(100% - 70px);min-width:0}
+  .link-select-row .grow strong,.link-select-row .grow small{overflow-wrap:anywhere}
+  .link-select-row .badge{margin-left:70px}
+  .card .row{flex-wrap:wrap!important}
+  .card .row>.grow{flex:1 1 calc(100% - 52px);min-width:0}
+  .card .row>.button{margin-left:52px}
+  .registry-card .grow,.client-card .grow,.queue-card .grow{min-width:0}
+  .registry-card .grow small,.client-card .grow small,.queue-card .grow small{
+    overflow-wrap:anywhere}
+}

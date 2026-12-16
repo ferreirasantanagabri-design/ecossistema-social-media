@@ -1,4 +1,14 @@
 # Ecossistema Social Media — pacote externo Next.js + Supabase
+> **Mobile sem sobreposição + Canva nítido (16/12/2026):** checkup geral
+> 360/390px em todas as áreas/modais. Modal Gerar Link: no mobile o card do
+> cliente empilha avatar+nome/@/nicho e os selos (Ativo/aguardando/revisão)
+> descem pra fileira própria — nada sobre o @. Mesmo padrão no menu Cliente
+> em foco e nas linhas de seleção; cards de Configurações empilham o botão
+> abaixo da descrição. Canva: supersampling agora pelo devicePixelRatio
+> real via JS (DPR+1, teto 4x; iPhone DPR 3 = 4x) com fallback -webkit-,
+> sem depender da media query de resolução do Safari — foto do design
+> nítida no preview e na tela cheia mobile, enquadramento intacto.
+>
 > **Roteiros + CapCut (16/12/2026):** nova seção **Roteiros** (menu próprio,
 > reordenável, respeita o cliente em foco) com editor de seções personalizáveis
 > (nasce com Objetivo, Gancho/Abertura, Desenvolvimento/Cenas, Fala/Texto na
