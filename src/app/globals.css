@@ -2699,3 +2699,19 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .phone-art.stories .art-embed{left:-5.47%;
   width:calc(var(--canva-ss) * 110.94%)}
 .stories-top{padding-top:8px}
+
+/* =====================================================================
+   STORIES: FILEIRA DA TARJA INFERIOR CENTRADA (16/12, Gabriel aprovou
+   o Stories e pediu só este ajuste). A caixa "Responder a @..." +
+   coração/enviar ficavam altas na tarja preta, sobrando preto embaixo:
+   o padding da .stories-foot era assimétrico (4px em cima, 12px em
+  baixo), então o align-items:center centrava a fileira numa caixa de
+   conteúdo deslocada pra cima. Agora padding vertical zero/simétrico:
+   centro da fileira = centro da tarja, entre o design e a moldura
+   branca inferior. Fullscreen idem: safe-area espelhada em cima/embaixo
+   pra não deslocar o centro. Topo/arte/tarja intocados.
+   ===================================================================== */
+.stories-foot{padding-top:0;padding-bottom:0}
+.art-fullscreen.stories-fs .stories-foot{
+  padding-top:env(safe-area-inset-bottom);
+  padding-bottom:env(safe-area-inset-bottom)}
