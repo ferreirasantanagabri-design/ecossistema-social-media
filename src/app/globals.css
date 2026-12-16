@@ -2859,3 +2859,17 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .sidebar.collapsed .side-foot button{border-radius:14px}
   .sidebar.collapsed .side-foot button:hover{background:rgba(255,255,255,.12)}
 }
+
+/* =====================================================================
+   RESPIRO ENTRE SELECIONÁVEIS (16/12, Gabriel)
+   Selecionados adjacentes não podem grudar virando bloco único:
+   opções dos dropdowns (redes/cliente/etapa/formato/roteiro/hora)
+   ganham margem entre si, cada uma com seus cantos arredondados;
+   listas que já tinham respiro mínimo (cliente em foco, segmented)
+   sobem pra 4px. Demais áreas já tinham gap >=4px (chips 8,
+   link-select 8, nav 4, net-pills 6, portal-tabs 6, more-sheet 10,
+   notif 4, mês/cor 8). Comportamento e cores intactos.
+   ===================================================================== */
+.control-option + .control-option{margin-top:4px}
+.focus-menu-list{gap:4px}
+.segmented{gap:4px}
