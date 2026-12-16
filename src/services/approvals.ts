@@ -65,11 +65,32 @@ export async function getApprovalBundle(token: string): Promise<ApprovalBundle> 
     comments: Array.isArray(raw.comments) ? raw.comments : [],
   };
 }
-export async function approvePostByToken(token: string, postId: string): Promise<void> {
-  const { error } = await getSupabaseBrowser().rpc('approve_post_by_token', {
-    p_token: token, p_post_id: postId,
+export async function approvePostByToken(
+  token: string, postId: string, observation?: string,
+): Promise<void> {
+  const note = (observation ?? '').trim();
+  const supabase = getSupabaseBrowser();
+  if (!note) {
+    const { error } = await supabase.rpc('approve_post_by_token', {
+      p_token: token, p_post_id: postId,
+    });
+    if (error) throw error;
+    return;
+  }
+  // Com observação: usa a sobrecarga nova do RPC (SQL
+  // ecossistema-social-media-observacao-aprovacao.sql). Se o banco ainda
+  // não tiver essa função, NÃO aprova sem registrar — a observação nunca
+  // se perde em silêncio; o portal avisa e mantém o post aguardando.
+  const { error } = await supabase.rpc('approve_post_by_token', {
+    p_token: token, p_post_id: postId, p_comment: note,
   });
-  if (error) throw error;
+  if (error) {
+    const msg = `${error.code ?? ''} ${error.message ?? ''}`;
+    if (/PGRST202|Could not find the function|schema cache/i.test(msg)) {
+      throw new Error('OBSERVATION_NOT_SAVED');
+    }
+    throw error;
+  }
 }
 export async function requestAdjustmentByToken(
   token: string, postId: string, comment: string,

@@ -19,6 +19,7 @@ function friendlyError(message: string): string {
   if (message.includes('APPROVAL_LINK_INVALID')) return 'Link inválido. Confira se copiou o endereço completo.';
   if (message.includes('POST_NOT_PENDING')) return 'Este post já foi respondido. Atualize a página para ver o estado atual.';
   if (message.includes('COMMENT_REQUIRED')) return 'Escreva o que precisa ajustar antes de enviar.';
+  if (message.includes('OBSERVATION_NOT_SAVED')) return 'Sua observação ainda não pôde ser registrada, então o post NÃO foi aprovado — para ela não se perder. Apague a observação para aprovar sem ela, ou tente de novo em instantes.';
   return 'Não foi possível carregar agora. Tente de novo em instantes.';
 }
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
@@ -58,6 +59,7 @@ export default function ApprovalPage() {
   const [decided, setDecided] = useState<null | { id: string; kind: 'approve' | 'adjust' }>(null);
   const [busy, setBusy] = useState('');
   const [comments, setComments] = useState<Record<string, string>>({});
+  const [observations, setObservations] = useState<Record<string, string>>({});
   const [pins, setPins] = useState<Record<string, { x: number; y: number }>>({});
   const [adjustOpen, setAdjustOpen] = useState<Record<string, boolean>>({});
 
@@ -86,8 +88,10 @@ export default function ApprovalPage() {
     setBusy(postId); setNotice(''); setError('');
     try {
       if (kind === 'approve') {
-        await approvePostByToken(token, postId);
-        setNotice('Post aprovado! A equipe já foi avisada no painel.');
+        await approvePostByToken(token, postId, observations[postId]);
+        setNotice((observations[postId] ?? '').trim()
+          ? 'Post aprovado com sua observação! A equipe já foi avisada no painel.'
+          : 'Post aprovado! A equipe já foi avisada no painel.');
       } else {
         await requestAdjustmentByToken(token, postId, comments[postId].trim(), pins[postId] ?? null);
         setNotice('Ajuste solicitado! Seu comentário já chegou para a equipe.');
@@ -309,7 +313,14 @@ export default function ApprovalPage() {
                         Na verdade, Aprovar Post
                       </button>
                     </div>
-                  ) : (
+                  ) : (<>
+                    <label className="approve-observation no-print">
+                      Observação (opcional)
+                      <textarea rows={2}
+                        placeholder="Quer deixar algum recado junto com a aprovação? Escreva aqui — ou aprove direto, sem escrever nada."
+                        value={observations[post.id] ?? ''}
+                        onChange={(e) => setObservations({ ...observations, [post.id]: e.target.value })} />
+                    </label>
                     <div className="decision-row no-print">
                       <button className="button green" disabled={busy === post.id}
                         onClick={() => act(post.id, 'approve')}>
@@ -320,7 +331,7 @@ export default function ApprovalPage() {
                         <Icon name="pencil" size={17} /> Solicitar Ajuste
                       </button>
                     </div>
-                  )}
+                  </>)}
                 </section>
               );
             })}

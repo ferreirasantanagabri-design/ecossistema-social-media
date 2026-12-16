@@ -2656,3 +2656,23 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .side-foot{width:226px;transition:width var(--side-dur) var(--side-ease)}
   .sidebar.collapsed .side-foot{width:44px}
 }
+
+/* =====================================================================
+   RODAPÉ RECOLHIDO CENTRALIZADO (16/12, print do Gabriel)
+   Causa: regra antiga `.sidebar.collapsed .side-foot button`
+   (justify-content:flex-start, especificidade maior) vencia a do
+   rodapé só-ícones e colava os 3 ícones à esquerda, fora do eixo
+   dos ícones da nav (centro em 36px na sidebar de 72px). Agora os
+   três ficam centrados no mesmo eixo; expandida lado a lado igual.
+   ===================================================================== */
+@media(min-width:1024px){
+  .sidebar.collapsed .side-foot{justify-content:center}
+  .sidebar.collapsed .side-foot button{justify-content:center;margin-left:0}
+  .sidebar.collapsed .side-foot .side-collapse{margin-left:0}
+}
+/* observação opcional junto da aprovação no portal */
+.approve-observation{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--dim)}
+.approve-observation textarea{width:100%;box-sizing:border-box;border:1.5px solid var(--border);
+  border-radius:14px;padding:11px 13px;font:inherit;font-size:16px;font-weight:500;
+  background:var(--surface,#fff);color:var(--text);resize:vertical;min-height:52px}
+.approve-observation textarea:focus{outline:none;border-color:var(--green)}

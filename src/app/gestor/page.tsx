@@ -3086,7 +3086,7 @@ export default function GestorPage() {
                 <article className="card" style={{ alignSelf: 'start' }}>
                   <h2 style={{ marginBottom: 14 }}>Comentários na peça</h2>
                   {scopedComments.length === 0
-                    ? <p className="muted" style={{ margin: 0 }}>Quando o cliente pedir um ajuste pelo Link Mágico, o comentário aparece aqui.</p>
+                    ? <p className="muted" style={{ margin: 0 }}>Quando o cliente pedir um ajuste — ou deixar uma observação ao aprovar — pelo Link Mágico, aparece aqui.</p>
                     : <div className="grid" style={{ gap: 12 }}>
                       {scopedComments.map((comment, index) => {
                         const post = posts.find((p) => p.id === comment.post_id);
@@ -3099,9 +3099,11 @@ export default function GestorPage() {
                               <span className="grow"><strong style={{ fontSize: 12 }}>{comment.author}</strong>
                                 <small>{post?.title} · {formatDate(comment.created_at)}
                                   {comment.pin_x !== null ? ` · ponto ${comment.pin_x}% × ${comment.pin_y}%` : ''}</small></span>
-                              {comment.resolved
-                                ? <span className="badge green">resolvido</span>
-                                : <span className="badge pink">aberto</span>}
+                              {comment.body.startsWith('✅ Observação da aprovação')
+                                ? <span className="badge green">observação da aprovação</span>
+                                : comment.resolved
+                                  ? <span className="badge green">resolvido</span>
+                                  : <span className="badge pink">aberto</span>}
                             </div>
                             <p style={{ margin: 0 }}>{comment.body}</p>
                             <div className="row">

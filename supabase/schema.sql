@@ -310,7 +310,9 @@ begin
 end;
 $$;
 
-create or replace function public.approve_post_by_token(p_token text, p_post_id uuid)
+create or replace function public.approve_post_by_token(
+  p_token text, p_post_id uuid, p_comment text default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -329,11 +331,19 @@ begin
      and (v_link.post_ids is null or id = any (v_link.post_ids))
   returning * into v_post;
   if not found then raise exception 'POST_NOT_PENDING'; end if;
+  if p_comment is not null and length(trim(p_comment)) > 0 then
+    insert into public.approval_comments(owner_id, client_id, post_id, author, body, resolved)
+    values (v_link.owner_id, v_link.client_id, v_post.id, 'Cliente',
+            '✅ Observação da aprovação: ' || trim(p_comment), true);
+  end if;
   insert into public.activity(owner_id, client_id, post_id, event, detail)
   values (v_link.owner_id, v_link.client_id, v_post.id, 'post_approved', v_post.title);
   return jsonb_build_object('ok', true, 'post_id', v_post.id, 'status', v_post.status);
 end;
 $$;
+
+revoke all on function public.approve_post_by_token(text, uuid, text) from public;
+grant execute on function public.approve_post_by_token(text, uuid, text) to anon, authenticated;
 
 create or replace function public.request_adjustment_by_token(
   p_token text, p_post_id uuid, p_comment text,
@@ -371,10 +381,8 @@ $$;
 -- Grants mínimos: público só executa as três RPCs do portal.
 revoke all on function public.resolve_approval_link(text) from public, anon, authenticated;
 revoke all on function public.get_approval_bundle(text) from public;
-revoke all on function public.approve_post_by_token(text, uuid) from public;
 revoke all on function public.request_adjustment_by_token(text, uuid, text, numeric, numeric) from public;
 grant execute on function public.get_approval_bundle(text) to anon, authenticated;
-grant execute on function public.approve_post_by_token(text, uuid) to anon, authenticated;
 grant execute on function public.request_adjustment_by_token(text, uuid, text, numeric, numeric)
   to anon, authenticated;
 

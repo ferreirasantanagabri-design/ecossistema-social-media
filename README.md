@@ -1,5 +1,16 @@
 # Ecossistema Social Media — pacote externo Next.js + Supabase
 
+> **Observação ao aprovar (16/12/2026):** no portal, o cliente pode escrever
+> uma **observação opcional** junto com a aprovação (não só ao pedir ajuste).
+> Ela fica registrada em “Comentários na peça” identificada como
+> “✅ Observação da aprovação”, sem virar ajuste. Para ativar em banco já
+> existente, rode **uma vez** `supabase/observacao-aprovacao-2026-12-16.sql`
+> no SQL Editor do Supabase (idempotente, sem segredos). Antes disso,
+> aprovar sem observação funciona normalmente; aprovar **com** observação
+> é segurado com aviso claro, para a observação nunca se perder.
+> Sidebar recolhida: Configurações/Sair/Expandir centrados no mesmo eixo
+> dos ícones dos menus.
+
 Este pacote é o Ecossistema Social Media externo e publicável, com a
 experiência completa portada para Next.js + Supabase: Dashboard/Visão Agência,
 CRM/onboarding/briefing/brandbook, planejamento em calendário mensal/semanal
