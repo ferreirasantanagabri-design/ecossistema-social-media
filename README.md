@@ -1,4 +1,26 @@
 # Ecossistema Social Media — pacote externo Next.js + Supabase
+> **Roteiros + CapCut (16/12/2026):** nova seção **Roteiros** (menu próprio,
+> reordenável, respeita o cliente em foco) com editor de seções personalizáveis
+> (nasce com Objetivo, Gancho/Abertura, Desenvolvimento/Cenas, Fala/Texto na
+> tela, CTA e Observações de produção), associação a cliente e a post,
+> Imprimir/PDF A4 e compartilhar. No editor de post de Stories/vídeo, seletor
+> **Possui Roteiro?** (Não pré-selecionado; Sim associa um existente ou cria um
+> novo ali). No portal, o card mostra **Roteiro Associado** — ligável/desligável
+> por cliente em Configurações → Visualização do Cliente. Ícones de Contratos
+> (assinatura) e Orçamentos (calculadora) diferenciados; rodapé da sidebar
+> recolhida: Configurações, recolher/expandir, Sair por último.
+> **Vídeo do CapCut:** cole o link de compartilhamento no campo de arte de um
+> post de vídeo — o preview toca o vídeo rodando (autoplay mudo em loop, botão
+> de som, tela cheia) no editor, no gestor e no portal. A página do CapCut
+> bloqueia iframe de terceiros, então o servidor resolve o arquivo público do
+> próprio link (`/api/resolve-capcut`) e o player é nativo. Use Compartilhar →
+> Copiar link ou Exportar → Compartilhar como apresentação, visível para
+> qualquer pessoa com o link.
+> Para o roteiro constar no portal em banco já existente, rode **uma vez**
+> `supabase/roteiros-portal-2026-12-16.sql` (cumulativo: inclui observação ao
+> aprovar + Visualização do Cliente; idempotente, sem segredos). Antes disso,
+> nada quebra — só o roteiro não aparece no card do cliente.
+>
 > **Visualização do Cliente (16/12/2026):** em Configurações, por cliente,
 > checks do que consta no portal dele — Para Aprovar, Calendário Aprovado,
 > Relatórios e botão Imprimir/PDF (pelo menos uma aba sempre visível).

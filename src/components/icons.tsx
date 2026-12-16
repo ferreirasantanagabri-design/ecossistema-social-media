@@ -61,6 +61,11 @@ const PATHS: Record<string, React.ReactNode> = {
   expand: (<><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></>),
   music: (<><path d="M9 18V6l10-2v11" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="15" r="2.5" /></>),
   fileText: (<><path d="M6 2.5h8L19.5 8v13.5h-13.5z" /><path d="M13.5 2.5V8h6M9 13h6M9 17h6" /></>),
+  /* Contratos = documento assinado (caneta sobre a linha); Orçamentos =
+     calculadora — inconfundíveis um do outro na sidebar */
+  signature: (<><path d="M4 20h16" /><path d="M5.5 16.5c2-4.5 3.5-6 4.5-5.2.8.7-.3 3.4.7 3.6 1.2.2 2.3-3.4 3.8-3.2 1 .1.4 2.4 1.7 2.6.9.1 1.8-1 2.8-1.8" /><path d="M17.5 3.5l3 3L14 13l-3.6.6L11 10z" /></>),
+  calculator: (<><rect x="5" y="2.5" width="14" height="19" rx="2" /><path d="M8.5 6.5h7" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01" /></>),
+  clapper: (<><path d="M3 10.5h18V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M3.6 6.2L20 3.4l.7 4L4.3 10.2z" /><path d="M8 5.4l2.2 3.4M13 4.6l2.2 3.4M18 3.8l2 3.2" /></>),
   receipt: (<><path d="M5 2.5h14V21l-2.3-1.6L14.4 21l-2.4-1.6L9.6 21l-2.3-1.6L5 21z" /><path d="M8.5 7.5h7M8.5 11.5h7M8.5 15.5h4" /></>),
 };
 

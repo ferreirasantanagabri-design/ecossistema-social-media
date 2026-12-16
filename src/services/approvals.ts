@@ -66,6 +66,7 @@ export async function getApprovalBundle(token: string): Promise<ApprovalBundle> 
     approved: Array.isArray(raw.approved) ? raw.approved : [],
     metrics: Array.isArray(raw.metrics) ? raw.metrics : [],
     comments: Array.isArray(raw.comments) ? raw.comments : [],
+    scripts: Array.isArray(raw.scripts) ? raw.scripts : [],
   };
 }
 export async function approvePostByToken(

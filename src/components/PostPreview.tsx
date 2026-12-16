@@ -58,6 +58,26 @@ function resolveCanvaShortLink(shortUrl: string): Promise<string> {
   canvaResolveCache.set(shortUrl, promise);
   return promise;
 }
+type CapCutResolution =
+  | { status: 'loading' }
+  | { status: 'ready'; videoUrl: string; posterUrl: string | null }
+  | { status: 'error' };
+const capcutResolveCache = new Map<string, Promise<{ videoUrl: string; posterUrl: string | null }>>();
+function resolveCapCutLink(url: string) {
+  const cached = capcutResolveCache.get(url);
+  if (cached) return cached;
+  const promise = fetch(`/api/resolve-capcut?url=${encodeURIComponent(url)}`)
+    .then(async (response) => {
+      if (!response.ok) throw new Error('resolve failed');
+      const data = await response.json() as { videoUrl?: unknown; posterUrl?: unknown };
+      const videoUrl = typeof data.videoUrl === 'string' ? data.videoUrl : '';
+      if (!/^https:\/\//.test(videoUrl)) throw new Error('vídeo inválido');
+      return { videoUrl, posterUrl: typeof data.posterUrl === 'string' ? data.posterUrl : null };
+    })
+    .catch((error) => { capcutResolveCache.delete(url); throw error; });
+  capcutResolveCache.set(url, promise);
+  return promise;
+}
 const ROTATE_MS = 5000;
 const PAUSE_INTERACTION_MS = 8000;
 const PAUSE_MANUAL_MS = 12000;
@@ -118,6 +138,7 @@ export default function PostPreview({
   const [captionOpen, setCaptionOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [canvaResolution, setCanvaResolution] = useState<CanvaResolution>({ status: 'loading' });
+  const [capcutResolution, setCapcutResolution] = useState<CapCutResolution>({ status: 'loading' });
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const artRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
@@ -157,12 +178,13 @@ export default function PostPreview({
       : layout === 'linkedin' && post.format === 'Vídeo'
         ? 'ratio-43'
         : '';
-  const isVideoPost = isVideoFormat(post.format) || media.kind === 'video'
+  const isVideoPost = isVideoFormat(post.format) || media.kind === 'video' || media.kind === 'capcut'
     || media.urls.some((url) => isVideoUrl(url));
-  const hasRealVideo = media.kind === 'video'
+  const hasRealVideo = media.kind === 'video' || media.kind === 'capcut'
     || (media.kind === 'images' && media.urls.some((url) => isVideoUrl(url)));
   const showVideoOverlay = isVideoPost && !isStories && !hasRealVideo && media.kind !== 'invalid';
-  const hasRealArt = media.kind === 'canva' || media.kind === 'images' || media.kind === 'video';
+  const hasRealArt = media.kind === 'canva' || media.kind === 'images' || media.kind === 'video'
+    || media.kind === 'capcut';
   // O Canva não expõe a quantidade de páginas do design. Se o gestor não
   // informou (total=1), as setas/swipe continuam liberados para navegar
   // pelas páginas do embed (#2, #3…) em vez de travar num beco sem saída:
@@ -196,6 +218,21 @@ export default function PostPreview({
     }, 350);
     return () => { alive = false; window.clearTimeout(timer); };
   }, [canvaShortUrl]);
+
+  // CapCut: resolve o arquivo de vídeo no servidor e toca nativo
+  // (autoplay mudo em loop + botão de som), nível Canva sem iframe.
+  const capcutUrl = media.kind === 'capcut' ? media.capcutUrl : null;
+  useEffect(() => {
+    if (!capcutUrl) return undefined;
+    let alive = true;
+    setCapcutResolution({ status: 'loading' });
+    const timer = window.setTimeout(() => {
+      resolveCapCutLink(capcutUrl)
+        .then((data) => { if (alive) setCapcutResolution({ status: 'ready', ...data }); })
+        .catch(() => { if (alive) setCapcutResolution({ status: 'error' }); });
+    }, 350);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [capcutUrl]);
 
   const canvaEmbed = media.kind !== 'canva'
     ? null
@@ -431,6 +468,26 @@ export default function PostPreview({
           </span>
         ) : null}
 
+        {media.kind === 'capcut' && capcutResolution.status === 'ready' ? (
+          <video data-slide={0} className="art-video art-video-fill" src={capcutResolution.videoUrl}
+            poster={capcutResolution.posterUrl ?? undefined}
+            autoPlay muted={muted} loop playsInline preload="auto"
+            aria-label={`${post.title} — vídeo do CapCut`}
+            onTimeUpdate={(e) => {
+              const v = e.currentTarget;
+              if (v.duration) setVideoProgress(v.currentTime / v.duration);
+            }}
+            onError={() => setCapcutResolution({ status: 'error' })} />
+        ) : null}
+        {media.kind === 'capcut' && capcutResolution.status !== 'ready' ? (
+          <span className="art-broken" role="status">
+            <Icon name="clapper" size={30} />
+            {capcutResolution.status === 'error'
+              ? 'Não consegui abrir este vídeo do CapCut. Confira se o link é de compartilhamento público (Compartilhar → Copiar link, ou Exportar → Compartilhar como apresentação) e cole de novo.'
+              : 'Carregando vídeo do CapCut…'}
+          </span>
+        ) : null}
+
         {media.kind === 'images' || media.kind === 'video' ? (
           <div
             className="art-track"
@@ -472,7 +529,7 @@ export default function PostPreview({
             <Icon name="image" size={30} />
             Não consegui carregar esta arte.
             {variant === 'editor'
-              ? ' Confira o link: Canva, imagem/vídeo direto ou várias URLs separadas por vírgula.'
+              ? ' Confira o link: Canva, CapCut, imagem/vídeo direto ou várias URLs separadas por vírgula.'
               : ' Avise a equipe para conferir o link da arte.'}
           </span>
         ) : null}

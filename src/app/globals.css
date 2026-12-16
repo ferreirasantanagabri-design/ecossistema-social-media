@@ -2763,3 +2763,38 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .phone-art.stories .art-expand,
 .phone-art.stories.layout-tiktok .art-expand,
 .phone-art.stories.layout-shorts .art-expand{top:auto;right:4px;bottom:calc(8.97% + 2px)}
+
+/* ---------- Roteiros + CapCut (16/12) ---------- */
+.script-row{display:flex;gap:14px;align-items:flex-start;padding:14px;border:1px solid var(--border);
+  border-radius:18px;background:var(--surface)}
+.script-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.script-assoc{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.script-assoc>*:first-child{flex:1;min-width:200px}
+.script-section-edit{display:grid;gap:8px;padding:12px;border:1px solid var(--border);border-radius:16px}
+.script-section-head{display:flex;gap:6px;align-items:center}
+.script-section-head input{flex:1;font-weight:800;min-width:0}
+.script-toggle{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--border);
+  border-radius:999px;background:var(--surface);justify-self:start}
+.script-toggle button{border:0;background:transparent;color:var(--dim);font:inherit;font-weight:800;
+  padding:8px 22px;border-radius:999px;cursor:pointer;min-height:40px}
+.script-toggle button.active{background:#11114e;color:#fff}
+.field-label{font-size:13px;font-weight:700}
+.script-chip{display:inline-flex;align-items:center;gap:4px}
+.portal-script{border:1px solid var(--border);border-radius:18px;padding:16px;display:grid;gap:12px;
+  background:var(--surface)}
+.portal-script-head{display:flex;gap:10px;align-items:center;color:var(--accent2)}
+.portal-script-head strong{display:block;color:var(--text)}
+.portal-script-head small{color:var(--dim)}
+.portal-script-section h3{margin:0 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--accent2)}
+.portal-script-section p{margin:0;white-space:pre-wrap;line-height:1.6}
+.script-sheet-eyebrow{margin:0 0 6px;font-size:11px;font-weight:800;letter-spacing:.08em;
+  text-transform:uppercase;color:#6c5cff}
+.script-sheet-section{margin:0 0 18px;break-inside:avoid}
+.script-sheet-section h2{margin:0 0 6px;font-size:15px;color:#11114e}
+.script-sheet-section p{margin:0 0 8px;line-height:1.65;white-space:pre-wrap}
+.script-sheet-empty{color:#94a3b8}
+.art-video-fill{object-fit:cover}
+@media (max-width:720px){
+  .script-row{flex-wrap:wrap}
+  .script-actions{justify-content:flex-start}
+}

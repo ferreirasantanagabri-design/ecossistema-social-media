@@ -357,7 +357,7 @@ export default function DocumentsSection({
 
       {!clients.length ? (
         <div className="empty reveal">
-          <span className="big"><Icon name={kind === 'contrato' ? 'fileText' : 'receipt'} size={34} /></span>
+          <span className="big"><Icon name={kind === 'contrato' ? 'signature' : 'calculator'} size={34} /></span>
           <h2>Cadastre um cliente primeiro</h2>
           <p>{plural} são sempre de um cliente — cadastre em Clientes e volte aqui.</p>
         </div>
@@ -380,7 +380,7 @@ export default function DocumentsSection({
 
           {visible.length === 0 ? (
             <div className="empty reveal">
-              <span className="big"><Icon name={kind === 'contrato' ? 'fileText' : 'receipt'} size={34} /></span>
+              <span className="big"><Icon name={kind === 'contrato' ? 'signature' : 'calculator'} size={34} /></span>
               <h2>{documents.length ? 'Nada neste recorte' : `Nenhum ${label.toLowerCase()} ainda`}</h2>
               <p>
                 {documents.length

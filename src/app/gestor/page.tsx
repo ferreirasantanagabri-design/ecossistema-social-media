@@ -14,6 +14,11 @@ import ImageUpload from '@/components/ImageUpload';
 import LogoField from '@/components/LogoField';
 import IconSettings from '@/components/IconSettings';
 import DocumentsSection from '@/components/Documents';
+import ScriptsSection from '@/components/Scripts';
+import {
+  SCRIPT_KIND, emptyScript, isScriptAsset, isScriptFormat, parseScript, postScriptId,
+  serializeScript, withPostScript, type VideoScript,
+} from '@/lib/scripts';
 import { saveDocument, saveDocumentTemplate } from '@/services/documents';
 import {
   isDocumentAsset, isTemplateAutomation, parseDocument, parseTemplate,
@@ -39,14 +44,15 @@ import {
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
-type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'cofre' | 'metricas' | 'contratos' | 'orcamentos' | 'configuracoes';
+type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'roteiros' | 'cofre' | 'metricas' | 'contratos' | 'orcamentos' | 'configuracoes';
 type PlanMode = 'calendario' | 'kanban' | 'lista';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
   ['crm', 'kanban', 'CRM & Onboarding'],
   ['planejamento', 'calendar', 'Planejamento'], ['aprovacoes', 'clipboard', 'Aprovação'],
+  ['roteiros', 'clapper', 'Roteiros'],
   ['cofre', 'folder', 'Cofre Criativo'], ['metricas', 'chart', 'Métricas & Relatórios'],
-  ['contratos', 'fileText', 'Contratos'], ['orcamentos', 'receipt', 'Orçamentos'],
+  ['contratos', 'signature', 'Contratos'], ['orcamentos', 'calculator', 'Orçamentos'],
 ];
 const NAV_ORDER_KEY = 'ecossistema-nav-order-v1';
 const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
@@ -54,7 +60,7 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
    o restante fica no menu Mais. Ordem própria do mobile, independente da
    sidebar do desktop. */
 const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
-  'clientes', 'cofre', 'metricas', 'contratos', 'orcamentos'];
+  'clientes', 'roteiros', 'cofre', 'metricas', 'contratos', 'orcamentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -66,7 +72,7 @@ const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
   aprovacoes: 'Aprovar', cofre: 'Cofre', metricas: 'Métricas',
-  contratos: 'Contratos', orcamentos: 'Orçamentos',
+  roteiros: 'Roteiros', contratos: 'Contratos', orcamentos: 'Orçamentos',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
 /* Cores de etapa e semânticas idênticas às do Ecossistema interno. */
@@ -322,6 +328,8 @@ export interface PostDraft {
   clientId: string; title: string; status: PostStatus; network: string; format: string;
   date: string; time: string; caption: string; hashtags: string; cta: string;
   mediaUrl: string; pages: number; checklist: string;
+  /** Stories/vídeo: Possui Roteiro? (pré-selecionado Não) */
+  hasScript: boolean; scriptId: string; newScriptTitle: string;
 }
 
 /* Stepper de páginas: −/+ e número central digitável direto.
@@ -365,8 +373,9 @@ function PagesStepper({ value, onChange }: { value: number; onChange: (pages: nu
   );
 }
 
-function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, onDelete, onSave }: {
-  post?: Post; initialDate?: string; clients: Client[]; focusClient: Client | null; busy: boolean;
+function PostEditor({ post, initialDate, clients, focusClient, scripts, busy, onClose, onDelete, onSave }: {
+  post?: Post; initialDate?: string; clients: Client[]; focusClient: Client | null;
+  scripts: VideoScript[]; busy: boolean;
   onClose: () => void; onDelete?: () => void; onSave: (draft: PostDraft) => void;
 }) {
   const initialLocal = post ? toLocalInput(post.scheduled_at) : initialDate ?? '';
@@ -379,6 +388,9 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
     mediaUrl: post?.media_url ?? '',
     pages: resolvePostMedia(post?.media_url, post?.checklist).totalPages,
     checklist: visibleChecklist(post?.checklist).join('\n'),
+    hasScript: Boolean(postScriptId(post?.checklist)),
+    scriptId: postScriptId(post?.checklist) ?? '',
+    newScriptTitle: '',
   });
   const [formError, setFormError] = useState('');
   const set = <K extends keyof PostDraft>(key: K, value: PostDraft[K]) =>
@@ -481,10 +493,10 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
         </div>
         <div className="form" style={{ gap: 8 }}>
           <div className="media-row">
-            <label>Arte (URL da imagem ou link do Canva)
+            <label>Arte / vídeo (Canva, CapCut ou URL direta)
               <textarea name="mediaUrl" rows={2} value={draft.mediaUrl}
                 onChange={(e) => handleMediaUrl(e.target.value)}
-                placeholder={'Link do Canva (canva.link, view ou edit) ou URLs de imagem — várias separadas por vírgula ou linha'} />
+                placeholder={'Link do Canva, link do CapCut (vídeo) ou URLs de imagem — várias separadas por vírgula ou linha'} />
             </label>
             <label>Qtd. de páginas/slides
               <PagesStepper value={effectivePages}
@@ -492,12 +504,14 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
             </label>
           </div>
           <p className="muted small" style={{ margin: 0 }}>
-            {draftMedia.kind === 'canva'
+            {draftMedia.kind === 'capcut'
+              ? 'Link do CapCut reconhecido — o vídeo roda no preview (autoplay mudo em loop, botão de som no canto) e no portal do cliente. Use Compartilhar → Copiar link ou Exportar → Compartilhar como apresentação, com visibilidade para qualquer pessoa com o link.'
+              : draftMedia.kind === 'canva'
               ? `Link do Canva reconhecido${draftMedia.canvaNeedsResolve ? ' (link curto canva.link)' : ''} — o preview usa a incorporação limpa (view?embed) com ${effectivePages} página(s)${effectivePages <= 1 ? ' — se o design tiver mais páginas, aumente a Qtd. ao lado para mostrar as bolinhas no preview e no portal' : ''}. Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.`
               : draftMedia.kind === 'images' && draftMedia.urls.length > 1
                 ? `${draftMedia.urls.length} imagens detectadas — o carrossel segue essa quantidade.`
                 : draftMedia.kind === 'invalid'
-                  ? 'Não reconheci esse link. Use um link do Canva, imagem/vídeo direto (.jpg, .png, .webp, .mp4) ou várias URLs separadas por vírgula/linha.'
+                  ? 'Não reconheci esse link. Use um link do Canva, do CapCut, imagem/vídeo direto (.jpg, .png, .webp, .mp4) ou várias URLs separadas por vírgula/linha.'
                   : 'Feed e Carrossel em 1080×1440 (3:4); Reels/Stories em 9:16. Sem arte, o preview mostra o cartão simulado.'}
           </p>
           <ImageUpload folder="posts" disabled={busy}
@@ -509,6 +523,36 @@ function PostEditor({ post, initialDate, clients, focusClient, busy, onClose, on
             </button>
           ) : null}
         </div>
+        {isScriptFormat(draft.format) ? (
+          <div className="form script-post-field" style={{ gap: 8 }}>
+            <span className="field-label">Possui Roteiro?</span>
+            <div className="script-toggle" role="radiogroup" aria-label="Possui roteiro?">
+              <button type="button" role="radio" aria-checked={!draft.hasScript}
+                className={!draft.hasScript ? 'active' : ''}
+                onClick={() => set('hasScript', false)}>Não</button>
+              <button type="button" role="radio" aria-checked={draft.hasScript}
+                className={draft.hasScript ? 'active' : ''}
+                onClick={() => set('hasScript', true)}>Sim</button>
+            </div>
+            {draft.hasScript ? (<>
+              <label>Roteiro associado<SelectControl ariaLabel="Roteiro associado"
+                value={draft.scriptId}
+                onChange={(v) => setDraft((d) => ({ ...d, scriptId: v }))}
+                options={[{ value: '', label: 'Criar um roteiro novo…' },
+                  ...scripts.filter((sc) => sc.clientId === draft.clientId)
+                    .map((sc) => ({ value: sc.id ?? '', label: sc.title, hint: sc.format }))]} /></label>
+              {!draft.scriptId ? (
+                <label>Título do novo roteiro<input value={draft.newScriptTitle}
+                  onChange={(e) => set('newScriptTitle', e.target.value)}
+                  placeholder={draft.title.trim() ? `Roteiro — ${draft.title.trim()}` : 'Ex.: Roteiro do Reels de lançamento'} /></label>
+              ) : null}
+              <p className="muted small" style={{ margin: 0 }}>
+                O roteiro fica na seção Roteiros, associado a este post — e o cliente
+                lê no portal como “Roteiro Associado” (se a Visualização do Cliente permitir).
+              </p>
+            </>) : null}
+          </div>
+        ) : null}
         <label>Checklist de produção (um item por linha)
           <textarea name="checklist" rows={3} value={draft.checklist}
             onChange={(e) => set('checklist', e.target.value)}
@@ -605,7 +649,7 @@ function AssetEditor({ asset, clients, focusClient, busy, onClose, onSave }: {
           options={[{ value: '', label: 'Selecione' },
             ...clients.map(clientOption)]} /></label>
         <label>Tipo<SelectControl ariaLabel="Tipo de ativo" value={kind} onChange={setKind}
-          options={['Prompt de IA', 'Brandbook', 'Logo', 'Referência', 'Arte', 'Documento', 'Roteiro'].map((k) => ({ value: k, label: k }))} /></label>
+          options={['Prompt de IA', 'Brandbook', 'Logo', 'Referência', 'Arte', 'Documento'].map((k) => ({ value: k, label: k }))} /></label>
       </div>
       <label>Título *<input value={title} required onChange={(e) => setTitle(e.target.value)} /></label>
       <label>Conteúdo / prompt<textarea rows={6} value={content}
@@ -1024,9 +1068,13 @@ export default function GestorPage() {
     .filter((doc): doc is BusinessDocument => Boolean(doc));
   const scopedDocuments = (kind: DocKind) => allDocuments.filter(
     (doc) => doc.kind === kind && (focusId === 'all' || doc.clientId === focusId));
-  /* Contratos/orçamentos moram em assets mas não são itens do Cofre. */
-  const scopedAssets = assets.filter((a) => !isDocumentAsset(a)
+  /* Contratos/orçamentos e roteiros moram em assets mas não são do Cofre. */
+  const scopedAssets = assets.filter((a) => !isDocumentAsset(a) && !isScriptAsset(a)
     && (focusId === 'all' || a.client_id === focusId));
+  const allScripts = assets.map(parseScript)
+    .filter((script): script is VideoScript => Boolean(script));
+  const scopedScripts = allScripts.filter(
+    (script) => focusId === 'all' || script.clientId === focusId);
   const scopedMetrics = metrics.filter((m) => focusId === 'all' || m.client_id === focusId);
   const scopedComments = comments.filter((c) => focusId === 'all' || c.client_id === focusId);
   const clientById = useCallback((id: string) => clients.find((c) => c.id === id), [clients]);
@@ -1254,7 +1302,7 @@ export default function GestorPage() {
     const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
     const params = new URLSearchParams(query);
     const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
-      'aprovacoes', 'cofre', 'metricas', 'contratos', 'orcamentos', 'configuracoes'];
+      'aprovacoes', 'roteiros', 'cofre', 'metricas', 'contratos', 'orcamentos', 'configuracoes'];
     /* Link antigo de Automações cai em Configurações, onde ela mora agora. */
     const targetView = params.get('view') === 'automacoes'
       ? 'configuracoes' : params.get('view');
@@ -1836,6 +1884,9 @@ export default function GestorPage() {
               {formatDate(post.scheduled_at)}{isLate(post) ? ' · atrasado' : ''}
             </span>
             {client && !focusClient ? <span>{client.name}</span> : null}
+            {postScriptId(post.checklist) ? (
+              <span className="net-chip script-chip"><Icon name="clapper" size={12} /> Roteiro</span>
+            ) : null}
           </span>
           {openComment ? (
             <span className={`comment-block ${post.status === 'Em Revisão (Ajuste Solicitado)' ? 'adjust' : 'ok'}`}>
@@ -1991,12 +2042,12 @@ export default function GestorPage() {
             title="Configurações" aria-label="Configurações"
             onClick={() => setView('configuracoes')}>
             <Icon name="settings" size={19} /></button>
-          <button title="Sair" aria-label="Sair"
-            onClick={() => run(async () => { await signOut(); setLogged(false); }, 'Você saiu.')}>
-            <Icon name="logout" size={19} /></button>
           <button className="side-collapse" onClick={() => setCollapsed(!collapsed)}
             title={collapsed ? 'Expandir' : 'Recolher'} aria-label={collapsed ? 'Expandir' : 'Recolher'}>
             <Icon name="panel" size={19} /></button>
+          <button title="Sair" aria-label="Sair"
+            onClick={() => run(async () => { await signOut(); setLogged(false); }, 'Você saiu.')}>
+            <Icon name="logout" size={19} /></button>
         </div>
       </aside>
 
@@ -3338,6 +3389,51 @@ export default function GestorPage() {
           </section>
         )}
 
+        {view === 'roteiros' && (
+          <ScriptsSection clients={clients} focusClient={focusClient}
+            scripts={scopedScripts} posts={posts} busy={busy}
+            notify={(text) => { setMessage(text); setError(''); }}
+            fail={(text) => setError(text)}
+            onSave={async (script) => {
+              setBusy(true); setError(''); setMessage('');
+              try {
+                await saveAsset({
+                  id: script.id, client_id: script.clientId, kind: SCRIPT_KIND,
+                  title: script.title, content: serializeScript(script), url: null,
+                });
+                await load();
+                setMessage(script.id ? 'Roteiro atualizado.' : 'Roteiro criado.');
+                return true;
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Não consegui salvar o roteiro.');
+                return false;
+              } finally { setBusy(false); }
+            }}
+            onDelete={(script) => {
+              if (script.id) remove('assets', script.id, `o roteiro ${script.title}`);
+            }}
+            onAssociate={async (script, postId) => {
+              if (!script.id) return false;
+              setBusy(true); setError('');
+              try {
+                for (const p of posts) {
+                  const linked = postScriptId(p.checklist) === script.id;
+                  if (linked && p.id !== postId) {
+                    await updatePostFields(p.id, { checklist: withPostScript(p.checklist, null) });
+                  }
+                  if (p.id === postId && !linked) {
+                    await updatePostFields(p.id, { checklist: withPostScript(p.checklist, script.id) });
+                  }
+                }
+                await load();
+                return true;
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Não consegui associar o roteiro.');
+                return false;
+              } finally { setBusy(false); }
+            }} />
+        )}
+
         {(view === 'contratos' || view === 'orcamentos') && (() => {
           const kind: DocKind = view === 'contratos' ? 'contrato' : 'orcamento';
           return (
@@ -3517,6 +3613,8 @@ export default function GestorPage() {
                     'Lista dos conteúdos já aprovados, agendados e publicados, com data.'],
                   ['relatorios', 'chart', 'Relatórios',
                     'Métricas do mês (alcance, engajamento, seguidores, cliques e leads).'],
+                  ['roteiro', 'clapper', 'Roteiro Associado',
+                    'Nos posts de Stories/vídeo com roteiro, o cliente lê o roteiro no card.'],
                   ['pdf', 'printer', 'Botão Imprimir / Salvar PDF',
                     'Botão no topo e no fim do portal para o cliente imprimir ou salvar em PDF.'],
                 ];
@@ -3926,7 +4024,7 @@ export default function GestorPage() {
         const client = deleteClientTarget;
         const cascade: Array<[string, number]> = [
           ['post(s) do planejamento', posts.filter((p) => p.client_id === client.id).length],
-          ['ativo(s) / prompt(s) do cofre', assets.filter((a) => a.client_id === client.id && !isDocumentAsset(a)).length],
+          ['ativo(s) / prompt(s) do cofre', assets.filter((a) => a.client_id === client.id && !isDocumentAsset(a) && !isScriptAsset(a)).length],
           ['contrato(s)', allDocuments.filter((d) => d.clientId === client.id && d.kind === 'contrato').length],
           ['orçamento(s)', allDocuments.filter((d) => d.clientId === client.id && d.kind === 'orcamento').length],
           ['registro(s) de métricas', metrics.filter((m) => m.client_id === client.id).length],
@@ -4129,7 +4227,7 @@ export default function GestorPage() {
           <PostEditor
             key={postModal.post?.id ?? `novo-${postModal.date ?? ''}`}
             post={postModal.post} initialDate={postModal.date}
-            clients={clients} focusClient={focusClient} busy={busy}
+            clients={clients} focusClient={focusClient} scripts={allScripts} busy={busy}
             onClose={() => setPostModal(null)}
             onDelete={postModal.post ? () => {
               const target = postModal.post!;
@@ -4138,6 +4236,22 @@ export default function GestorPage() {
             onSave={(draft) => {
               const post = postModal.post;
               run(async () => {
+                let scriptId: string | null = null;
+                if (draft.hasScript && isScriptFormat(draft.format)) {
+                  if (draft.scriptId) scriptId = draft.scriptId;
+                  else {
+                    const created = await saveAsset({
+                      client_id: draft.clientId, kind: SCRIPT_KIND,
+                      title: draft.newScriptTitle.trim() || `Roteiro — ${draft.title.trim()}`,
+                      content: serializeScript({
+                        ...emptyScript(draft.clientId, draft.format),
+                        title: draft.newScriptTitle.trim() || `Roteiro — ${draft.title.trim()}`,
+                      }),
+                      url: null,
+                    });
+                    scriptId = created.id;
+                  }
+                }
                 const saved = await savePost({
                   id: post?.id, client_id: draft.clientId, title: draft.title.trim(),
                   network: draft.network, format: draft.format, status: draft.status,
@@ -4145,7 +4259,7 @@ export default function GestorPage() {
                     ? new Date(`${draft.date}T${draft.time}:00`).toISOString() : null,
                   caption: draft.caption.trim(), hashtags: draft.hashtags.trim(),
                   cta: draft.cta.trim(), media_url: draft.mediaUrl.trim(),
-                  checklist: draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
+                  checklist: withPostScript(draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean), scriptId),
                 });
                 if (!post) {
                   await logActivity('post_created', `Post “${saved.title}” criado`, saved.client_id, saved.id);

@@ -7,6 +7,7 @@ import Icon from '@/components/icons';
 import { networkLabel } from '@/lib/networks';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
 import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
+import { isScriptFormat, postScriptId } from '@/lib/scripts';
 
 type Tab = 'aprovar' | 'calendario' | 'relatorios';
 const KNOWN_LINK_ERRORS = ['APPROVAL_LINK_EXPIRED', 'APPROVAL_LINK_REVOKED', 'APPROVAL_LINK_INVALID'];
@@ -235,6 +236,10 @@ export default function ApprovalPage() {
             </p>
             {pending.map((post, postIndex) => {
               const postComments = bundleComments.filter((c) => c.post_id === post.id);
+              const scriptId = portalView.roteiro && isScriptFormat(post.format)
+                ? postScriptId(post.checklist) : null;
+              const script = scriptId
+                ? (bundle.scripts ?? []).find((sc) => sc.id === scriptId) : undefined;
               const adjusting = Boolean(adjustOpen[post.id]);
               return (
                 <section key={post.id}
@@ -284,6 +289,23 @@ export default function ApprovalPage() {
                         <Icon name="pencil" size={16} /> Solicitar Ajuste
                       </button>
                     </>)} />
+                  {script ? (
+                    <div className="portal-script">
+                      <div className="portal-script-head">
+                        <Icon name="clapper" size={18} />
+                        <div>
+                          <strong>Roteiro Associado</strong>
+                          <small>{script.title} · {script.format}</small>
+                        </div>
+                      </div>
+                      {script.sections.map((section, i) => (
+                        <div key={i} className="portal-script-section">
+                          <h3>{section.title}</h3>
+                          {section.body.trim() ? <p>{section.body.trim()}</p> : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                   {postComments.length ? (
                     <div className="grid" style={{ gap: 10 }}>
                       {postComments.map((c, i) => (

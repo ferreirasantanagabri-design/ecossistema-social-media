@@ -30,14 +30,14 @@ export function parsePostPages(checklist: string[] | null | undefined): number |
 
 /** Checklist que o gestor vê — sem o item técnico de páginas. */
 export function visibleChecklist(checklist: string[] | null | undefined): string[] {
-  return (checklist ?? []).filter((item) => !item.startsWith(PAGES_META_PREFIX));
+  return (checklist ?? []).filter((item) => !item.startsWith('__ECOSSISTEMA_'));
 }
 
 /** Checklist pronto para salvar: itens visíveis + páginas (só quando > 1). */
 export function withPostPages(checklist: string[], pages: number): string[] {
-  const visible = visibleChecklist(checklist);
+  const kept = checklist.filter((item) => !item.startsWith(PAGES_META_PREFIX));
   const total = clampPages(pages);
-  return total > 1 ? [...visible, `${PAGES_META_PREFIX}${total}`] : visible;
+  return total > 1 ? [...kept, `${PAGES_META_PREFIX}${total}`] : kept;
 }
 
 /**
@@ -126,6 +126,29 @@ export function canvaViewUrl(designId: string, token?: string | null): string {
   return `https://www.canva.com/design/${path}/view`;
 }
 
+/**
+ * Link do CapCut (só vídeo): compartilhamento do app (capcut.com/t/…,
+ * /tv2/…), página do template/vídeo (/template-detail/…, /watch/…),
+ * apresentação/revisão e código de incorporação colado inteiro.
+ * A página do CapCut bloqueia iframe de terceiros (frame-ancestors
+ * 'self'), então o preview resolve o arquivo de vídeo no servidor
+ * (/api/resolve-capcut, og:video da página pública) e toca nativo,
+ * igual ao vídeo direto — autoplay mudo, loop e botão de som.
+ */
+export function parseCapCutLink(value: string): string | null {
+  let raw = value.trim();
+  const iframe = raw.match(/<iframe[^>]+src=["']([^"']+)["']/i);
+  if (iframe) raw = iframe[1];
+  const url = parseUrl(raw);
+  if (!url || url.username || url.password) return null;
+  const host = url.hostname.toLowerCase();
+  if (host !== 'capcut.com' && host !== 'www.capcut.com'
+    && host !== 'capcutshare.com' && host !== 'www.capcutshare.com') return null;
+  if (/^\/(t|tv2|template-detail|watch|presentation|share|player|embed)(\/|$)/.test(url.pathname)
+    || url.searchParams.has('template_id')) return raw;
+  return null;
+}
+
 /** Arquivo de vídeo direto (.mp4/.mov/.webm, com ou sem query). */
 export function isVideoUrl(value: string): boolean {
   const url = parseUrl(value.trim());
@@ -137,7 +160,7 @@ export function isVideoFormat(format: string): boolean {
   return format === 'Vídeo' || format === 'Reels' || format === 'Stories' || format === 'Live';
 }
 
-export type PostMediaKind = 'none' | 'canva' | 'images' | 'video' | 'invalid';
+export type PostMediaKind = 'none' | 'canva' | 'capcut' | 'images' | 'video' | 'invalid';
 export interface PostMedia {
   kind: PostMediaKind;
   /** URLs de imagem válidas (kind === 'images'). */
@@ -150,6 +173,8 @@ export interface PostMedia {
   canvaUrl: string | null;
   /** true quando é canva.link e o preview precisa resolver o redirect. */
   canvaNeedsResolve: boolean;
+  /** Link do CapCut como foi colado/salvo (kind === 'capcut'). */
+  capcutUrl: string | null;
   /** Total de páginas/slides do carrossel. */
   totalPages: number;
   /** Trechos que não viraram URL válida. */
@@ -168,7 +193,7 @@ export function resolvePostMedia(
 ): PostMedia {
   const parts = splitMediaUrls(mediaUrl);
   if (!parts.length) {
-    return { kind: 'none', urls: [], canvaId: null, canvaToken: null, canvaUrl: null, canvaNeedsResolve: false, totalPages: 1, invalidParts: [] };
+    return { kind: 'none', urls: [], canvaId: null, canvaToken: null, canvaUrl: null, canvaNeedsResolve: false, capcutUrl: null, totalPages: 1, invalidParts: [] };
   }
   const canva = parseCanvaLink(parts[0]);
   if (canva) {
@@ -176,7 +201,14 @@ export function resolvePostMedia(
     return {
       kind: 'canva', urls: [], canvaId: canva.designId,
       canvaToken: canva.token, canvaUrl: canva.originalUrl,
-      canvaNeedsResolve: canva.needsResolve, totalPages: total, invalidParts: [],
+      canvaNeedsResolve: canva.needsResolve, capcutUrl: null, totalPages: total, invalidParts: [],
+    };
+  }
+  const capcut = parseCapCutLink(parts[0]);
+  if (capcut) {
+    return {
+      kind: 'capcut', urls: [], canvaId: null, canvaToken: null, canvaUrl: null,
+      canvaNeedsResolve: false, capcutUrl: capcut, totalPages: 1, invalidParts: [],
     };
   }
   const urls: string[] = [];
@@ -186,10 +218,10 @@ export function resolvePostMedia(
     else invalidParts.push(part);
   }
   if (!urls.length) {
-    return { kind: 'invalid', urls: [], canvaId: null, canvaToken: null, canvaUrl: null, canvaNeedsResolve: false, totalPages: 1, invalidParts };
+    return { kind: 'invalid', urls: [], canvaId: null, canvaToken: null, canvaUrl: null, canvaNeedsResolve: false, capcutUrl: null, totalPages: 1, invalidParts };
   }
   if (urls.length === 1 && isVideoUrl(urls[0])) {
-    return { kind: 'video', urls, canvaId: null, canvaToken: null, canvaUrl: null, canvaNeedsResolve: false, totalPages: 1, invalidParts };
+    return { kind: 'video', urls, canvaId: null, canvaToken: null, canvaUrl: null, canvaNeedsResolve: false, capcutUrl: null, totalPages: 1, invalidParts };
   }
   return {
     kind: 'images',
@@ -199,6 +231,7 @@ export function resolvePostMedia(
     canvaUrl: null,
     canvaNeedsResolve: false,
     totalPages: urls.length > 1 ? urls.length : 1,
+    capcutUrl: null,
     invalidParts,
   };
 }
@@ -223,6 +256,7 @@ export function mediaTextLines(post: Pick<Post, 'media_url' | 'checklist' | 'for
       : media.canvaUrl;
     return url ? [`Arte (Canva)${pages}: ${url}`] : [];
   }
+  if (media.kind === 'capcut' && media.capcutUrl) return [`Vídeo (CapCut): ${media.capcutUrl}`];
   if (media.kind === 'video') return [`Vídeo: ${media.urls[0]}`];
   if (media.kind === 'images') {
     if (media.urls.length === 1) return [`Arte: ${media.urls[0]}`];

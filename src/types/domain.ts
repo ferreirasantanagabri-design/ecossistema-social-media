@@ -15,9 +15,11 @@ export interface ClientMeta {
  *  do Cliente, por cliente). Sem config = tudo visível, como sempre foi. */
 export interface PortalView {
   aprovar: boolean; calendario: boolean; relatorios: boolean; pdf: boolean;
+  /** Roteiro Associado nos cards de Stories/vídeo do portal. */
+  roteiro: boolean;
 }
 export const DEFAULT_PORTAL_VIEW: PortalView = {
-  aprovar: true, calendario: true, relatorios: true, pdf: true,
+  aprovar: true, calendario: true, relatorios: true, pdf: true, roteiro: true,
 };
 export function resolvePortalView(raw?: Partial<PortalView> | null): PortalView {
   const view: PortalView = {
@@ -25,6 +27,7 @@ export function resolvePortalView(raw?: Partial<PortalView> | null): PortalView 
     calendario: raw?.calendario !== false,
     relatorios: raw?.relatorios !== false,
     pdf: raw?.pdf !== false,
+    roteiro: raw?.roteiro !== false,
   };
   // Nunca um portal sem aba nenhuma: config corrompida volta a mostrar aprovar.
   if (!view.aprovar && !view.calendario && !view.relatorios) view.aprovar = true;
@@ -54,7 +57,11 @@ export interface Asset { id: string; owner_id: string; client_id: string; kind: 
 export interface Metric { id: string; owner_id: string; client_id: string; month: string; reach: number; engagement: number; followers: number; clicks: number; leads: number; created_at: string; updated_at: string }
 export interface Automation { id: string; owner_id: string; client_id: string | null; name: string; trigger_event: string; action: string; enabled: boolean; created_at: string; updated_at: string }
 export interface Activity { id: string; owner_id: string; client_id: string | null; post_id: string | null; event: string; detail: string | null; created_at: string }
-export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[] }
+export interface PortalScriptSection { title: string; body: string }
+export interface PortalScript {
+  id: string; title: string; format: string; sections: PortalScriptSection[];
+}
+export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[]; scripts?: PortalScript[] }
 export const AUTOMATION_TRIGGERS = [
   { value: 'post_created', label: 'Um post for criado' },
   { value: 'post_status_changed', label: 'Um post mudar de etapa' },

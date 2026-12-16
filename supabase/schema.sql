@@ -278,6 +278,7 @@ declare
   v_calendario boolean := true;
   v_relatorios boolean := true;
   v_pdf boolean := true;
+  v_roteiro boolean := true;
 begin
   if p_notes like '__ECOSSISTEMA_META_V1__{%' then
     v_raw := substring(p_notes from 24)::jsonb -> 'portalView';
@@ -286,16 +287,17 @@ begin
       v_calendario := coalesce((v_raw ->> 'calendario')::boolean, true);
       v_relatorios := coalesce((v_raw ->> 'relatorios')::boolean, true);
       v_pdf := coalesce((v_raw ->> 'pdf')::boolean, true);
+      v_roteiro := coalesce((v_raw ->> 'roteiro')::boolean, true);
     end if;
   end if;
   if not v_aprovar and not v_calendario and not v_relatorios then
     v_aprovar := true;
   end if;
   return jsonb_build_object('aprovar', v_aprovar, 'calendario', v_calendario,
-                            'relatorios', v_relatorios, 'pdf', v_pdf);
+                            'relatorios', v_relatorios, 'pdf', v_pdf, 'roteiro', v_roteiro);
 exception when others then
   return jsonb_build_object('aprovar', true, 'calendario', true,
-                            'relatorios', true, 'pdf', true);
+                            'relatorios', true, 'pdf', true, 'roteiro', true);
 end;
 $$;
 revoke all on function public.ecossistema_meta_portal_view(text) from public, anon, authenticated;
@@ -348,7 +350,39 @@ begin
       select jsonb_agg(to_jsonb(ac) order by ac.created_at desc)
       from public.approval_comments ac
       where ac.client_id = v_link.client_id
-    ), '[]'::jsonb) else '[]'::jsonb end
+    ), '[]'::jsonb) else '[]'::jsonb end,
+    -- Roteiro Associado: só viaja se a Visualização do Cliente permitir
+    -- e só os roteiros dos posts pendentes deste link (Stories/vídeo).
+    'scripts', case when (v_view ->> 'aprovar')::boolean
+                      and coalesce((v_view ->> 'roteiro')::boolean, true)
+      then coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'id', a.id,
+          'title', coalesce(nullif(substring(a.content from 28)::jsonb ->> 'title', ''), a.title),
+          'format', coalesce(substring(a.content from 28)::jsonb ->> 'format', 'Vídeo'),
+          'sections', coalesce((
+            select jsonb_agg(jsonb_build_object(
+              'title', coalesce(sec ->> 'title', 'Seção'),
+              'body', coalesce(sec ->> 'body', '')) order by ord)
+            from jsonb_array_elements(
+              case when jsonb_typeof(substring(a.content from 28)::jsonb -> 'sections') = 'array'
+                   then substring(a.content from 28)::jsonb -> 'sections'
+                   else '[]'::jsonb end) with ordinality as t(sec, ord)
+          ), '[]'::jsonb)))
+        from public.assets a
+        where a.client_id = v_link.client_id
+          and a.kind = 'Roteiro'
+          and a.content like '__ECOSSISTEMA_ROTEIRO_V1__:%'
+          and exists (
+            select 1 from public.posts p
+            where p.client_id = v_link.client_id
+              and p.status = 'Aguardando Aprovação'
+              and p.format in ('Stories','Reels','Vídeo','Live')
+              and (v_link.post_ids is null or p.id = any (v_link.post_ids))
+              and p.checklist @> jsonb_build_array(
+                    '__ECOSSISTEMA_ROTEIRO_POST_V1__:' || a.id::text)
+          )
+      ), '[]'::jsonb) else '[]'::jsonb end
   ) into v_result;
   return v_result;
 end;
