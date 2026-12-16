@@ -891,6 +891,12 @@ body.drag-active *{cursor:grabbing!important}
   line-height:1;font-weight:800;cursor:pointer;transition:all .2s ease}
 .net-pills button svg{width:12px;height:12px}
 .net-pills button.active{background:#11114e;border-color:#11114e;color:#fff}
+/* Nota discreta só no portal do cliente: o preview é uma simulação de
+   como o conteúdo constará publicado em cada rede (Gabriel, 16/12). */
+.portal-sim-note{display:flex;align-items:center;justify-content:center;gap:6px;
+  margin:0;padding:8px 14px;background:#fff;text-align:center;
+  font-size:11.5px;font-weight:700;line-height:1.45;color:#8a8aa5}
+.portal-sim-note svg{flex:none}
 @keyframes netChromeIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
 .net-chrome{animation:netChromeIn .38s ease both}
 .phone-art{transition:aspect-ratio .38s ease}
@@ -1178,10 +1184,46 @@ body.drag-active *{cursor:grabbing!important}
 .art-fullscreen-hint{position:absolute;z-index:9;left:16px;right:16px;
   bottom:calc(env(safe-area-inset-bottom) + 112px);
   text-shadow:0 1px 4px rgba(0,0,0,.75)}
-.art-fullscreen-actions{position:absolute;z-index:9;left:50%;
-  transform:translateX(-50%);width:min(94dvw,560px);max-width:560px;
-  bottom:calc(env(safe-area-inset-bottom) + 12px)}
-.art-fullscreen-actions .button{box-shadow:0 6px 22px rgba(0,0,0,.45)}
+/* Barra inferior da tela cheia do portal (pedido do Gabriel, 16/12):
+   observação/comentário opcional no canto inferior ESQUERDO e os botões
+   Aprovar + Solicitar Ajuste lado a lado no canto inferior DIREITO, com
+   respiro entre eles e das bordas. Degradê suave só atrás da barra para
+   ler sobre qualquer arte, sem faixa sólida cobrindo o design. */
+.art-fullscreen-actions{position:absolute;z-index:9;left:0;right:0;bottom:0;
+  width:auto;max-width:none;
+  display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+  padding:34px 18px calc(env(safe-area-inset-bottom) + 16px);
+  background:linear-gradient(to top,rgba(0,0,0,.62),rgba(0,0,0,0));
+  pointer-events:none}
+.art-fullscreen-actions>*{pointer-events:auto}
+.fs-observation{flex:1 1 auto;max-width:540px;min-width:0}
+.fs-observation textarea{width:100%;box-sizing:border-box;min-height:52px;max-height:96px;
+  border:1.5px solid rgba(255,255,255,.4);border-radius:14px;padding:13px 15px;
+  font:inherit;font-size:16px;font-weight:500;line-height:1.4;resize:vertical;
+  background:rgba(10,10,28,.72);color:#fff;backdrop-filter:blur(6px);
+  -webkit-backdrop-filter:blur(6px)}
+.fs-observation textarea::placeholder{color:rgba(255,255,255,.72)}
+.fs-observation textarea:focus{outline:none;border-color:#fff;background:rgba(10,10,28,.88)}
+.fs-decision-buttons{flex:none;display:flex;gap:10px;margin-left:auto}
+.art-fullscreen-actions .button{min-height:52px;padding:12px 24px;border-radius:14px;
+  font-size:15px;white-space:nowrap;box-shadow:0 6px 22px rgba(0,0,0,.45)}
+.art-fullscreen-actions .button.ghost{background:rgba(255,255,255,.14);color:#fff;
+  border:1.5px solid rgba(255,255,255,.45)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap}
+/* Bolinhas e dica sobem para não ficar atrás da barra de decisão. */
+.art-fullscreen.has-fs-actions .art-dots{bottom:calc(env(safe-area-inset-bottom) + 104px)}
+.art-fullscreen.has-fs-actions .art-fullscreen-hint{bottom:calc(env(safe-area-inset-bottom) + 148px)}
+@media(max-width:767px){
+  .art-fullscreen-actions{flex-direction:column;align-items:stretch;gap:10px;
+    padding:30px 14px calc(env(safe-area-inset-bottom) + 12px)}
+  .fs-observation{max-width:none}
+  .fs-observation textarea{min-height:48px}
+  .fs-decision-buttons{margin-left:0}
+  .fs-decision-buttons .button{flex:1;min-height:50px;padding:12px 10px}
+  .art-fullscreen.has-fs-actions .art-dots{bottom:calc(env(safe-area-inset-bottom) + 168px)}
+  .art-fullscreen.has-fs-actions .art-fullscreen-hint{bottom:calc(env(safe-area-inset-bottom) + 212px)}
+}
 
 /* ---------- controles sobre a arte: ZERO borda/fundo/halo ---------- */
 /* Gabriel (print iPhone): nada de círculo/pílula/mancha translúcida ao

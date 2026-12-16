@@ -959,6 +959,12 @@ export default function PostPreview({
             ))}
           </div>
         ) : null}
+        {variant === 'portal' ? (
+          <p className="portal-sim-note">
+            <Icon name="eye" size={13} />
+            Simulação de como o conteúdo aparecerá publicado em cada rede
+          </p>
+        ) : null}
 
         {/* Cabeçalho por rede (TikTok/Shorts/YouTube vivem sobre a arte) */}
         {!isStories && layout === 'instagram' ? (
@@ -1104,7 +1110,7 @@ export default function PostPreview({
       </div>
 
       {fullscreen ? createPortal(
-        <div ref={fullscreenRef} className={`art-fullscreen${isStories ? ' stories-fs' : ''}`} role="dialog" aria-modal="true"
+        <div ref={fullscreenRef} className={`art-fullscreen${isStories ? ' stories-fs' : ''}${fullscreenActions ? ' has-fs-actions' : ''}`} role="dialog" aria-modal="true"
           aria-label={`Design em tela cheia — ${post.title}`}
           onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>
           <div className="art-fullscreen-head">

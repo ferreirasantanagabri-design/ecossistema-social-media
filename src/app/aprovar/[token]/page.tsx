@@ -279,19 +279,53 @@ export default function ApprovalPage() {
                       setPins({ ...pins, [post.id]: pin });
                       setAdjustOpen({ ...adjustOpen, [post.id]: true });
                     }}
-                    fullscreenActions={(close) => adjusting ? (
-                      <button type="button" className="button pink" onClick={close}>
-                        Voltar e escrever o ajuste
-                      </button>
-                    ) : (<>
-                      <button type="button" className="button green" disabled={busy === post.id}
-                        onClick={() => { close(); act(post.id, 'approve'); }}>
-                        <Icon name="check" size={18} /> Aprovar Post
-                      </button>
-                      <button type="button" className="button pink" disabled={busy === post.id}
-                        onClick={() => { setAdjustOpen({ ...adjustOpen, [post.id]: true }); close(); }}>
-                        <Icon name="pencil" size={16} /> Solicitar Ajuste
-                      </button>
+                    fullscreenActions={(close) => adjusting ? (<>
+                      <label className="fs-observation">
+                        <span className="sr-only">Comentário do ajuste</span>
+                        <textarea rows={2}
+                          placeholder={pins[post.id]
+                            ? 'O que deve mudar no ponto marcado?'
+                            : 'Qual ajuste você quer neste post?'}
+                          value={comments[post.id] ?? ''}
+                          onChange={(e) => setComments({ ...comments, [post.id]: e.target.value })} />
+                      </label>
+                      <div className="fs-decision-buttons">
+                        <button type="button" className="button pink"
+                          disabled={busy === post.id || !(comments[post.id] ?? '').trim()}
+                          onClick={() => { close(); act(post.id, 'adjust'); }}>
+                          <Icon name="pencil" size={16} /> {busy === post.id ? 'Enviando…' : 'Enviar ajuste'}
+                        </button>
+                        <button type="button" className="button ghost" onClick={close}>
+                          Voltar
+                        </button>
+                      </div>
+                    </>) : (<>
+                      <label className="fs-observation">
+                        <span className="sr-only">Observação ou comentário (opcional)</span>
+                        <textarea rows={2}
+                          placeholder="Observação ou comentário (opcional)…"
+                          value={observations[post.id] ?? ''}
+                          onChange={(e) => setObservations({ ...observations, [post.id]: e.target.value })} />
+                      </label>
+                      <div className="fs-decision-buttons">
+                        <button type="button" className="button green" disabled={busy === post.id}
+                          onClick={() => { close(); act(post.id, 'approve'); }}>
+                          <Icon name="check" size={18} /> Aprovar Post
+                        </button>
+                        <button type="button" className="button pink" disabled={busy === post.id}
+                          onClick={() => {
+                            /* Texto já escrito na tela cheia não se perde:
+                               vira o comentário do ajuste, pré-preenchido. */
+                            const written = (observations[post.id] ?? '').trim();
+                            if (written && !(comments[post.id] ?? '').trim()) {
+                              setComments({ ...comments, [post.id]: observations[post.id] });
+                            }
+                            setAdjustOpen({ ...adjustOpen, [post.id]: true });
+                            close();
+                          }}>
+                          <Icon name="pencil" size={16} /> Solicitar Ajuste
+                        </button>
+                      </div>
                     </>)} />
                   {script ? (
                     <div className="portal-script">
