@@ -2976,3 +2976,30 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .registry-card .grow small,.client-card .grow small,.queue-card .grow small{
     overflow-wrap:anywhere}
 }
+
+/* =====================================================================
+   CANVA QUALIDADE MÁXIMA + TROCA DE PÁGINA FLUIDA (16/12)
+   Pool de iframes vivos (página atual + vizinhas pré-carregadas):
+   a atual fica visível até a próxima renderizar, depois crossfade
+   com leve slide na direção da troca — sem flash navy/branco.
+   Skeleton elegante só no primeiro carregamento, sobre o degradê
+   da moldura; iframe transparente para nunca piscar fundo vazio.
+   ===================================================================== */
+.art-embed{background:transparent}
+.canva-page{position:absolute;inset:0;overflow:hidden;opacity:0;pointer-events:none;
+  transition:opacity .38s ease,transform .38s cubic-bezier(.22,.61,.36,1)}
+.canva-page.is-visible{opacity:1}
+.art-skeleton{position:absolute;inset:0;z-index:3;display:grid;place-items:center;
+  overflow:hidden;pointer-events:none}
+.art-skeleton-shimmer{position:absolute;inset:0;
+  background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.14) 50%,transparent 70%);
+  background-size:220% 100%;animation:art-shimmer 1.4s ease-in-out infinite}
+.art-skeleton-label{position:relative;padding:7px 14px;border-radius:999px;
+  background:rgba(17,17,78,.45);color:rgba(255,255,255,.94);
+  font-size:12px;font-weight:800;letter-spacing:.02em;
+  text-shadow:0 1px 3px rgba(0,0,0,.4)}
+@keyframes art-shimmer{from{background-position:180% 0}to{background-position:-80% 0}}
+@media(prefers-reduced-motion:reduce){
+  .canva-page{transition:opacity .01s linear}
+  .art-skeleton-shimmer{animation:none}
+}

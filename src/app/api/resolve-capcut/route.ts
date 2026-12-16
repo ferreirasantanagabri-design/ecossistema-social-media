@@ -22,9 +22,9 @@ export const dynamic = 'force-dynamic';
 const ALLOWED_HOSTS = new Set([
   'capcut.com', 'www.capcut.com', 'capcutshare.com', 'www.capcutshare.com',
 ]);
-const VIDEO_HOST = /(^|\.)(capcutcdn-us\.com|capcutcdn\.com|tiktokcdn-us\.com|tiktokcdn\.com|ttcdn-us\.com|capcutw\.us)$/i;
+const VIDEO_HOST = /(^|\.)(capcutcdn-us\.com|capcutcdn\.com|tiktokcdn-us\.com|tiktokcdn\.com|ttcdn-us\.com|capcutw\.us|capcut\.com)$/i;
 const MAX_REDIRECTS = 6;
-const MAX_BODY = 900_000;
+const MAX_BODY = 2_500_000;
 const TIMEOUT_MS = 9000;
 
 function isAllowed(url: URL): boolean {
@@ -36,6 +36,38 @@ function isAllowed(url: URL): boolean {
 
 function failure(status: number, error: string) {
   return NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+/**
+ * Maior variante do vídeo público: além do og:video (que pode vir em
+ * qualidade reduzida, principalmente com UA mobile), a página traz o
+ * JSON do player com play_addr/origin_video_info e bitrates. Varremos
+ * os candidatos com largura/bitrate próximos e escolhemos o maior —
+ * preview e tela cheia sempre no arquivo mais pesado que o CapCut
+ * expõe publicamente, igual ao desktop.
+ */
+function bestCapCutVideo(html: string): string | null {
+  const unescape = (s: string) => s.replace(/\\u002F/gi, '/').replace(/\\\//g, '/').replace(/&amp;/g, '&');
+  const candidates: Array<{ url: string; score: number }> = [];
+  const urlRe = /https:(?:\\\/\\\/|\/\/)[^"'\s<>]+/g;
+  for (const m of html.matchAll(urlRe)) {
+    const url = unescape(m[0]);
+    if (!/video|mime_type=video|\.mp4/i.test(url)) continue;
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { continue; }
+    if (parsed.protocol !== 'https:' || !VIDEO_HOST.test(parsed.hostname)) continue;
+    // Contexto ao redor da URL no JSON: largura/altura/bitrate da variante.
+    const around = html.slice(Math.max(0, m.index - 400), m.index + m[0].length + 400);
+    const width = Number(/"(?:width|video_width|w)"\s*:\s*(\d{3,5})/.exec(around)?.[1] ?? 0);
+    const height = Number(/"(?:height|video_height|h)"\s*:\s*(\d{3,5})/.exec(around)?.[1] ?? 0);
+    const bitrate = Number(/"(?:bit_rate|bitrate|bitRate)"\s*:\s*(\d{4,})/.exec(around)?.[1] ?? 0);
+    const bt = Number(parsed.searchParams.get('bt') ?? 0);
+    const originBonus = /origin_video_info|originVideoInfo/.test(around) ? 1e12 : 0;
+    const score = originBonus + Math.max(width, height) * 1e6 + Math.max(bitrate, bt * 1000);
+    candidates.push({ url, score });
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0]?.url ?? null;
 }
 
 function metaContent(html: string, property: string): string | null {
@@ -67,7 +99,9 @@ export async function GET(request: Request) {
         redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: {
-          'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+          // UA de desktop: com UA mobile o CapCut pode servir og:video
+          // em qualidade reduzida; queremos sempre a maior variante.
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
           Accept: 'text/html,application/xhtml+xml',
           'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
         },
@@ -100,7 +134,8 @@ export async function GET(request: Request) {
       chunks.push(value);
     }
     const html = Buffer.concat(chunks).toString('utf8');
-    const videoUrl = metaContent(html, 'og:video:secure_url') ?? metaContent(html, 'og:video:url')
+    const videoUrl = bestCapCutVideo(html)
+      ?? metaContent(html, 'og:video:secure_url') ?? metaContent(html, 'og:video:url')
       ?? metaContent(html, 'og:video');
     const posterUrl = metaContent(html, 'og:image');
     if (!videoUrl) return failure(502, 'CAPCUT_VIDEO_NOT_FOUND');

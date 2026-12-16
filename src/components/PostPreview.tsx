@@ -107,6 +107,142 @@ function layoutFor(network: string): Layout {
  * - Carrossel (>1 página): dots, setas, swipe e selo “Carrossel • 1/5”.
  * - Pin de ajuste: toque parado marca o ponto; arrastar troca de página.
  */
+/**
+ * Pool de páginas do Canva: pré-carrega as páginas vizinhas em iframes
+ * vivos, segura a página atual visível até a próxima renderizar e faz
+ * crossfade/slide suave — sem piscar fundo vazio nem remontar o player
+ * a cada troca (era ~1s de flash navy/branco + elementos em etapas).
+ * O embed vem da nossa rota /api/canva-embed no domínio de embed
+ * (origem isolada), que entrega as fotos na maior variante também no
+ * celular; se ela falhar, volta sozinho para o embed direto do Canva.
+ */
+function canvaProxyUrl(id: string, token: string | null): string {
+  const query = `id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
+  if (typeof window !== 'undefined'
+    && window.location.hostname === 'ecossistema-social-media.vercel.app') {
+    return `https://ecossistema-social-media-embed.vercel.app/api/canva-embed?${query}`;
+  }
+  return `/api/canva-embed?${query}`;
+}
+
+function CanvaPool({ designId, token, page, maxPage }: {
+  designId: string; token: string | null; page: number; maxPage: number;
+}) {
+  const [ready, setReady] = useState<ReadonlySet<number>>(new Set());
+  const [alive, setAlive] = useState(false);
+  const [visible, setVisible] = useState(page);
+  const [fallback, setFallback] = useState(false);
+  const [direction, setDirection] = useState(1);
+  const frames = useRef(new Map<number, HTMLIFrameElement>());
+  const prevPage = useRef(page);
+
+  // Design trocou (editor): pool nasce de novo na página atual.
+  useEffect(() => {
+    setReady(new Set()); setAlive(false); setVisible(page); setFallback(false); prevPage.current = page;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [designId, token]);
+
+  useEffect(() => {
+    if (page !== prevPage.current) {
+      setDirection(page > prevPage.current ? 1 : -1);
+      prevPage.current = page;
+    }
+  }, [page]);
+
+  const markReady = useCallback((p: number) => {
+    setReady((current) => {
+      if (current.has(p)) return current;
+      const next = new Set(current); next.add(p); return next;
+    });
+  }, []);
+
+  // Sinal de renderização vindo do shim da nossa rota de embed.
+  useEffect(() => {
+    if (fallback) return undefined;
+    const onMessage = (event: MessageEvent) => {
+      const type = (event.data as { type?: unknown } | null)?.type;
+      if (type !== 'ecossistema-canva-ready' && type !== 'ecossistema-canva-alive') return;
+      for (const [p, frame] of frames.current) {
+        if (frame.contentWindow && event.source === frame.contentWindow) {
+          setAlive(true);
+          if (type === 'ecossistema-canva-ready') markReady(p);
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [fallback, markReady]);
+
+  // Rota de embed nem sinalizou vida: embed direto do Canva (nunca
+  // quebra). Se sinalizou mas o load travou, mostra o que renderizou.
+  useEffect(() => {
+    if (fallback || ready.has(visible)) return undefined;
+    const timer = window.setTimeout(() => {
+      if (alive) markReady(visible);
+      else { setFallback(true); setReady(new Set()); }
+    }, alive ? 10000 : 7000);
+    return () => window.clearTimeout(timer);
+  }, [fallback, ready, visible, alive, markReady]);
+
+  // Página alvo pronta -> crossfade para ela.
+  useEffect(() => {
+    if (ready.has(page) && visible !== page) setVisible(page);
+  }, [ready, page, visible]);
+
+  // Vizinhas só entram depois da atual pronta: primeiro carregamento
+  // rápido, pré-carga em segundo plano sem competir com ele.
+  const mounted = [...new Set(ready.size
+    ? [visible, page, page - 1, page + 1]
+    : [visible, page])]
+    .filter((p) => p >= 1 && p <= maxPage)
+    .sort((a, b) => a - b);
+  const firstLoading = !ready.has(visible);
+
+  return (
+    <>
+      {mounted.map((p) => {
+        const isVisible = p === visible;
+        const src = fallback
+          ? canvaEmbedUrl(designId, p, token)
+          : `${canvaProxyUrl(designId, token)}#${p}`;
+        return (
+          <div key={`${fallback ? 'direct' : 'proxy'}-${p}`}
+            className={`canva-page${isVisible ? ' is-visible' : ''}`}
+            style={{
+              zIndex: isVisible ? 2 : 1,
+              transform: isVisible ? 'translateX(0)' : `translateX(${direction * 22}px)`,
+            }}
+            aria-hidden={!isVisible}>
+            <iframe
+              ref={(el) => {
+                if (el) frames.current.set(p, el);
+                else frames.current.delete(p);
+              }}
+              className="art-embed"
+              src={src}
+              title={isVisible ? `Arte do Canva — página ${p}` : undefined}
+              loading="eager"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+              onLoad={() => {
+                // Embed direto não tem shim: load + folga de render.
+                if (fallback) window.setTimeout(() => markReady(p), 900);
+              }}
+            />
+          </div>
+        );
+      })}
+      {firstLoading ? (
+        <span className="art-skeleton" role="status" aria-label="Carregando arte do Canva">
+          <span className="art-skeleton-shimmer" />
+          <span className="art-skeleton-label">Carregando arte…</span>
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 export default function PostPreview({
   post, clientName, handle, color, pin, pins, pinMode, onPin, dateLabel, avatarUrl,
   variant = 'manager', pagesOverride, fullscreenActions,
@@ -253,12 +389,16 @@ export default function PostPreview({
     return () => { alive = false; window.clearTimeout(timer); };
   }, [capcutUrl]);
 
-  const canvaEmbed = media.kind !== 'canva'
+  const canvaDesign = media.kind !== 'canva'
     ? null
     : media.canvaId
-      ? canvaEmbedUrl(media.canvaId, page, media.canvaToken)
+      ? { id: media.canvaId, token: media.canvaToken }
       : canvaResolution.status === 'ready'
-        ? `${canvaResolution.embedUrl}#${page}`
+        ? (() => {
+            const m = /\/design\/([A-Za-z0-9_-]+)(?:\/([A-Za-z0-9_-]+))?\/view\?embed$/
+              .exec(canvaResolution.embedUrl);
+            return m ? { id: m[1], token: m[2] ?? null } : null;
+          })()
         : null;
 
   // Trocar de post/arte/formato volta para a primeira página.
@@ -465,20 +605,13 @@ export default function PostPreview({
           3:4, faixa central de 75% da tela 9:16 (barras pretas fora). */}
       <div className={`art-frame${hasRealArt ? ' has-art' : ''}`}
         style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}>
-        {media.kind === 'canva' && canvaEmbed ? (
-          <iframe
-            key={`${canvaEmbed.split('#')[0]}-${page}`}
-            className="art-embed"
-            src={canvaEmbed}
-            title={`Arte do Canva — página ${page} de ${total}`}
-            loading="lazy"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-            sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
-          />
+        {media.kind === 'canva' && canvaDesign ? (
+          <CanvaPool key={inFullscreen ? 'fs' : 'pv'}
+            designId={canvaDesign.id} token={canvaDesign.token}
+            page={page} maxPage={maxPage} />
         ) : null}
 
-        {media.kind === 'canva' && !canvaEmbed ? (
+        {media.kind === 'canva' && !canvaDesign ? (
           <span className="art-broken" role="status">
             <Icon name="image" size={30} />
             {canvaResolution.status === 'error'
