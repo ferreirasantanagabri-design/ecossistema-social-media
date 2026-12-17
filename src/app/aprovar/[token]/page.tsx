@@ -82,6 +82,47 @@ export default function ApprovalPage() {
   }, [token]);
   useEffect(() => { load(); }, [load]);
 
+  /* Aba do navegador só do portal do cliente: título "Portal de
+     Aprovação" e favicon = logo cadastrada do cliente deste link
+     (sem logo, padrão Kaules). Gestor/login/home intocados — ao sair
+     da página, título e ícone anteriores voltam. */
+  const clientLogoUrl = bundle?.client.logoUrl ?? null;
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = 'Portal de Aprovação';
+    const favicon = document.getElementById('app-favicon') as HTMLLinkElement | null;
+    const previousIcon = favicon
+      ? { href: favicon.href, type: favicon.type, sizes: favicon.sizes.value }
+      : null;
+    if (favicon) {
+      if (clientLogoUrl) {
+        const lower = clientLogoUrl.toLowerCase();
+        favicon.type = lower.startsWith('data:image/svg') || /\.svg($|\?)/.test(lower)
+          ? 'image/svg+xml'
+          : lower.startsWith('data:image/webp') || /\.webp($|\?)/.test(lower)
+            ? 'image/webp'
+            : lower.startsWith('data:image/jpeg') || /\.jpe?g($|\?)/.test(lower)
+              ? 'image/jpeg'
+              : 'image/png';
+        favicon.removeAttribute('sizes');
+        favicon.href = clientLogoUrl;
+      } else {
+        favicon.type = 'image/png';
+        favicon.sizes.value = '192x192';
+        favicon.href = '/pwa-icons/icon-192.png';
+      }
+    }
+    return () => {
+      document.title = previousTitle;
+      if (favicon && previousIcon) {
+        favicon.type = previousIcon.type;
+        if (previousIcon.sizes) favicon.sizes.value = previousIcon.sizes;
+        else favicon.removeAttribute('sizes');
+        favicon.href = previousIcon.href;
+      }
+    };
+  }, [clientLogoUrl]);
+
   async function act(postId: string, kind: 'approve' | 'adjust') {
     if (kind === 'adjust' && !(comments[postId] ?? '').trim()) {
       setError('Escreva o que precisa ajustar antes de enviar.'); return;
@@ -171,8 +212,8 @@ export default function ApprovalPage() {
         </div>
         <p className="greet">
           {portalView.aprovar
-            ? 'Olá! Aqui você aprova os próximos conteúdos em um toque ou pede ajuste comentando. Sem senha: este link é só seu.'
-            : 'Olá! Aqui você acompanha seus conteúdos e resultados. Sem senha: este link é só seu.'}
+            ? 'Olá! Aqui você aprova os próximos conteúdos em um toque ou pede ajuste comentando.'
+            : 'Olá! Aqui você acompanha seus conteúdos e resultados.'}
         </p>
         {portalView.pdf ? (
           <div className="head-actions">
@@ -189,8 +230,10 @@ export default function ApprovalPage() {
               transform: `translateX(calc(${visibleTabs.indexOf(activeTab) * 100}% + ${visibleTabs.indexOf(activeTab) * 6}px))`,
             }} />
           {portalView.aprovar ? (
-            <button className={activeTab === 'aprovar' ? 'active' : ''} onClick={() => setTab('aprovar')}>
-              Para Aprovar{pending.length ? ` (${pending.length})` : ''}
+            <button className={activeTab === 'aprovar' ? 'active' : ''} onClick={() => setTab('aprovar')}
+              aria-label={pending.length ? `Para Aprovar, ${pending.length} ${pending.length === 1 ? 'publicação' : 'publicações'}` : 'Para Aprovar'}>
+              Para Aprovar
+              {pending.length ? <span className="portal-tab-count" aria-hidden="true">{pending.length}</span> : null}
             </button>
           ) : null}
           {portalView.calendario ? (
@@ -233,8 +276,8 @@ export default function ApprovalPage() {
             <p className="portal-pending-intro">
               <strong>
                 {pending.length === 1
-                  ? '1 post esperando sua decisão'
-                  : `${pending.length} posts esperando sua decisão`}
+                  ? '1 publicação esperando sua decisão'
+                  : `${pending.length} publicações esperando sua decisão`}
               </strong>
               <span>Aprove em um clique ou solicite um ajuste comentando no conteúdo.</span>
             </p>

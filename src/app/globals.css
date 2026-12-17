@@ -1941,6 +1941,18 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
     transform var(--dur-1) var(--ease-out)}
 .portal-tabs button.active{background:transparent}
 .portal-tabs button:active{transform:scale(.97)}
+/* Abas do portal em maiúsculo, com selo circular de contagem ao lado
+   do texto (ex.: PARA APROVAR ①) — pedido do Gabriel, só no portal. */
+.portal-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  text-transform:uppercase;letter-spacing:.05em;font-size:13px}
+.portal-tab-count{display:inline-grid;place-items:center;flex:none;
+  min-width:22px;height:22px;padding:0 6px;border-radius:999px;
+  background:var(--pink);color:#fff;font-size:12px;font-weight:800;
+  letter-spacing:0;line-height:1}
+@media(max-width:767px){
+  .portal-tabs button{font-size:10px;letter-spacing:.02em;gap:6px;padding:12px 2px}
+  .portal-tab-count{min-width:20px;height:20px;font-size:11px;padding:0 5px}
+}
 .chips .chip.active{box-shadow:0 6px 16px rgba(17,17,78,.20)}
 
 /* ---------- modais / sheets: scale+fade, backdrop, saída ---------- */
