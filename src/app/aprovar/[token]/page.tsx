@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import PostPreview, { formatDateFull } from '@/components/PostPreview';
 import Icon from '@/components/icons';
-import { networkLabel } from '@/lib/networks';
+import { networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/lib/networks';
+import { parsePostPages } from '@/lib/media';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
 import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
 import { isScriptFormat, postScriptId } from '@/lib/scripts';
@@ -328,6 +329,9 @@ export default function ApprovalPage() {
                     <h2 style={{ fontSize: 17, marginTop: 8 }}>{post.title}</h2>
                     <small>{networkLabel(post.network)} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
                     <span className="badge pink" style={{ marginTop: 8 }}><i />Aguardando Aprovação</span>
+                    <span className="portal-card-progress" aria-hidden="true">
+                      <i style={{ width: `${((postIndex + 1) / pending.length) * 100}%` }} />
+                    </span>
                   </div>
                   {(post.caption || post.hashtags || post.cta) ? (
                     <div className="portal-card-caption">
@@ -336,7 +340,53 @@ export default function ApprovalPage() {
                       {post.hashtags ? <p className="portal-card-tags">{post.hashtags}</p> : null}
                       {post.cta ? <p className="portal-card-cta">CTA: {post.cta}</p> : null}
                     </div>
-                  ) : null}
+                  ) : (
+                    <div className="portal-card-caption is-empty">
+                      <span className="portal-empty-icon"><Icon name="message" size={18} /></span>
+                      <div>
+                        <h3>Sem legenda neste conteúdo</h3>
+                        <p>{post.format === 'Stories'
+                          ? 'Stories aparece direto na tela de quem segue, sem legenda de feed — é só conferir a arte ao lado.'
+                          : 'Nenhuma legenda, hashtag ou CTA cadastrados para este post — a decisão é pela arte ao lado.'}</p>
+                      </div>
+                    </div>
+                  )}
+                  {/* Detalhes do post (só desktop): preenche a coluna com o
+                      que já existe, sem inventar dado. */}
+                  <div className="portal-card-details">
+                    <div className="portal-detail">
+                      <span className="portal-detail-icon"><Icon name="calendar" size={17} /></span>
+                      <div><small>Publicação</small>
+                        <strong>{formatDateFull(post.scheduled_at)}</strong></div>
+                    </div>
+                    <div className="portal-detail">
+                      <span className="portal-detail-icon">
+                        <Icon name={post.format === 'Stories' || post.format === 'Reels' ? 'smartphone'
+                          : post.format === 'Vídeo' || post.format === 'Live' ? 'clapper' : 'image'} size={17} />
+                      </span>
+                      <div><small>Formato</small>
+                        <strong>{post.format}
+                          {(parsePostPages(post.checklist) ?? 1) > 1
+                            ? ` · ${parsePostPages(post.checklist)} páginas` : ''}</strong></div>
+                    </div>
+                    <div className="portal-detail">
+                      <span className="portal-detail-icon"><Icon name="share" size={17} /></span>
+                      <div><small>Redes</small>
+                        <span className="portal-net-pills">
+                          {parseNetworks(post.network).map((network) => (
+                            <span key={network} className="portal-net-pill">
+                              <Icon name={networkIcon(network)} size={13} />
+                              {networkShortLabel(network)}
+                            </span>
+                          ))}
+                        </span></div>
+                    </div>
+                    <div className="portal-detail">
+                      <span className="portal-detail-icon"><Icon name="eye" size={17} /></span>
+                      <div><small>Status</small>
+                        <strong>Aguardando sua decisão</strong></div>
+                    </div>
+                  </div>
                   <div className="portal-card-preview">
                   <PostPreview post={post} clientName={client.name} handle={client.handle} avatarUrl={client.logoUrl ?? undefined}
                     color={client.color} pinMode={adjusting} variant="portal"
@@ -463,6 +513,10 @@ export default function ApprovalPage() {
                     </div>
                   ) : null}
                   <div className="portal-card-actions">
+                  <p className="portal-decision-title no-print">
+                    <Icon name="zap" size={15} /> Sua decisão
+                    <span>aprovar ou pedir ajuste, sem sair desta tela</span>
+                  </p>
                   {adjusting ? (
                     <div className="form no-print adjust-form">
                       <label>
@@ -547,6 +601,28 @@ export default function ApprovalPage() {
                       </button>
                     </div>
                   </>)}
+                  </div>
+                  {/* Guia rápido (só desktop): bloco na cor do cliente que
+                      fecha a coluna e explica a decisão com pins. */}
+                  <div className="portal-card-guide no-print">
+                    <h3>Como decidir por aqui</h3>
+                    <div className="portal-guide-steps">
+                      <div className="portal-guide-step">
+                        <span className="portal-guide-icon"><Icon name="eye" size={18} /></span>
+                        <strong>Veja com calma</strong>
+                        <p>Navegue pelas páginas da arte ou abra em tela cheia pra conferir cada detalhe.</p>
+                      </div>
+                      <div className="portal-guide-step">
+                        <span className="portal-guide-icon"><Icon name="check" size={18} /></span>
+                        <strong>Aprove em um clique</strong>
+                        <p>Gostou? Aprove direto — e, se quiser, deixe uma observação junto.</p>
+                      </div>
+                      <div className="portal-guide-step">
+                        <span className="portal-guide-icon"><Icon name="pin" size={18} /></span>
+                        <strong>Ou peça ajuste</strong>
+                        <p>Toque na arte pra marcar os pontos que precisam mudar — vários, em qualquer página.</p>
+                      </div>
+                    </div>
                   </div>
                 </section>
               );

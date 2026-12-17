@@ -818,3 +818,13 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
   1/2/3, pin só na sua página, remover pela lista e pelo pin, envio com
   páginas/recado certos, desktop 1440/1280 dark e mobile 390 sem
   overflow.
+- **Coluna direita do portal desktop viva (17/12)** — a coluna não é
+  mais um deserto quando o post não tem legenda (ex.: Stories): barra
+  de progresso do conteúdo na cor do cliente, painel de decisão
+  (observação + Aprovar verde + Solicitar Ajuste vermelho) logo abaixo
+  do título, visível sem rolar, tiles de detalhes (publicação, formato
+  e páginas, redes com ícones, status), legenda/hashtags/CTA ou bloco
+  elegante "Sem legenda neste conteúdo", roteiro/comentários quando
+  houver e guia "Como decidir por aqui" em degradê na cor do cliente
+  esticando até equilibrar com a altura da arte. Só desktop (≥900px);
+  mobile intocado.
