@@ -87,9 +87,15 @@ export default function ApprovalPage() {
      (sem logo, padrão Kaules). Gestor/login/home intocados — ao sair
      da página, título e ícone anteriores voltam. */
   const clientLogoUrl = bundle?.client.logoUrl ?? null;
+  const clientColor = bundle?.client.color ?? null;
   useEffect(() => {
     const previousTitle = document.title;
     document.title = 'Portal de Aprovação';
+    /* Safari/mobile: a barra do topo acompanha a cor do cliente do
+       link (banner contínuo até o topo, sem recorte de outra cor). */
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    const previousTheme = themeMeta?.getAttribute('content') ?? null;
+    if (themeMeta && clientColor) themeMeta.setAttribute('content', clientColor);
     const favicon = document.getElementById('app-favicon') as HTMLLinkElement | null;
     const previousIcon = favicon
       ? { href: favicon.href, type: favicon.type, sizes: favicon.sizes.value }
@@ -114,6 +120,7 @@ export default function ApprovalPage() {
     }
     return () => {
       document.title = previousTitle;
+      if (themeMeta && previousTheme) themeMeta.setAttribute('content', previousTheme);
       if (favicon && previousIcon) {
         favicon.type = previousIcon.type;
         if (previousIcon.sizes) favicon.sizes.value = previousIcon.sizes;
@@ -121,7 +128,7 @@ export default function ApprovalPage() {
         favicon.href = previousIcon.href;
       }
     };
-  }, [clientLogoUrl]);
+  }, [clientLogoUrl, clientColor]);
 
   async function act(postId: string, kind: 'approve' | 'adjust') {
     if (kind === 'adjust' && !(comments[postId] ?? '').trim()) {
@@ -197,7 +204,8 @@ export default function ApprovalPage() {
   const maxReach = Math.max(1, ...reachRows.map((m) => m.reach));
 
   return (
-    <main className="portal">
+    <main className="portal"
+      style={{ '--portal-client': client.color } as import('react').CSSProperties}>
       <header className="portal-head"
         style={{ background: `linear-gradient(135deg, ${client.color}, #11114e 140%)` }}>
         <div className="head-row">
@@ -333,7 +341,7 @@ export default function ApprovalPage() {
                           onChange={(e) => setComments({ ...comments, [post.id]: e.target.value })} />
                       </label>
                       <div className="fs-decision-buttons">
-                        <button type="button" className="button pink"
+                        <button type="button" className="button red"
                           disabled={busy === post.id || !(comments[post.id] ?? '').trim()}
                           onClick={() => { close(); act(post.id, 'adjust'); }}>
                           <Icon name="pencil" size={16} /> {busy === post.id ? 'Enviando…' : 'Enviar ajuste'}
@@ -355,7 +363,7 @@ export default function ApprovalPage() {
                           onClick={() => { close(); act(post.id, 'approve'); }}>
                           <Icon name="check" size={18} /> Aprovar Post
                         </button>
-                        <button type="button" className="button pink" disabled={busy === post.id}
+                        <button type="button" className="button red" disabled={busy === post.id}
                           onClick={() => {
                             /* Texto já escrito na tela cheia não se perde:
                                vira o comentário do ajuste, pré-preenchido. */
@@ -418,7 +426,7 @@ export default function ApprovalPage() {
                           : 'Quer apontar um detalhe? Toque na arte para marcar o ponto do ajuste.'}
                       </p>
                       <div className="decision-row">
-                        <button className="button pink" disabled={busy === post.id}
+                        <button className="button red" disabled={busy === post.id}
                           onClick={() => act(post.id, 'adjust')}>
                           {busy === post.id ? 'Enviando…' : 'Enviar ajuste'}
                         </button>
@@ -446,7 +454,7 @@ export default function ApprovalPage() {
                         onClick={() => act(post.id, 'approve')}>
                         <Icon name="check" size={19} /> {busy === post.id ? 'Enviando…' : 'Aprovar Post'}
                       </button>
-                      <button className="button pink" disabled={busy === post.id}
+                      <button className="button red" disabled={busy === post.id}
                         onClick={() => setAdjustOpen({ ...adjustOpen, [post.id]: true })}>
                         <Icon name="pencil" size={17} /> Solicitar Ajuste
                       </button>

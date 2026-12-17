@@ -3185,3 +3185,48 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   /* --- Métricas: Cliente ganha largura, números encolhem --- */
   .metric-list{grid-template-columns:minmax(0,1.25fr) minmax(0,1.9fr) repeat(5,minmax(0,.62fr)) auto}
 }
+
+/* ---------- portal do cliente: cores (pedido do Gabriel, 17/12) ----------
+   Solicitar Ajuste VERMELHO com texto branco, badge das abas AZUL,
+   fundinho das abas dinâmico harmonizando com a cor do cliente e
+   com o tema (claro/escuro) de quem abre o link, e banner mobile
+   contínuo até o topo (safe-area + theme-color dinâmico no page).
+   Só portal — gestor intocado. */
+.portal .button.red{background:linear-gradient(180deg,#ef4444,#dc2626);
+  color:#fff;font-weight:800;box-shadow:0 6px 18px rgba(220,38,38,.35)}
+.portal .button.red:hover{background:linear-gradient(180deg,#f87171,#ef4444);opacity:1}
+.portal .button.red:disabled{box-shadow:none}
+.portal-tab-count{background:linear-gradient(180deg,#38bdf8,#2563eb);color:#fff;
+  box-shadow:0 3px 10px rgba(37,99,235,.45)}
+.portal-tabs{gap:6px}
+.portal-tabs button{
+  background:linear-gradient(180deg,
+    color-mix(in srgb,var(--portal-client,#6c5cff) 34%,rgba(255,255,255,.14)),
+    color-mix(in srgb,var(--portal-client,#6c5cff) 18%,rgba(10,10,30,.28)));
+  color:rgba(255,255,255,.86);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
+  transition:color .25s ease,background .25s ease,transform .18s ease}
+.portal-tabs button:hover{
+  background:linear-gradient(180deg,
+    color-mix(in srgb,var(--portal-client,#6c5cff) 44%,rgba(255,255,255,.20)),
+    color-mix(in srgb,var(--portal-client,#6c5cff) 26%,rgba(10,10,30,.24)));
+  color:#fff}
+.portal-tabs button.active{background:transparent;color:var(--text)}
+.portal-tabs-indicator{
+  background:linear-gradient(180deg,
+    color-mix(in srgb,var(--portal-client,#6c5cff) 16%,var(--bg)),
+    var(--bg) 72%);
+  box-shadow:inset 0 3px 0 color-mix(in srgb,var(--portal-client,#6c5cff) 72%,#2563eb),
+    0 -6px 18px rgba(10,10,30,.18);
+  transition:transform 320ms cubic-bezier(.32,.72,0,1)}
+[data-theme='dark'] .portal-tabs-indicator{
+  background:linear-gradient(180deg,
+    color-mix(in srgb,var(--portal-client,#6c5cff) 24%,var(--bg)),
+    var(--bg) 72%)}
+@media(max-width:767px){
+  /* Banner da cor do cliente contínuo até o topo da tela: sem faixa
+     de outra cor no Safari (safe-area dentro do próprio banner). */
+  .portal{padding-top:0}
+  .portal-head{margin-top:0;
+    padding-top:calc(env(safe-area-inset-top) + 22px)}
+}
