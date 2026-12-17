@@ -138,21 +138,24 @@ function canvaProxyUrl(id: string, token: string | null, mobile = false): string
 
 const CANVA_PRELOAD_ALL_MAX = 20;
 
-function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = false }: {
+function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = false, onStatus }: {
   designId: string; token: string | null; page: number; maxPage: number;
   /** Quantidade de páginas informada: pré-carrega todas (até o teto). */
   knownPages: boolean;
+  /** Mobile: avisa o pai se a arte carregou ou falhou de verdade
+      (hint de compartilhamento só aparece em falha real). */
+  onStatus?: (status: 'ready' | 'failed') => void;
   /** Pool inline com a tela cheia aberta: no mobile desmonta os
       iframes para não duplicar o custo de memória atrás do overlay. */
   suspended?: boolean;
 }) {
-  /* Mobile (Gabriel, 16/12): o web app começou a fechar/voltar do
-     nada — pool com TODAS as páginas vivas + supersampling + fotos
-     na maior variante estourava a memória do iPhone e o iOS
-     recarregava o app. No mobile a janela é atual ±1 (máx. 3
-     iframes, distante desmonta de verdade), a pré-carga é mais
-     espaçada e pausa fora da tela/aba oculta, e card fora da tela
-     nem monta iframe. Desktop mantém o pool amplo aprovado. */
+  /* Mobile (Gabriel, 16/12 noite): pool de iframes — mesmo enxuto
+     (atual+próxima) — com supersampling e fotos pesadas crashava o
+     web app no iPhone ao arrastar páginas na tela cheia (tela apagava
+     e recomeçava). Provado no design real dele: UM iframe só troca
+     de página mudando só o hash da URL (#1 -> #2 -> #5), sem
+     recarregar o player. Mobile = iframe único, página pelo hash,
+     card fora da tela nem monta. Desktop mantém o pool amplo. */
   const [mobile, setMobile] = useState(false);
   const [mobileKnown, setMobileKnown] = useState(false);
   const [inView, setInView] = useState(false);
@@ -229,6 +232,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
   // restante entra escalonado depois que a atual renderizou, uma a
   // cada ~280ms, sem competir com o primeiro carregamento.
   useEffect(() => {
+    if (mobile) return; // iframe único: sem pool para montar
     setMountedPages((current) => {
       const next = new Set(current);
       next.add(visible); next.add(page);
@@ -242,23 +246,9 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
     });
   }, [page, visible, maxPage, mobile]);
 
-  // Mobile: distante da janela atual ±1 desmonta de verdade (libera
-  // a memória do iframe) e sai do conjunto de prontas — ao voltar,
-  // remonta e só troca quando renderizar, sem tela vazia.
-  useEffect(() => {
-    if (!mobile) return;
-    const allowed = new Set(inView ? [visible, page, page + 1] : [visible]);
-    setMountedPages((current) => {
-      const next = new Set([...current].filter((p) => allowed.has(p)));
-      return next.size === current.size ? current : next;
-    });
-    setReady((current) => {
-      const next = new Set([...current].filter((p) => allowed.has(p)));
-      return next.size === current.size ? current : next;
-    });
-  }, [mobile, page, visible, inView]);
 
   useEffect(() => {
+    if (mobile) return undefined; // iframe único: sem pré-carga
     if (!ready.has(visible)) return undefined;
     // Pré-carga pausa fora da tela ou com a aba oculta.
     if (!inView || !docVisible || (mobile && suspended)) return undefined;
@@ -309,18 +299,28 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
   // Rota de embed nem sinalizou vida: embed direto do Canva (nunca
   // quebra). Se sinalizou mas o load travou, mostra o que renderizou.
   useEffect(() => {
-    if (fallback || ready.has(visible)) return undefined;
+    // Mobile (iframe único): pronta = chave 0; desktop: página visível.
+    const readyKey = mobile ? 0 : visible;
+    if (fallback || ready.has(readyKey)) return undefined;
     const timer = window.setTimeout(() => {
-      if (alive) markReady(visible);
+      if (alive) markReady(readyKey);
       else { setFallback(true); setReady(new Set()); }
-    }, mobile ? (alive ? 2800 : 5000) : (alive ? 10000 : 7000));
+    }, mobile ? (alive ? 2800 : 6000) : (alive ? 10000 : 7000));
     return () => window.clearTimeout(timer);
   }, [fallback, ready, visible, alive, markReady, mobile]);
 
-  // Pool suspenso no mobile desmontou os iframes: nada está pronto.
+  // Mobile: status honesto pro pai — pronta, ou falha de verdade
+  // (rota de embed e embed direto sem carregar). O hint de
+  // compartilhamento só aparece nessa falha, nunca com arte na tela.
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [designId, token]);
   useEffect(() => {
-    if (mobile && suspended) setReady(new Set());
-  }, [mobile, suspended]);
+    if (!mobile) return undefined;
+    if (ready.has(0)) { onStatus?.('ready'); return undefined; }
+    if (!fallback) return undefined;
+    const timer = window.setTimeout(() => { setFailed(true); onStatus?.('failed'); }, 9000);
+    return () => window.clearTimeout(timer);
+  }, [mobile, ready, fallback, onStatus]);
 
   // Página alvo pronta -> crossfade para ela.
   useEffect(() => {
@@ -328,14 +328,63 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
   }, [ready, page, visible]);
 
   // Desktop: keep-alive, página montada nunca desmonta. Mobile:
-  // janela atual ±1 (distante já desmontou acima), card que nunca
-  // entrou na tela não monta iframe e pool inline suspenso atrás da
-  // tela cheia desmonta tudo — memória do iPhone agradece.
-  const gated = !mobileKnown || (mobile && (suspended || !everInView));
+  // iframe único (abaixo); card que nunca entrou na tela não monta.
+  const gated = !mobileKnown || (mobile && !everInView);
   const mounted = gated ? [] : [...mountedPages]
     .filter((p) => p >= 1 && p <= maxPage)
     .sort((a, b) => a - b);
-  const firstLoading = !ready.has(visible) || gated;
+  const firstLoading = mobile
+    ? !ready.has(0) && !failed
+    : !ready.has(visible) || gated;
+
+  if (mobile) {
+    // Iframe ÚNICO: trocar de página muda só o hash (#p) — o player
+    // navega internamente sem recarregar (provado no design real:
+    // #1 -> #2 -> #5 no mesmo iframe). Um player por card, sem pool,
+    // sem remontar na tela cheia (mesmo elemento vira fixed por CSS).
+    const src = fallback
+      ? canvaEmbedUrl(designId, page, token)
+      : `${canvaProxyUrl(designId, token, true)}#${page}`;
+    return (
+      <div ref={poolRef} className="canva-pool">
+        {!gated ? (
+          <div className="canva-page is-visible" style={{ zIndex: 2 }}>
+            <iframe
+              ref={(el) => {
+                if (el) frames.current.set(0, el);
+                else frames.current.delete(0);
+              }}
+              className="art-embed"
+              src={src}
+              title={`Arte do Canva — página ${page}`}
+              loading="eager"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+              onLoad={() => {
+                // Load do iframe = arte renderizada; não espera o
+                // window load das fotos pesadas (skeleton preso).
+                window.setTimeout(() => markReady(0), fallback ? 900 : 500);
+              }}
+            />
+          </div>
+        ) : null}
+        {firstLoading ? (
+          <span className="art-skeleton" role="status" aria-label="Carregando arte do Canva">
+            <span className="art-skeleton-shimmer" />
+            <span className="art-skeleton-label">Carregando arte…</span>
+          </span>
+        ) : null}
+        {failed ? (
+          <span className="art-skeleton" role="status">
+            <span className="art-skeleton-label">
+              Não consegui carregar a arte — confira o compartilhamento do Canva.
+            </span>
+          </span>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div ref={poolRef} className="canva-pool">
@@ -444,10 +493,13 @@ export default function PostPreview({
       // vários iframes vivos pesava na memória e o iOS recarregava
       // o web app (Gabriel, 16/12).
       const mobileNow = window.matchMedia('(max-width: 767px)').matches;
-      // Mobile preview 2x (canvas ~700px + foto SCREEN_2X: nítido e
-      // leve); tela cheia mobile sobe para 3x só no resize do CSS,
-      // sem recarregar o iframe. Desktop: regra de antes.
-      if (mobileNow) { setCanvaSs(fullscreen ? 3 : 2); return; }
+      // Mobile: 2x CONSTANTE no preview e na tela cheia (canvas
+      // ~780px + foto SCREEN_2X). Subir pra 3x ao abrir a tela cheia
+      // redimensionava o viewport do player (canvas ~1170x2650),
+      // relayout pesado, arte em branco e crash no iPhone. Sem
+      // salto de fator, abrir/fechar não força o player a refazer
+      // o canvas. Desktop: regra de antes.
+      if (mobileNow) { setCanvaSs(2); return; }
       setCanvaSs(Math.min(4, Math.max(2, Math.ceil(dpr) + 1)));
     };
     update();
@@ -459,6 +511,10 @@ export default function PostPreview({
     '--canva-scale': 1 / canvaSs,
   } as React.CSSProperties;
   const [canvaResolution, setCanvaResolution] = useState<CanvaResolution>({ status: 'loading' });
+  const [canvaFailed, setCanvaFailed] = useState(false);
+  const onCanvaStatus = useCallback((status: 'ready' | 'failed') => {
+    setCanvaFailed(status === 'failed');
+  }, []);
   const [capcutResolution, setCapcutResolution] = useState<CapCutResolution>({ status: 'loading' });
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const artRef = useRef<HTMLDivElement>(null);
@@ -719,7 +775,9 @@ export default function PostPreview({
     const dy = event.clientY - g.y;
     if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
       g.moved = true;
-      if (maxPage > 1) setDragX(dx);
+      // dragX só move a trilha de imagens; no Canva mobile ele só
+      // re-renderizava o preview a cada movimento do dedo.
+      if (maxPage > 1 && !(isMobile && media.kind === 'canva')) setDragX(dx);
     }
   }
   function endGesture(event: React.PointerEvent<HTMLDivElement>, cancelled = false) {
@@ -788,7 +846,8 @@ export default function PostPreview({
           <CanvaPool key={inFullscreen && !reusePool ? 'fs' : 'pv'}
             designId={canvaDesign.id} token={canvaDesign.token}
             page={page} maxPage={maxPage} knownPages={total > 1}
-            suspended={!inFullscreen && fullscreen && !isMobile} />
+            suspended={!inFullscreen && fullscreen && !isMobile}
+            onStatus={onCanvaStatus} />
         ) : null}
 
         {media.kind === 'canva' && !canvaDesign ? (
@@ -1183,7 +1242,8 @@ export default function PostPreview({
               para mostrar as bolinhas — as setas já permitem navegar pelas páginas.
             </p>
           ) : null}
-          {media.kind === 'canva' ? <p className="art-canva-hint">{CANVA_HINT}</p> : null}
+          {media.kind === 'canva' && (!isMobile || canvaFailed || canvaResolution.status === 'error')
+            ? <p className="art-canva-hint">{CANVA_HINT}</p> : null}
 
           {!isStories && layout === 'instagram' ? (
             <div className="net-chrome" key="ig-base" style={{ display: 'grid', gap: 8 }}>
@@ -1241,7 +1301,11 @@ export default function PostPreview({
               recarregar); aqui só fundo preto, título/X e bolinhas.
               SEM barra Aprovar/Observação tampando a arte (pedido do
               Gabriel) — decisão segue no card do portal. */}
-          <div className="mobile-fs-backdrop" onClick={closeFullscreen} aria-hidden="true" />
+          {/* SEM backdrop: o elemento em portal pro body (z-205)
+              pintava ACIMA da arte (z-210 preso no contexto de
+              empilhamento do .app/.main flex) — tela cheia preta
+              só com título/X. O fundo preto vem do box-shadow
+              100vmax da própria arte. */}
           <div className="art-fullscreen-head mobile-fs-head">
             <span className="grow fs-title" title={post.title?.trim() ? post.title : undefined}>
               {post.title?.trim() ? <strong>{post.title}</strong> : null}

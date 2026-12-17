@@ -1,4 +1,15 @@
 # Ecossistema Social Media — pacote externo Next.js + Supabase
+> **Canva mobile otimizado de verdade (16/12/2026, noite):** no celular o
+> preview/portal usa **um único iframe** do Canva por post — trocar de
+> página muda só o hash da URL e o player navega internamente, sem pool de
+> iframes vivos, sem remontar e sem crash ao arrastar na tela cheia
+> (provado no design real de Stories, 5 páginas). Tela cheia mobile sem
+> backdrop em portal (ele pintava acima da arte e a tela ficava preta só
+> com título/X; o fundo preto vem do box-shadow da própria arte), Stories
+> 9:19.5 na largura certa, supersampling mobile constante 2x (sem salto
+> pra 3x ao abrir a tela cheia) e o aviso de compartilhamento só aparece
+> se a arte realmente não carregar. Desktop intocado (pool amplo segue).
+>
 > **Refinamentos desktop (16/12/2026):** dropdown **Cliente em foco** no
 > desktop sem sobreposição — menu mais largo (430px), nome em até 2 linhas,
 > @/nicho contidos na própria coluna (até 3 linhas), selo "aguardando" ao

@@ -3079,12 +3079,17 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .portal *, .phone-art *{
     backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
   .art-skeleton-shimmer{animation-duration:2.2s}
-  /* tela cheia mobile reusando a arte inline */
-  .mobile-fs-backdrop{position:fixed;inset:0;background:#000;z-index:205}
+  /* tela cheia mobile reusando a arte inline (iframe único).
+     SEM backdrop em portal: ele pintava acima da arte (contexto de
+     empilhamento do .app/.main flex) e a tela cheia ficava preta
+     só com título/X. Fundo preto = box-shadow 100vmax da arte. */
   .phone-art.mobile-fs{position:fixed;left:50%;top:50%;
     transform:translate(-50%,-50%);z-index:210;border-radius:0;
     width:min(100dvw,75dvh);box-shadow:0 0 0 100vmax #000}
   .phone-art.mobile-fs.vertical{width:min(100dvw,56.25dvh)}
+  /* Stories é 9:19.5: com a largura do vertical (56.25dvh) a altura
+     passava da tela (121dvh) e cortava topo/base. */
+  .phone-art.mobile-fs.stories{width:min(100dvw,46.15dvh)}
   .phone-art.mobile-fs.wide{width:min(100dvw,177.78dvh)}
   .phone-art.mobile-fs.ratio-43{width:min(100dvw,133.33dvh)}
   .mobile-fs-placeholder{visibility:hidden;pointer-events:none}
