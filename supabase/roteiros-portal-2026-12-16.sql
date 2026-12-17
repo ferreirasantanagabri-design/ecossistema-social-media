@@ -166,3 +166,40 @@ $$;
 revoke all on function public.approve_post_by_token(text, uuid, text) from public;
 grant execute on function public.approve_post_by_token(text, uuid, text) to anon, authenticated;
 
+
+-- Login com senha reativa o PRÓPRIO aparelho: desconectar encerra a
+-- sessão, mas entrar de novo com e-mail e senha devolve o acesso
+-- (senão o aparelho ficaria preso em loop de login). Só o site chama,
+-- logo após o login com senha dar certo — heartbeat nunca reativa.
+create or replace function public.manager_device_reactivate_self(
+  p_device_key text,
+  p_user_agent text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_owner uuid := auth.uid();
+  v_row public.manager_devices;
+begin
+  if v_owner is null then
+    raise exception 'NAO_AUTENTICADO';
+  end if;
+  if p_device_key is null or length(p_device_key) < 8 or length(p_device_key) > 80 then
+    raise exception 'DEVICE_KEY_INVALIDA';
+  end if;
+  insert into public.manager_devices (owner_id, device_key, user_agent)
+  values (v_owner, p_device_key, left(coalesce(p_user_agent, ''), 300))
+  on conflict (owner_id, device_key) do update
+    set revoked_at = null,
+        last_seen_at = now(),
+        user_agent = coalesce(nullif(left(coalesce(p_user_agent, ''), 300), ''),
+                              public.manager_devices.user_agent)
+  returning * into v_row;
+  return jsonb_build_object('id', v_row.id, 'status', 'active');
+end;
+$$;
+revoke all on function public.manager_device_reactivate_self(text, text) from public, anon;
+grant execute on function public.manager_device_reactivate_self(text, text) to authenticated;

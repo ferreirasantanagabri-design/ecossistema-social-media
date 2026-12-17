@@ -132,6 +132,20 @@ export async function revokeManagerDevice(id: string): Promise<void> {
   }
 }
 
+/**
+ * Login com senha NESTE aparelho reativa o próprio acesso (se estava
+ * revogado). Chamado só após signInWithPassword dar certo — sessão
+ * restaurada/heartbeat nunca reativa sozinha. Sem o SQL, silêncio.
+ */
+export async function reactivateThisDeviceAfterLogin(): Promise<void> {
+  try {
+    await getSupabaseBrowser().rpc('manager_device_reactivate_self', {
+      p_device_key: getDeviceKey(),
+      p_user_agent: navigator.userAgent.slice(0, 300),
+    });
+  } catch { /* SQL pendente ou rede: heartbeat degrada como antes */ }
+}
+
 /** Restaura um acesso revogado por engano. */
 export async function restoreManagerDevice(id: string): Promise<void> {
   const { error } = await getSupabaseBrowser().rpc('manager_device_restore', { p_id: id });

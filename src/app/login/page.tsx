@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signIn } from '@/services/auth';
+import { reactivateThisDeviceAfterLogin } from '@/lib/devices';
 import BrandLogo from '@/components/BrandLogo';
 
 function friendly(message: string): string {
@@ -22,6 +23,9 @@ export default function LoginPage() {
     event.preventDefault(); setLoading(true); setError('');
     try {
       await signIn(email.trim(), password);
+      // Entrou com senha: se este aparelho estava desconectado, o acesso
+      // volta (desconectar encerra a sessão, não bloqueia pra sempre).
+      await reactivateThisDeviceAfterLogin();
       // Deep link da notificação push: se o destino veio em ?next=
       // (só caminho interno do gestor), cai direto nele após o login.
       const next = new URLSearchParams(window.location.search).get('next') ?? '';
