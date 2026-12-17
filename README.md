@@ -803,3 +803,18 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
   no envio e 25s no cliente — antes podia girar pra sempre). Requer o SQL
   idempotente `supabase/aparelhos-2026-12-16.sql` (também somado ao SQL
   cumulativo de roteiros/portal); antes dele, push segue e a tela avisa.
+- **Pins múltiplos por página + portal desktop (17/12)** — cliente marca
+  vários apontamentos de ajuste, cada um preso à página onde foi marcado
+  (só aparece nela, preview e tela cheia, gestor e portal), numerados,
+  removíveis tocando no pin ou no × da listinha, com recado próprio
+  opcional por ponto além do comentário geral. Sem SQL novo: os pontos
+  viajam codificados no corpo do comentário (marcador escondido na UI,
+  `src/lib/pins.ts`) e o 1º também em pin_x/pin_y; comentário antigo de
+  1 pin lê como página 1. Gestor lista todos os pontos com página,
+  posição e recado. Portal no desktop (≥900px) aproveita a largura:
+  arte à esquerda (fixa ao rolar), título/legenda/comentários/decisão à
+  direita, banner/abas proporcionais, KPIs em 5 colunas; mobile
+  intocado. Testes Chromium com Supabase mockado: marcar nas páginas
+  1/2/3, pin só na sua página, remover pela lista e pelo pin, envio com
+  páginas/recado certos, desktop 1440/1280 dark e mobile 390 sem
+  overflow.

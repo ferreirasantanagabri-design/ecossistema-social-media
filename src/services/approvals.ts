@@ -1,5 +1,6 @@
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
+import { commentBodyWithPins, type AdjustmentPin } from '@/lib/pins';
 
 function randomToken(): string {
   const bytes = new Uint8Array(32);
@@ -98,11 +99,16 @@ export async function approvePostByToken(
 }
 export async function requestAdjustmentByToken(
   token: string, postId: string, comment: string,
-  pin?: { x: number; y: number } | null,
+  pins?: AdjustmentPin[] | null,
 ): Promise<void> {
+  const list = pins ?? [];
   const { error } = await getSupabaseBrowser().rpc('request_adjustment_by_token', {
-    p_token: token, p_post_id: postId, p_comment: comment,
-    p_pin_x: pin?.x ?? null, p_pin_y: pin?.y ?? null,
+    p_token: token, p_post_id: postId,
+    // Vários pontos (com página e recado de cada um) codificados no
+    // corpo; o 1º também vai em pin_x/pin_y (compatível com o banco
+    // atual, sem SQL novo). Ver src/lib/pins.ts.
+    p_comment: commentBodyWithPins(comment, list),
+    p_pin_x: list[0]?.x ?? null, p_pin_y: list[0]?.y ?? null,
   });
   if (error) throw error;
 }

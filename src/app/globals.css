@@ -3230,3 +3230,71 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .portal-head{margin-top:0;
     padding-top:calc(env(safe-area-inset-top) + 22px)}
 }
+
+/* ---------- pins múltiplos por página (17/12, Gabriel) ----------
+   Cliente marca vários pontos, cada um só na sua página; ponto novo
+   é removível tocando nele (×) ou na listinha do formulário. */
+.phone-art .pin.pin-draft{pointer-events:auto;border:2px solid #fff;cursor:pointer;
+  width:28px;height:28px;font-size:12px;background:linear-gradient(180deg,#ef4444,#dc2626);
+  box-shadow:0 6px 16px rgba(220,38,38,.5);padding:0}
+.phone-art .pin.pin-draft::after{content:'';position:absolute;inset:-9px;border-radius:50%}
+.pin-remove{position:absolute;top:-7px;right:-7px;width:15px;height:15px;border-radius:50%;
+  background:#fff;color:#dc2626;font-size:11px;font-weight:900;line-height:15px;
+  display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.pin-editor{display:grid;gap:8px;background:var(--surface2);border:1px solid var(--border);
+  border-radius:16px;padding:12px}
+.pin-editor-title{display:flex;align-items:center;gap:7px;margin:0;font-size:13px;
+  font-weight:800;color:var(--red);line-height:1.45}
+.pin-editor-row{display:flex;align-items:center;gap:8px;min-width:0}
+.pin-editor-row .pin-num{background:linear-gradient(180deg,#ef4444,#dc2626)}
+.pin-editor-page{flex:none;font-size:12px;font-weight:800;color:var(--dim);white-space:nowrap}
+.pin-editor-row input{flex:1;min-width:0;border:1.5px solid var(--border);border-radius:12px;
+  padding:9px 11px;font-size:16px;background:var(--surface);color:var(--text)}
+.pin-editor-row input:focus{outline:none;border-color:var(--red)}
+.pin-editor-remove{flex:none;width:38px;height:38px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface);color:var(--red);display:grid;place-items:center;cursor:pointer}
+.pin-editor-remove:hover{background:#dc262614}
+.pin-list-read{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:6px}
+.pin-list-read li{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.45;min-width:0}
+.pin-list-read .pin-num{width:20px;height:20px;font-size:10.5px}
+
+/* ---------- portal desktop de verdade (17/12, Gabriel) ----------
+   No computador o portal aproveita a largura: arte à esquerda,
+   informações/legenda/comentários/decisão à direita. Mobile
+   intocado (regras só a partir de 900px). */
+.portal-card-caption{display:none}
+.portal-card-actions{display:grid;gap:14px;min-width:0}
+@media(min-width:900px){
+  .portal{padding:0 32px 64px}
+  .portal-inner{width:min(1180px,100%)}
+  .portal-head{margin:0 -32px;padding:34px 32px 0}
+  .portal-head .head-row,.portal-head .greet,.portal-head .head-actions,
+  .portal-tabs{max-width:1180px}
+  .portal-head .avatar{width:60px;height:60px;border-radius:19px;font-size:23px}
+  .portal-head h1{font-size:27px}
+  .portal-head .sub{font-size:13.5px}
+  .portal-head .greet{font-size:15px;margin-top:16px}
+  .portal-tabs{margin-top:26px}
+  .portal-tabs button{padding:15px 10px;font-size:14.5px}
+  .portal-body{padding-top:26px;gap:20px}
+  .portal-pending-intro strong{font-size:17px}
+  .approval-card{padding:24px;column-gap:30px;row-gap:16px;align-items:start;
+    grid-template-columns:minmax(360px,440px) minmax(0,1fr);
+    grid-template-areas:"preview head" "preview caption" "preview script"
+      "preview comments" "preview actions"}
+  .portal-card-head{grid-area:head;min-width:0}
+  .portal-card-head h2{font-size:21px!important;line-height:1.3}
+  .portal-card-preview{grid-area:preview;min-width:0;position:sticky;top:24px}
+  .portal-card-preview .phone{max-width:400px;width:100%}
+  .portal-card-caption{display:grid;gap:6px;grid-area:caption;min-width:0;
+    background:var(--surface2);border:1px solid var(--border);border-radius:18px;padding:14px 16px}
+  .portal-card-caption h3{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--dim)}
+  .portal-card-caption p{margin:0;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+  .portal-card-tags{color:var(--blue);font-weight:600}
+  .portal-card-cta{font-weight:800}
+  .portal-card-script{grid-area:script;min-width:0}
+  .portal-card-comments{grid-area:comments;min-width:0}
+  .portal-card-actions{grid-area:actions;min-width:0}
+  .portal-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .cal-approved-row{padding:18px 20px}
+}

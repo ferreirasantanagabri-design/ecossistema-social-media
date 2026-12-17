@@ -28,6 +28,7 @@ import PushSettings from '@/components/PushSettings';
 import { syncPushSubscriptionSilently } from '@/lib/push';
 import { managerDeviceHeartbeat } from '@/lib/devices';
 import { PUSH_BODY_ADJUSTMENT, PUSH_BODY_APPROVED, truncateElegant } from '@/lib/pushFormat';
+import { commentPins, stripPinMarker } from '@/lib/pins';
 import {
   STORAGE_SETUP_SQL, analyzeCleanup, formatBytes, runCleanup,
   type CleanupAnalysis, type CleanupLink, type CleanupSummary,
@@ -1277,7 +1278,7 @@ export default function GestorPage() {
           : PUSH_BODY_APPROVED,
       };
     }
-    const comment = item.detail?.trim();
+    const comment = stripPinMarker(item.detail);
     return {
       title: who,
       detail: comment
@@ -2583,7 +2584,7 @@ export default function GestorPage() {
                           onClick={() => openActivity(item)}>
                           <span className="activity-dot"><Icon name="zap" size={15} /></span>
                           <span className="grow">
-                            <span style={{ fontSize: 14 }}>{item.detail || item.event}</span>
+                            <span style={{ fontSize: 14 }}>{stripPinMarker(item.detail) || item.event}</span>
                             <small>{item.client_id ? `${clientById(item.client_id)?.name ?? 'Cliente'} · ` : ''}{relativeTime(item.created_at)}</small>
                           </span>
                           {item.event === 'automation_alert' ? <span className="badge amber">alerta</span> : null}
@@ -3127,8 +3128,10 @@ export default function GestorPage() {
                       handle={clientById(selectedApproval.client_id)?.handle}
                       color={clientById(selectedApproval.client_id)?.color ?? '#11114e'}
                       avatarUrl={parseClientMeta(clientById(selectedApproval.client_id)?.notes ?? null).logoUrl}
-                      pins={comments.filter((c) => c.post_id === selectedApproval.id && c.pin_x !== null)
-                        .map((c) => ({ x: c.pin_x as number, y: c.pin_y as number, resolved: c.resolved }))} />
+                      pins={comments.filter((c) => c.post_id === selectedApproval.id)
+                        .flatMap((c) => commentPins(c.body, c.pin_x, c.pin_y)
+                          .map((pin) => ({ ...pin, resolved: c.resolved })))
+                        .map((pin, i) => ({ ...pin, label: i + 1 }))} />
                     <p className="muted small" style={{ margin: 0, textAlign: 'center' }}>
                       Quem aprova ou pede ajuste é o cliente, pelo link. Aqui você só acompanha a fila.
                     </p>
@@ -3183,22 +3186,33 @@ export default function GestorPage() {
                     : <div className="grid" style={{ gap: 12 }}>
                       {scopedComments.map((comment, index) => {
                         const post = posts.find((p) => p.id === comment.post_id);
+                        const savedPins = commentPins(comment.body, comment.pin_x, comment.pin_y);
                         return (
                           <div key={comment.id} className="comment-bubble">
                             <div className="row" style={{ flexWrap: 'nowrap' }}>
-                              {comment.pin_x !== null
+                              {savedPins.length
                                 ? <span className={`pin-num ${comment.resolved ? 'resolved' : ''}`}>{index + 1}</span>
                                 : <span style={{ color: 'var(--accent2)' }}><Icon name="message" size={17} /></span>}
                               <span className="grow"><strong style={{ fontSize: 12 }}>{comment.author}</strong>
                                 <small>{post?.title} · {formatDate(comment.created_at)}
-                                  {comment.pin_x !== null ? ` · ponto ${comment.pin_x}% × ${comment.pin_y}%` : ''}</small></span>
+                                  {savedPins.length ? ` · ${savedPins.length} ${savedPins.length === 1 ? 'ponto' : 'pontos'}` : ''}</small></span>
                               {comment.body.startsWith('✅ Observação da aprovação')
                                 ? <span className="badge green">observação da aprovação</span>
                                 : comment.resolved
                                   ? <span className="badge green">resolvido</span>
                                   : <span className="badge pink">aberto</span>}
                             </div>
-                            <p style={{ margin: 0 }}>{comment.body}</p>
+                            <p style={{ margin: 0 }}>{stripPinMarker(comment.body)}</p>
+                            {savedPins.length ? (
+                              <ul className="pin-list-read">
+                                {savedPins.map((pin, pinIndex) => (
+                                  <li key={pinIndex}>
+                                    <span className={`pin-num ${comment.resolved ? 'resolved' : ''}`}>{pinIndex + 1}</span>
+                                    <span>Página {pin.page} · {pin.x}% × {pin.y}% da arte{pin.note ? ` — ${pin.note}` : ''}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
                             <div className="row">
                               <button type="button" className="link-action violet" onClick={() => run(async () => {
                                 await resolveComment(comment.id, !comment.resolved);
@@ -4596,8 +4610,10 @@ export default function GestorPage() {
             handle={clientById(previewPost.client_id)?.handle}
             color={clientById(previewPost.client_id)?.color ?? '#11114e'}
             avatarUrl={parseClientMeta(clientById(previewPost.client_id)?.notes ?? null).logoUrl}
-            pins={comments.filter((c) => c.post_id === previewPost.id && c.pin_x !== null)
-              .map((c) => ({ x: c.pin_x as number, y: c.pin_y as number, resolved: c.resolved }))} />
+            pins={comments.filter((c) => c.post_id === previewPost.id)
+              .flatMap((c) => commentPins(c.body, c.pin_x, c.pin_y)
+                .map((pin) => ({ ...pin, resolved: c.resolved })))
+              .map((pin, i) => ({ ...pin, label: i + 1 }))} />
           <div className="modal-actions" style={{ marginTop: 16 }}>
             <span className="spacer" />
             <button className="button ghost" onClick={() => setPreviewPost(null)}>Fechar</button>

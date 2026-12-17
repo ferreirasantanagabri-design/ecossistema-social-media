@@ -437,15 +437,20 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
 }
 
 export default function PostPreview({
-  post, clientName, handle, color, pin, pins, pinMode, onPin, dateLabel, avatarUrl,
+  post, clientName, handle, color, pin, pins, pinMode, onPin, onPinRemove, dateLabel, avatarUrl,
   variant = 'manager', pagesOverride, fullscreenActions,
 }: {
   post: Post; clientName: string; handle?: string | null; color: string;
   dateLabel?: string; avatarUrl?: string | null;
   pin?: { x: number; y: number } | null;
-  pins?: Array<{ x: number; y: number; resolved?: boolean }>;
+  /* page: página onde o ponto foi marcado — ele só aparece nela.
+     label: número exibido; id+removable: ponto novo do cliente, que
+     ele remove tocando no próprio pin. */
+  pins?: Array<{ x: number; y: number; page?: number; resolved?: boolean;
+    label?: number; id?: string; removable?: boolean }>;
   pinMode?: boolean;
-  onPin?: (pin: { x: number; y: number }) => void;
+  onPin?: (pin: { x: number; y: number; page: number }) => void;
+  onPinRemove?: (id: string) => void;
   variant?: 'editor' | 'manager' | 'portal';
   pagesOverride?: number;
   /** Ações (aprovar/ajustar) exibidas no rodapé da tela cheia do portal. */
@@ -810,7 +815,7 @@ export default function PostPreview({
         y = (y / 91.03) * 100;
         if (y < 0 || y > 100) return;
       }
-      onPin({ x: Math.round(x), y: Math.round(y) });
+      onPin({ x: Math.round(x), y: Math.round(y), page });
     }
   }
 
@@ -1115,10 +1120,25 @@ export default function PostPreview({
           </button>
         ) : null}
 
-        {allPins.map((p, i) => (
-          <i key={i} className={`pin${p.resolved ? ' resolved' : ''}`}
-             style={{ left: `${p.x}%`, top: tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${p.y * 0.9103}%` : `${p.y}%` }}>{i + 1}</i>
-        ))}
+        {/* Só os pontos DESTA página: apontamento da página 2 não
+            aparece na 1, 3… (pedido do Gabriel). */}
+        {allPins.filter((p) => (p.page ?? 1) === page).map((p, i) => {
+          const pinStyle = { left: `${p.x}%`, top: tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${p.y * 0.9103}%` : `${p.y}%` };
+          const label = p.label ?? i + 1;
+          return p.removable && p.id && onPinRemove ? (
+            <button key={p.id} type="button" className="pin pin-draft"
+              style={pinStyle} title={`Remover o ponto ${label}`}
+              aria-label={`Ponto ${label} marcado nesta página. Toque para remover.`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); onPinRemove(p.id as string); }}>
+              {label}<span className="pin-remove" aria-hidden="true">×</span>
+            </button>
+          ) : (
+            <i key={p.id ?? i} className={`pin${p.resolved ? ' resolved' : ''}`}
+               style={pinStyle}>{label}</i>
+          );
+        })}
     </>
   );
 
@@ -1198,7 +1218,7 @@ export default function PostPreview({
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
-            ? 'Arte do post. Toque para marcar o ponto do ajuste; deslize para ver as páginas.'
+            ? 'Arte do post. Toque para marcar os pontos do ajuste; deslize para ver as páginas.'
             : `Arte do post ${post.title}. Deslize ou use as setas para ver as páginas.`}
           onKeyDown={(event) => {
             if (maxPage <= 1) return;
@@ -1232,8 +1252,7 @@ export default function PostPreview({
           ) : null}
           {pinMode && onPin ? (
             <p className="art-pin-note">
-              <Icon name="pin" size={13} /> Toque na arte para marcar o ponto exato do ajuste.
-              Deslizar troca de página.
+              <Icon name="pin" size={13} /> Toque na arte para marcar os pontos do ajuste — pode marcar vários, em qualquer página. Toque num ponto para remover. Deslizar troca de página.
             </p>
           ) : null}
           {variant === 'editor' && canExploreCanva ? (
@@ -1330,7 +1349,7 @@ export default function PostPreview({
           ) : null}
           {pinMode && onPin ? (
             <p className="art-fullscreen-hint mobile-fs-hint">
-              Toque no design para marcar o ponto do ajuste — depois feche e escreva o comentário.
+              Toque no design para marcar os pontos do ajuste (pode marcar vários; toque num ponto para remover) — depois feche e escreva o comentário.
             </p>
           ) : null}
         </>, document.body) : null}
@@ -1360,7 +1379,7 @@ export default function PostPreview({
             style={{ ...canvaVars, background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
-              ? 'Design em tela cheia. Toque para marcar o ponto do ajuste; deslize para ver as páginas.'
+              ? 'Design em tela cheia. Toque para marcar os pontos do ajuste; deslize para ver as páginas.'
               : 'Design em tela cheia. Deslize ou use as setas para ver as páginas.'}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -1381,7 +1400,7 @@ export default function PostPreview({
           ) : null}
           {pinMode && onPin ? (
             <p className="art-fullscreen-hint">
-              Toque no design para marcar o ponto do ajuste — depois feche e escreva o comentário.
+              Toque no design para marcar os pontos do ajuste (pode marcar vários; toque num ponto para remover) — depois feche e escreva o comentário.
             </p>
           ) : null}
           {fullscreenActions ? (

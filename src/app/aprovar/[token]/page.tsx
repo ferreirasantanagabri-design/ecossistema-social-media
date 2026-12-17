@@ -8,6 +8,9 @@ import { networkLabel } from '@/lib/networks';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
 import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
 import { isScriptFormat, postScriptId } from '@/lib/scripts';
+import { commentPins, stripPinMarker, type AdjustmentPin } from '@/lib/pins';
+
+type DraftPin = AdjustmentPin & { id: string };
 
 type Tab = 'aprovar' | 'calendario' | 'relatorios';
 const KNOWN_LINK_ERRORS = ['APPROVAL_LINK_EXPIRED', 'APPROVAL_LINK_REVOKED', 'APPROVAL_LINK_INVALID'];
@@ -61,7 +64,8 @@ export default function ApprovalPage() {
   const [busy, setBusy] = useState('');
   const [comments, setComments] = useState<Record<string, string>>({});
   const [observations, setObservations] = useState<Record<string, string>>({});
-  const [pins, setPins] = useState<Record<string, { x: number; y: number }>>({});
+  /* Vários apontamentos por post, cada um preso à sua página. */
+  const [pins, setPins] = useState<Record<string, DraftPin[]>>({});
   const [adjustOpen, setAdjustOpen] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async (attempt = 0) => {
@@ -131,8 +135,10 @@ export default function ApprovalPage() {
   }, [clientLogoUrl, clientColor]);
 
   async function act(postId: string, kind: 'approve' | 'adjust') {
-    if (kind === 'adjust' && !(comments[postId] ?? '').trim()) {
-      setError('Escreva o que precisa ajustar antes de enviar.'); return;
+    const draftPins = pins[postId] ?? [];
+    if (kind === 'adjust' && !(comments[postId] ?? '').trim()
+      && !draftPins.some((pin) => pin.note?.trim())) {
+      setError('Escreva o que precisa ajustar (no comentário geral ou num dos pontos) antes de enviar.'); return;
     }
     setBusy(postId); setNotice(''); setError('');
     try {
@@ -142,7 +148,9 @@ export default function ApprovalPage() {
           ? 'Post aprovado com sua observação! A equipe já foi avisada no painel.'
           : 'Post aprovado! A equipe já foi avisada no painel.');
       } else {
-        await requestAdjustmentByToken(token, postId, comments[postId].trim(), pins[postId] ?? null);
+        await requestAdjustmentByToken(token, postId,
+          (comments[postId] ?? '').trim() || 'Ajustes apontados nos pontos marcados.',
+          draftPins);
         setNotice('Ajuste solicitado! Seu comentário já chegou para a equipe.');
       }
       setNoticeKind(kind);
@@ -296,6 +304,8 @@ export default function ApprovalPage() {
               const script = scriptId
                 ? (bundle.scripts ?? []).find((sc) => sc.id === scriptId) : undefined;
               const adjusting = Boolean(adjustOpen[post.id]);
+              const savedPinCount = postComments
+                .reduce((sum, c) => sum + commentPins(c.body, c.pin_x, c.pin_y).length, 0);
               return (
                 <section key={post.id}
                   className={`approval-card${decided?.id === post.id ? ` decided ${decided.kind}` : ''}`}
@@ -313,38 +323,65 @@ export default function ApprovalPage() {
                       <strong>{decided.kind === 'approve' ? 'Aprovado!' : 'Ajuste enviado!'}</strong>
                     </div>
                   ) : null}
-                  <div>
+                  <div className="portal-card-head">
                     <span className="content-count">Conteúdo {postIndex + 1} de {pending.length}</span>
                     <h2 style={{ fontSize: 17, marginTop: 8 }}>{post.title}</h2>
                     <small>{networkLabel(post.network)} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
                     <span className="badge pink" style={{ marginTop: 8 }}><i />Aguardando Aprovação</span>
                   </div>
+                  {(post.caption || post.hashtags || post.cta) ? (
+                    <div className="portal-card-caption">
+                      <h3>Legenda</h3>
+                      {post.caption ? <p>{post.caption}</p> : null}
+                      {post.hashtags ? <p className="portal-card-tags">{post.hashtags}</p> : null}
+                      {post.cta ? <p className="portal-card-cta">CTA: {post.cta}</p> : null}
+                    </div>
+                  ) : null}
+                  <div className="portal-card-preview">
                   <PostPreview post={post} clientName={client.name} handle={client.handle} avatarUrl={client.logoUrl ?? undefined}
                     color={client.color} pinMode={adjusting} variant="portal"
-                    pins={[
-                      ...postComments.filter((c) => c.pin_x !== null)
-                        .map((c) => ({ x: c.pin_x as number, y: c.pin_y as number, resolved: c.resolved })),
-                      ...(pins[post.id] ? [pins[post.id]] : []),
-                    ]}
+                    pins={(() => {
+                      const saved = postComments.flatMap((c) =>
+                        commentPins(c.body, c.pin_x, c.pin_y)
+                          .map((pin) => ({ ...pin, resolved: c.resolved })));
+                      return [
+                        ...saved.map((pin, i) => ({ ...pin, label: i + 1 })),
+                        ...(pins[post.id] ?? []).map((pin, i) => ({
+                          ...pin, label: saved.length + i + 1, removable: true,
+                        })),
+                      ];
+                    })()}
                     onPin={(pin) => {
-                      setPins({ ...pins, [post.id]: pin });
+                      setPins({
+                        ...pins,
+                        [post.id]: [...(pins[post.id] ?? []),
+                          { ...pin, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }],
+                      });
                       setAdjustOpen({ ...adjustOpen, [post.id]: true });
                     }}
+                    onPinRemove={(id) => setPins({
+                      ...pins,
+                      [post.id]: (pins[post.id] ?? []).filter((pin) => pin.id !== id),
+                    })}
                     fullscreenActions={(close) => adjusting ? (<>
                       <label className="fs-observation">
                         <span className="sr-only">Comentário do ajuste</span>
                         <textarea rows={2}
-                          placeholder={pins[post.id]
-                            ? 'O que deve mudar no ponto marcado?'
+                          placeholder={(pins[post.id] ?? []).length
+                            ? 'O que deve mudar nos pontos marcados?'
                             : 'Qual ajuste você quer neste post?'}
                           value={comments[post.id] ?? ''}
                           onChange={(e) => setComments({ ...comments, [post.id]: e.target.value })} />
                       </label>
                       <div className="fs-decision-buttons">
                         <button type="button" className="button red"
-                          disabled={busy === post.id || !(comments[post.id] ?? '').trim()}
+                          disabled={busy === post.id || (!(comments[post.id] ?? '').trim()
+                            && !(pins[post.id] ?? []).some((pin) => pin.note?.trim()))}
                           onClick={() => { close(); act(post.id, 'adjust'); }}>
-                          <Icon name="pencil" size={16} /> {busy === post.id ? 'Enviando…' : 'Enviar ajuste'}
+                          <Icon name="pencil" size={16} /> {busy === post.id ? 'Enviando…'
+                            : (pins[post.id] ?? []).length
+                              ? `Enviar ajuste (${(pins[post.id] ?? []).length} ${(pins[post.id] ?? []).length === 1 ? 'ponto' : 'pontos'})`
+                              : 'Enviar ajuste'}
                         </button>
                         <button type="button" className="button ghost" onClick={close}>
                           Voltar
@@ -378,8 +415,9 @@ export default function ApprovalPage() {
                         </button>
                       </div>
                     </>)} />
+                  </div>
                   {script ? (
-                    <div className="portal-script">
+                    <div className="portal-script portal-card-script">
                       <div className="portal-script-head">
                         <Icon name="clapper" size={18} />
                         <div>
@@ -396,35 +434,84 @@ export default function ApprovalPage() {
                     </div>
                   ) : null}
                   {postComments.length ? (
-                    <div className="grid" style={{ gap: 10 }}>
-                      {postComments.map((c, i) => (
+                    <div className="grid portal-card-comments" style={{ gap: 10 }}>
+                      {postComments.map((c, i) => {
+                        const savedPins = commentPins(c.body, c.pin_x, c.pin_y);
+                        return (
                         <div key={c.id} className="comment-bubble">
                           <div className="row" style={{ flexWrap: 'nowrap' }}>
-                            {c.pin_x !== null
+                            {savedPins.length
                               ? <span className={`pin-num ${c.resolved ? 'resolved' : ''}`}>{i + 1}</span>
                               : <span style={{ color: 'var(--accent2)' }}><Icon name="message" size={16} /></span>}
                             <strong style={{ fontSize: 12 }}>{c.author}</strong>
                             {c.resolved ? <span className="badge green">resolvido</span> : null}
                           </div>
-                          <p style={{ margin: 0 }}>{c.body}</p>
+                          <p style={{ margin: 0 }}>{stripPinMarker(c.body)}</p>
+                          {savedPins.length ? (
+                            <ul className="pin-list-read">
+                              {savedPins.map((pin, pinIndex) => (
+                                <li key={pinIndex}>
+                                  <span className={`pin-num ${c.resolved ? 'resolved' : ''}`}>{pinIndex + 1}</span>
+                                  <span>Página {pin.page}{pin.note ? ` — ${pin.note}` : ''}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : null}
+                  <div className="portal-card-actions">
                   {adjusting ? (
                     <div className="form no-print adjust-form">
                       <label>
-                        {pins[post.id] ? 'O que deve mudar no ponto marcado?' : 'Qual ajuste você quer neste post?'}
+                        {(pins[post.id] ?? []).length ? 'O que deve mudar nos pontos marcados?' : 'Qual ajuste você quer neste post?'}
                         <textarea rows={3} autoFocus
                           placeholder="Ex.: trocar a foto, corrigir o preço, deixar o título maior…"
                           value={comments[post.id] ?? ''}
                           onChange={(e) => setComments({ ...comments, [post.id]: e.target.value })} />
                       </label>
-                      <p className="muted small" style={{ margin: 0 }}>
-                        {pins[post.id]
-                          ? `Ponto marcado em ${pins[post.id].x}% × ${pins[post.id].y}% da arte. Toque de novo para mover.`
-                          : 'Quer apontar um detalhe? Toque na arte para marcar o ponto do ajuste.'}
-                      </p>
+                      {(pins[post.id] ?? []).length ? (
+                        <div className="pin-editor" aria-label="Pontos marcados para ajuste">
+                          <p className="pin-editor-title">
+                            <Icon name="pin" size={14} />
+                            {(pins[post.id] ?? []).length === 1
+                              ? '1 ponto novo marcado — toque na arte para marcar mais, em qualquer página.'
+                              : `${(pins[post.id] ?? []).length} pontos novos marcados — toque na arte para marcar mais, em qualquer página.`}
+                          </p>
+                          {(pins[post.id] ?? []).map((pin, pinIndex) => (
+                            <div key={pin.id} className="pin-editor-row">
+                              <span className="pin-num">{savedPinCount + pinIndex + 1}</span>
+                              <span className="pin-editor-page">Página {pin.page}</span>
+                              <input type="text" value={pin.note ?? ''}
+                                placeholder="O que mudar aqui? (opcional)"
+                                aria-label={`Recado do ponto ${pinIndex + 1}, página ${pin.page}`}
+                                onChange={(e) => setPins({
+                                  ...pins,
+                                  [post.id]: (pins[post.id] ?? []).map((item) =>
+                                    item.id === pin.id ? { ...item, note: e.target.value } : item),
+                                })} />
+                              <button type="button" className="pin-editor-remove"
+                                aria-label={`Remover o ponto ${pinIndex + 1} da página ${pin.page}`}
+                                title="Remover este ponto"
+                                onClick={() => setPins({
+                                  ...pins,
+                                  [post.id]: (pins[post.id] ?? []).filter((item) => item.id !== pin.id),
+                                })}>
+                                <Icon name="x" size={15} />
+                              </button>
+                            </div>
+                          ))}
+                          <p className="muted small" style={{ margin: 0 }}>
+                            Cada ponto fica só na página onde foi marcado. Para remover, toque no × aqui ou no próprio ponto na arte.
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="muted small" style={{ margin: 0 }}>
+                          Quer apontar detalhes? Toque na arte para marcar os pontos do ajuste — pode marcar vários, em qualquer página.
+                        </p>
+                      )}
                       <div className="decision-row">
                         <button className="button red" disabled={busy === post.id}
                           onClick={() => act(post.id, 'adjust')}>
@@ -460,6 +547,7 @@ export default function ApprovalPage() {
                       </button>
                     </div>
                   </>)}
+                  </div>
                 </section>
               );
             })}
