@@ -1565,7 +1565,7 @@ html.has-system-icon .brand-mark::before{content:'';width:100%;height:100%;
   .dash-block[data-dash-block='kpis'],.dash-block[data-dash-block='alerta'],
   .dash-block[data-dash-block='atividade']{grid-column:span 12}
   .dash-block[data-dash-block='funil'],.dash-block[data-dash-block='fila'],
-  .dash-block[data-dash-block='saude']{grid-column:span 5}
+  .dash-block[data-dash-block='saude'],.dash-block[data-dash-block='captacoes']{grid-column:span 5}
   .dash-block[data-dash-block='pipeline'],.dash-block[data-dash-block='semana'],
   .dash-block[data-dash-block='proximos']{grid-column:span 7}
   .dash-block[data-dash-block='pipeline'] .mini-pipeline{grid-template-columns:repeat(3,1fr)}
@@ -3378,3 +3378,38 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .portal-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
   .cal-approved-row{padding:18px 20px}
 }
+
+/* ---------- Dia de Captação (gestor + portal) ---------- */
+.capture-button{background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;border:0}
+.capture-button:hover{filter:brightness(1.06)}
+.capture-ghost{color:#b45309}
+.capture-badge{background:#d9770622;color:#b45309}
+[data-theme="dark"] .capture-badge{color:#fbbf24}
+[data-theme="dark"] .capture-ghost{color:#fbbf24}
+.capture-icon{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;
+  background:#d9770622;color:#b45309}
+[data-theme="dark"] .capture-icon{color:#fbbf24}
+.capture-row{align-items:flex-start}
+.capture-chip{background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff}
+.capture-chip.cancelled{background:#94a3b8;text-decoration:line-through}
+.capture-chip.week{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;
+  border:0;border-radius:14px;padding:10px 12px;cursor:pointer;min-width:0}
+.capture-chip.week strong{display:block;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.capture-chip.week small{display:block;font-size:11.5px;opacity:.92;line-height:1.45;overflow-wrap:anywhere}
+.cal-day-top{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
+.cal-capture-add{flex:none;width:26px;height:26px;border-radius:8px;border:0;cursor:pointer;
+  display:grid;place-items:center;background:#d9770618;color:#b45309;opacity:.55}
+.cal-day:hover .cal-capture-add,.cal-capture-add:focus-visible{opacity:1}
+[data-theme="dark"] .cal-capture-add{color:#fbbf24}
+@media(max-width:640px){.cal-capture-add{opacity:.85}}
+.capture-list-row{background:linear-gradient(90deg,#d9770612,transparent 55%)}
+.portal-capture{display:flex;gap:14px;align-items:flex-start;border-radius:24px;padding:18px;
+  background:linear-gradient(135deg,#f59e0b26,#d9770614);border:1.5px solid #d9770655;
+  color:var(--text);min-width:0}
+.portal-capture .capture-icon{width:46px;height:46px;border-radius:16px;background:#d97706;color:#fff}
+.portal-capture h2{margin:0 0 4px;font-size:17px}
+.portal-capture p{margin:0;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.portal-capture .capture-when{font-weight:800;color:#b45309}
+[data-theme="dark"] .portal-capture .capture-when{color:#fbbf24}
+.cal-approved-row.capture-row-portal{border:1.5px solid #d9770655;
+  background:linear-gradient(90deg,#d9770614,var(--surface) 60%)}

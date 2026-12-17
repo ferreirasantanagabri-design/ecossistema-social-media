@@ -17,9 +17,11 @@ export interface PortalView {
   aprovar: boolean; calendario: boolean; relatorios: boolean; pdf: boolean;
   /** Roteiro Associado nos cards de Stories/vídeo do portal. */
   roteiro: boolean;
+  /** Dia de Captação: próxima captação + item no Calendário Aprovado. */
+  captacao: boolean;
 }
 export const DEFAULT_PORTAL_VIEW: PortalView = {
-  aprovar: true, calendario: true, relatorios: true, pdf: true, roteiro: true,
+  aprovar: true, calendario: true, relatorios: true, pdf: true, roteiro: true, captacao: true,
 };
 export function resolvePortalView(raw?: Partial<PortalView> | null): PortalView {
   const view: PortalView = {
@@ -28,6 +30,7 @@ export function resolvePortalView(raw?: Partial<PortalView> | null): PortalView 
     relatorios: raw?.relatorios !== false,
     pdf: raw?.pdf !== false,
     roteiro: raw?.roteiro !== false,
+    captacao: raw?.captacao !== false,
   };
   // Nunca um portal sem aba nenhuma: config corrompida volta a mostrar aprovar.
   if (!view.aprovar && !view.calendario && !view.relatorios) view.aprovar = true;
@@ -61,7 +64,14 @@ export interface PortalScriptSection { title: string; body: string }
 export interface PortalScript {
   id: string; title: string; format: string; sections: PortalScriptSection[];
 }
-export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[]; scripts?: PortalScript[] }
+/** Captação como o cliente vê no portal: só o combinado (data/hora/local/
+ *  pauta). Observações internas e status nunca viajam no bundle. */
+export interface PortalCapture {
+  id: string; title: string; date: string;
+  startTime?: string | null; endTime?: string | null;
+  location?: string | null; agenda?: string | null;
+}
+export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[]; scripts?: PortalScript[]; captures?: PortalCapture[] }
 export const AUTOMATION_TRIGGERS = [
   { value: 'post_created', label: 'Um post for criado' },
   { value: 'post_status_changed', label: 'Um post mudar de etapa' },

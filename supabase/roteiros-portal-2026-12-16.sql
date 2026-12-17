@@ -21,6 +21,7 @@ declare
   v_relatorios boolean := true;
   v_pdf boolean := true;
   v_roteiro boolean := true;
+  v_captacao boolean := true;
 begin
   if p_notes like '__ECOSSISTEMA_META_V1__{%' then
     v_raw := substring(p_notes from 24)::jsonb -> 'portalView';
@@ -30,19 +31,38 @@ begin
       v_relatorios := coalesce((v_raw ->> 'relatorios')::boolean, true);
       v_pdf := coalesce((v_raw ->> 'pdf')::boolean, true);
       v_roteiro := coalesce((v_raw ->> 'roteiro')::boolean, true);
+      v_captacao := coalesce((v_raw ->> 'captacao')::boolean, true);
     end if;
   end if;
   if not v_aprovar and not v_calendario and not v_relatorios then
     v_aprovar := true;
   end if;
   return jsonb_build_object('aprovar', v_aprovar, 'calendario', v_calendario,
-                            'relatorios', v_relatorios, 'pdf', v_pdf, 'roteiro', v_roteiro);
+                            'relatorios', v_relatorios, 'pdf', v_pdf, 'roteiro', v_roteiro,
+                            'captacao', v_captacao);
 exception when others then
   return jsonb_build_object('aprovar', true, 'calendario', true,
-                            'relatorios', true, 'pdf', true, 'roteiro', true);
+                            'relatorios', true, 'pdf', true, 'roteiro', true,
+                            'captacao', true);
 end;
 $$;
 revoke all on function public.ecossistema_meta_portal_view(text) from public, anon, authenticated;
+
+-- JSON de metadado sem derrubar o portal: conteúdo corrompido vira {}
+-- (a captação simplesmente não aparece), nunca erro no bundle.
+create or replace function public.ecossistema_meta_json(p_content text, p_prefix_len int)
+returns jsonb
+language plpgsql
+immutable
+set search_path = public
+as $$
+begin
+  return substring(p_content from p_prefix_len + 1)::jsonb;
+exception when others then
+  return '{}'::jsonb;
+end;
+$$;
+revoke all on function public.ecossistema_meta_json(text, int) from public, anon, authenticated;
 
 create or replace function public.get_approval_bundle(p_token text)
 returns jsonb
@@ -124,6 +144,36 @@ begin
               and p.checklist @> jsonb_build_array(
                     '__ECOSSISTEMA_ROTEIRO_POST_V1__:' || a.id::text)
           )
+      ), '[]'::jsonb) else '[]'::jsonb end,
+    -- Dia de Captação: só futuras/agendadas deste cliente e só o
+    -- combinado (data/hora/local/pauta). Observações internas, status
+    -- e vínculos nunca viajam. Desligado na Visualização do Cliente,
+    -- nem viaja no bundle.
+    'captures', case when coalesce((v_view ->> 'captacao')::boolean, true)
+      then coalesce((
+        select jsonb_agg(cap order by cap_date, cap_start)
+        from (
+          select jsonb_build_object(
+                   'id', a.id,
+                   'title', coalesce(nullif(x.j ->> 'title', ''), a.title, 'Dia de captação'),
+                   'date', x.j ->> 'date',
+                   'startTime', nullif(x.j ->> 'startTime', ''),
+                   'endTime', nullif(x.j ->> 'endTime', ''),
+                   'location', nullif(x.j ->> 'location', ''),
+                   'agenda', nullif(x.j ->> 'agenda', '')) as cap,
+                 (x.j ->> 'date') as cap_date,
+                 coalesce(nullif(x.j ->> 'startTime', ''), '99:99') as cap_start
+          from public.assets a
+          cross join lateral (select public.ecossistema_meta_json(a.content, 28) as j) x
+          where a.client_id = v_link.client_id
+            and a.kind = 'Captação'
+            and a.content like '__ECOSSISTEMA_CAPTACAO_V1__:%'
+            and coalesce(x.j ->> 'status', 'Agendada') = 'Agendada'
+            and (x.j ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$'
+            and (x.j ->> 'date') >= to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')
+          order by cap_date, cap_start
+          limit 12
+        ) caps
       ), '[]'::jsonb) else '[]'::jsonb end
   ) into v_result;
   return v_result;

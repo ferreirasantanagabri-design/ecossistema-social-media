@@ -10,6 +10,7 @@ import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from 
 import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
 import { isScriptFormat, postScriptId } from '@/lib/scripts';
 import { commentPins, stripPinMarker, type AdjustmentPin } from '@/lib/pins';
+import { captureDateLabel, captureTimeLabel, todayKey } from '@/lib/captures';
 
 type DraftPin = AdjustmentPin & { id: string };
 
@@ -200,6 +201,15 @@ export default function ApprovalPage() {
     .filter((t) => portalView[t]);
   const activeTab: Tab = visibleTabs.includes(tab) ? tab : visibleTabs[0];
   const bundleComments = bundle.comments ?? [];
+  /* Dia de Captação: só futuras/agendadas (o servidor já filtra; aqui é
+     cinto e suspensório) e só se a Visualização do Cliente permitir. */
+  const captures = portalView.captacao
+    ? [...(bundle.captures ?? [])]
+      .filter((c) => c.date >= todayKey())
+      .sort((a, b) => `${a.date}T${a.startTime || '99:99'}`
+        .localeCompare(`${b.date}T${b.startTime || '99:99'}`))
+    : [];
+  const nextCapture = captures[0];
   const latest = metrics[0];
   const previous = metrics[1];
   const metricRows: Array<[string, number, number | undefined, string]> = latest ? [
@@ -281,6 +291,27 @@ export default function ApprovalPage() {
           </p>
         ) : null}
         {error ? <p className="error" role="alert">{error}</p> : null}
+
+        {nextCapture ? (
+          <section className="portal-capture reveal" aria-label="Próxima captação">
+            <span className="capture-icon" aria-hidden="true"><Icon name="camera" size={22} /></span>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <h2>📸 Próxima captação</h2>
+              <p className="capture-when">
+                {captureDateLabel(nextCapture.date)}
+                {captureTimeLabel({ startTime: nextCapture.startTime ?? '', endTime: nextCapture.endTime ?? '' })
+                  ? ` · ${captureTimeLabel({ startTime: nextCapture.startTime ?? '', endTime: nextCapture.endTime ?? '' })}` : ''}
+              </p>
+              {nextCapture.location ? <p>📍 {nextCapture.location}</p> : null}
+              {nextCapture.agenda ? <p>{nextCapture.agenda}</p> : null}
+              {captures.length > 1 ? (
+                <p className="muted small" style={{ marginTop: 4 }}>
+                  + {captures.length - 1} captação(ões) agendada(s) — veja no Calendário Aprovado.
+                </p>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
 
         {activeTab === 'aprovar' && (
           pending.length === 0 ? (
@@ -630,18 +661,60 @@ export default function ApprovalPage() {
           </>)
         )}
 
-        {activeTab === 'calendario' && (
-          approved.length === 0 ? (
+        {activeTab === 'calendario' && (() => {
+          type CalItem =
+            | { kind: 'post'; key: string; sort: string; post: (typeof approved)[number] }
+            | { kind: 'capture'; key: string; sort: string; capture: (typeof captures)[number] };
+          const items: CalItem[] = [
+            ...approved.map((post): CalItem => ({
+              kind: 'post', key: `post-${post.id}`,
+              sort: post.scheduled_at ?? '9999', post,
+            })),
+            ...captures.map((capture): CalItem => ({
+              kind: 'capture', key: `capture-${capture.id}`,
+              sort: `${capture.date}T${capture.startTime || '12:00'}:00`, capture,
+            })),
+          ].sort((a, b) => a.sort.localeCompare(b.sort));
+          if (items.length === 0) return (
             <div className="empty reveal">
               <span className="big"><Icon name="calendar" size={36} /></span>
               <h2>Nenhum post aprovado ainda</h2>
               <p>Assim que você aprovar um conteúdo, ele aparece aqui no calendário.</p>
             </div>
-          ) : approved.map((post) => {
+          );
+          return items.map((item) => {
+            if (item.kind === 'capture') {
+              const capture = item.capture;
+              const d = new Date(`${capture.date}T12:00:00`);
+              const time = captureTimeLabel({
+                startTime: capture.startTime ?? '', endTime: capture.endTime ?? '',
+              });
+              return (
+                <article key={item.key} className="cal-approved-row capture-row-portal reveal">
+                  <span className="date-block" style={{ background: '#d97706' }}>
+                    <strong>{d.getDate()}</strong>
+                    <span>{new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(d).replace('.', '')}</span>
+                  </span>
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <strong style={{ fontSize: 15 }}>📸 {capture.title}</strong>
+                    <small>
+                      Dia de captação · {captureDateLabel(capture.date)}
+                      {time ? ` · ${time}` : ''}
+                      {capture.location ? ` · 📍 ${capture.location}` : ''}
+                    </small>
+                    {capture.agenda
+                      ? <p className="muted clamp2" style={{ margin: '6px 0 0', fontSize: 13 }}>{capture.agenda}</p>
+                      : null}
+                  </div>
+                  <span className="badge capture-badge"><i />Captação</span>
+                </article>
+              );
+            }
+            const post = item.post;
             const d = post.scheduled_at ? new Date(post.scheduled_at) : null;
             const color = STATUS_COLOR[post.status] ?? '#16a34a';
             return (
-              <article key={post.id} className="cal-approved-row reveal">
+              <article key={item.key} className="cal-approved-row reveal">
                 <span className="date-block" style={{ background: client.color }}>
                   <strong>{d ? d.getDate() : '—'}</strong>
                   <span>{d ? new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(d).replace('.', '') : 'sem data'}</span>
@@ -654,8 +727,8 @@ export default function ApprovalPage() {
                 <span className="badge" style={{ background: `${color}22`, color }}><i />{post.status}</span>
               </article>
             );
-          })
-        )}
+          });
+        })()}
 
         {activeTab === 'relatorios' && (
           latest ? (<>

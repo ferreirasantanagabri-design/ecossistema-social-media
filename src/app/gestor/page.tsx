@@ -30,6 +30,12 @@ import { managerDeviceHeartbeat } from '@/lib/devices';
 import { PUSH_BODY_ADJUSTMENT, PUSH_BODY_APPROVED, truncateElegant } from '@/lib/pushFormat';
 import { commentPins, stripPinMarker } from '@/lib/pins';
 import {
+  CAPTURE_KIND, CAPTURE_STATUSES, CAPTURE_STATUS_COLOR,
+  captureDateLabel, captureTimeLabel, isCaptureAsset, parseCapture,
+  serializeCapture, sortCaptures, todayKey, upcomingCaptures,
+  type Capture, type CaptureStatus,
+} from '@/lib/captures';
+import {
   STORAGE_SETUP_SQL, analyzeCleanup, formatBytes, runCleanup,
   type CleanupAnalysis, type CleanupLink, type CleanupSummary,
 } from '@/services/storage';
@@ -64,10 +70,10 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
 const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
   'clientes', 'roteiros', 'cofre', 'metricas', 'contratos', 'orcamentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
-const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'fila', 'saude', 'proximos', 'atividade'];
+const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'captacoes', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
   kpis: 'Indicadores', alerta: 'Alerta do fluxo', funil: 'Funil de clientes',
-  pipeline: 'Pipeline editorial', semana: 'Próximos 7 dias', fila: 'Fila de aprovação',
+  pipeline: 'Pipeline editorial', semana: 'Próximos 7 dias', captacoes: 'Próximas captações', fila: 'Fila de aprovação',
   saude: 'Saúde dos clientes', proximos: 'Próximos conteúdos', atividade: 'Atividade recente',
 };
 const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
@@ -674,6 +680,124 @@ function AssetEditor({ asset, clients, focusClient, busy, onClose, onSave }: {
   );
 }
 
+
+/* Dia de Captação: cliente, dia, hora (opcional), local, pauta (vai pro
+   portal), observações internas (nunca vão) e status. Roteiros/posts do
+   cliente podem ser associados aqui, sem inflar o formulário. */
+function CaptureEditor({ capture, initialDate, clients, focusClient, scripts, posts, busy, onClose, onDelete, onSave }: {
+  capture?: Capture; initialDate?: string; clients: Client[]; focusClient: Client | null;
+  scripts: VideoScript[]; posts: Post[]; busy: boolean;
+  onClose: () => void; onDelete?: () => void; onSave: (values: Capture) => void;
+}) {
+  const [clientId, setClientId] = useState(capture?.clientId ?? focusClient?.id ?? clients[0]?.id ?? '');
+  const [title, setTitle] = useState(capture?.title ?? 'Dia de captação');
+  const [date, setDate] = useState(capture?.date ?? initialDate ?? todayKey());
+  const [startTime, setStartTime] = useState(capture?.startTime ?? '');
+  const [endTime, setEndTime] = useState(capture?.endTime ?? '');
+  const [location, setLocation] = useState(capture?.location ?? '');
+  const [agenda, setAgenda] = useState(capture?.agenda ?? '');
+  const [notes, setNotes] = useState(capture?.notes ?? '');
+  const [status, setStatus] = useState<CaptureStatus>(capture?.status ?? 'Agendada');
+  const [scriptIds, setScriptIds] = useState<string[]>(capture?.scriptIds ?? []);
+  const [postIds, setPostIds] = useState<string[]>(capture?.postIds ?? []);
+  const [formError, setFormError] = useState('');
+  const clientScripts = scripts.filter((sc) => sc.clientId === clientId && sc.id);
+  const clientPosts = posts.filter((post) => post.client_id === clientId);
+  const toggle = (list: string[], setList: (v: string[]) => void, id: string) =>
+    setList(list.includes(id) ? list.filter((v) => v !== id) : [...list, id]);
+  const checkRow = (checked: boolean, label: string, hint: string, onClick: () => void) => (
+    <button key={label + hint} type="button" role="checkbox" aria-checked={checked}
+      className={`link-select-row${checked ? ' selected' : ''}`} onClick={onClick}>
+      <span className="check-box" aria-hidden="true">
+        {checked ? <Icon name="check" size={15} /> : null}
+      </span>
+      <span className="grow"><strong>{label}</strong>{hint ? <small>{hint}</small> : null}</span>
+    </button>
+  );
+  return (
+    <form className="form" onSubmit={(e) => {
+      e.preventDefault();
+      if (!clientId) { setFormError('Selecione o cliente da captação.'); return; }
+      if (!date) { setFormError('Escolha o dia da captação.'); return; }
+      if (startTime && endTime && endTime <= startTime) {
+        setFormError('A hora de término precisa ser depois da de início.'); return;
+      }
+      setFormError('');
+      onSave({
+        id: capture?.id, clientId, title: title.trim() || 'Dia de captação', date,
+        startTime, endTime, location: location.trim(), agenda: agenda.trim(),
+        notes: notes.trim(), status,
+        scriptIds: scriptIds.filter((id) => clientScripts.some((sc) => sc.id === id)),
+        postIds: postIds.filter((id) => clientPosts.some((post) => post.id === id)),
+      });
+    }}>
+      <div className="row">
+        <label>Cliente *<SelectControl ariaLabel="Cliente" required panelMinWidth={340} value={clientId}
+          onChange={(value) => { setClientId(value); setScriptIds([]); setPostIds([]); }}
+          options={[{ value: '', label: 'Selecione' }, ...clients.map(clientOption)]} /></label>
+        <label>Status<SelectControl ariaLabel="Status da captação" value={status}
+          onChange={(value) => setStatus(value as CaptureStatus)}
+          options={CAPTURE_STATUSES.map((st) => ({
+            value: st, label: st, color: CAPTURE_STATUS_COLOR[st],
+          }))} /></label>
+      </div>
+      <label>Título<input value={title} onChange={(e) => setTitle(e.target.value)}
+        placeholder="Dia de captação" /></label>
+      <div className="row">
+        <label>Dia *<DateControl ariaLabel="Dia da captação" value={date} onChange={setDate} /></label>
+        <label>Início (opcional)<TimeControl ariaLabel="Hora de início" value={startTime}
+          onChange={setStartTime} /></label>
+        <label>Término (opcional)<TimeControl ariaLabel="Hora de término" value={endTime}
+          onChange={setEndTime} /></label>
+      </div>
+      <label>Local<input value={location} onChange={(e) => setLocation(e.target.value)}
+        placeholder="Ex.: loja do centro, estúdio, endereço…" /></label>
+      <label>Pauta — o que será captado
+        <textarea rows={3} value={agenda} onChange={(e) => setAgenda(e.target.value)}
+          placeholder="Ex.: bastidores da produção, depoimento do cliente, fotos dos produtos novos…" />
+        <small className="muted">A pauta aparece pro cliente no portal (se a Visualização do Cliente permitir).</small>
+      </label>
+      <label>Observações internas
+        <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)}
+          placeholder="Equipamento, quem vai, o que levar… (só você vê)" />
+      </label>
+      {clientScripts.length ? (
+        <div className="form" style={{ gap: 8 }}>
+          <strong style={{ fontSize: 13 }}>Roteiros desta captação (opcional)</strong>
+          <div className="link-select-list" style={{ maxHeight: 180 }}>
+            {clientScripts.map((sc) => checkRow(
+              scriptIds.includes(sc.id as string), sc.title, sc.format,
+              () => toggle(scriptIds, setScriptIds, sc.id as string)))}
+          </div>
+        </div>
+      ) : null}
+      {clientPosts.length ? (
+        <div className="form" style={{ gap: 8 }}>
+          <strong style={{ fontSize: 13 }}>Posts que nascem desta captação (opcional)</strong>
+          <div className="link-select-list" style={{ maxHeight: 180 }}>
+            {clientPosts.map((post) => checkRow(
+              postIds.includes(post.id), post.title,
+              `${post.format} · ${post.status}`,
+              () => toggle(postIds, setPostIds, post.id)))}
+          </div>
+        </div>
+      ) : null}
+      {formError ? <p className="error" role="alert">{formError}</p> : null}
+      <div className="modal-actions">
+        {onDelete ? (
+          <button type="button" className="button danger" onClick={onDelete}>
+            <Icon name="trash" size={15} /> Excluir captação</button>
+        ) : null}
+        <span className="spacer" />
+        <button type="button" className="button ghost" onClick={onClose}>Cancelar</button>
+        <button className="button" disabled={busy}>
+          <Icon name="camera" size={16} /> {busy ? 'Salvando…' : capture ? 'Salvar captação' : 'Agendar captação'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 const EMPTY_DATA: WorkspaceData = { clients: [], posts: [], assets: [], metrics: [], automations: [], comments: [], activity: [] };
 
 export default function GestorPage() {
@@ -755,6 +879,7 @@ export default function GestorPage() {
   const [clientModal, setClientModal] = useState<null | { client?: Client }>(null);
   const [postModal, setPostModal] = useState<null | { post?: Post; date?: string }>(null);
   const [assetModal, setAssetModal] = useState<null | { asset?: Asset }>(null);
+  const [captureModal, setCaptureModal] = useState<null | { capture?: Capture; date?: string }>(null);
   const [metricModal, setMetricModal] = useState<null | { metric?: Metric }>(null);
   const [autoModal, setAutoModal] = useState<null | { automation?: Automation }>(null);
   const [linkModal, setLinkModal] = useState<null | { client: Client; url: string; selectedIds: string[] }>(null);
@@ -1075,7 +1200,13 @@ export default function GestorPage() {
     (doc) => doc.kind === kind && (focusId === 'all' || doc.clientId === focusId));
   /* Contratos/orçamentos e roteiros moram em assets mas não são do Cofre. */
   const scopedAssets = assets.filter((a) => !isDocumentAsset(a) && !isScriptAsset(a)
+    && !isCaptureAsset(a)
     && (focusId === 'all' || a.client_id === focusId));
+  const allCaptures = sortCaptures(assets.map(parseCapture)
+    .filter((capture): capture is Capture => Boolean(capture)));
+  const scopedCaptures = allCaptures.filter(
+    (capture) => focusId === 'all' || capture.clientId === focusId);
+  const nextCaptures = upcomingCaptures(scopedCaptures);
   const allScripts = assets.map(parseScript)
     .filter((script): script is VideoScript => Boolean(script));
   const scopedScripts = allScripts.filter(
@@ -1326,7 +1457,7 @@ export default function GestorPage() {
     // Fecha painéis/modais que esconderiam o destino.
     setNotifOpen(false); setMoreOpen(false); setFocusOpen(false);
     setManualOpen(false); setPostModal(null); setClientModal(null);
-    setAssetModal(null); setMetricModal(null); setAutoModal(null);
+    setAssetModal(null); setCaptureModal(null); setMetricModal(null); setAutoModal(null);
     setLinkModal(null); setLinkSelect(null); setPreviewPost(null);
     if (client) setFocusId(client.id);
     else if (clientId && source) setFocusId('all');
@@ -2467,6 +2598,55 @@ export default function GestorPage() {
                   </article>
               </DashBlock>
 
+              <DashBlock {...dashBlockProps('captacoes', () => { setPlanMode('calendario'); setView('planejamento'); })}>
+                  <article className="card capture-card">
+                    <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                      <h2>📸 Próximas captações</h2>
+                      <button type="button" className="button ghost small"
+                        onClick={(e) => { e.stopPropagation(); setCaptureModal({}); }}>
+                        <Icon name="plus" size={14} /> Captação
+                      </button>
+                    </div>
+                    <p className="muted small" style={{ margin: '0 0 14px' }}>
+                      {nextCaptures.length
+                        ? `${nextCaptures.length} captação(ões) agendada(s)${focusClient ? ` de ${focusClient.name}` : ''} — o cliente vê a próxima no portal.`
+                        : `Nenhuma captação agendada${focusClient ? ` para ${focusClient.name}` : ''}. Marque o dia de gravar/fotografar e o cliente fica ciente pelo portal.`}
+                    </p>
+                    {nextCaptures.length ? (
+                      <div className="grid" style={{ gap: 8 }}>
+                        {nextCaptures.slice(0, 4).map((capture) => {
+                          const client = clientById(capture.clientId);
+                          const time = captureTimeLabel(capture);
+                          return (
+                            <button key={capture.id} type="button" className="queue-row capture-row"
+                              onClick={(e) => { e.stopPropagation(); setCaptureModal({ capture }); }}>
+                              <span className="capture-icon" aria-hidden="true">
+                                <Icon name="camera" size={17} />
+                              </span>
+                              <span className="grow">
+                                <strong>{capture.title}</strong>
+                                <small>
+                                  {client?.name ?? 'Cliente'} · {captureDateLabel(capture.date)}
+                                  {time ? ` · ${time}` : ''}
+                                  {capture.location ? ` · ${capture.location}` : ''}
+                                </small>
+                                {capture.agenda ? <small className="clamp2">{capture.agenda}</small> : null}
+                              </span>
+                              <span className="badge capture-badge"><i />{capture.status}</span>
+                            </button>
+                          );
+                        })}
+                        {nextCaptures.length > 4 ? (
+                          <button type="button" className="link-action violet" style={{ justifySelf: 'start' }}
+                            onClick={() => { setPlanMode('calendario'); setView('planejamento'); }}>
+                            + {nextCaptures.length - 4} no calendário →
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </article>
+              </DashBlock>
+
               <DashBlock {...dashBlockProps('proximos', () => setView('planejamento'))}>
                   <article className="card">
                     <div className="row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
@@ -2842,6 +3022,8 @@ export default function GestorPage() {
                   <button className="button green" disabled={busy} onClick={() => openLinkModal(focusClient)}>
                     <Icon name="link" size={16} /> Gerar Link de Aprovação (WhatsApp)</button>
                 ) : null}
+                <button className="button capture-button" onClick={() => setCaptureModal({})}>
+                  <Icon name="camera" size={17} /> + Captação</button>
                 <button className="button" onClick={() => setPostModal({})}>
                   <Icon name="plus" size={17} /> Novo post</button>
               </div>
@@ -2886,9 +3068,18 @@ export default function GestorPage() {
               if (clients.length === 0) return <Empty title="Cadastre um cliente primeiro"
                 text="O planejamento nasce vinculado a um cliente."
                 action={<button className="button" style={{ marginTop: 16 }} onClick={() => setClientModal({})}>Novo cliente</button>} />;
-              if (visible.length === 0) return <Empty title="Nenhum conteúdo neste recorte"
-                text="Crie o primeiro post ou limpe a busca para ver tudo."
-                action={<button className="button" style={{ marginTop: 16 }} onClick={() => setPostModal({})}>Novo post</button>} />;
+              const visibleCaptures = scopedCaptures.filter((capture) =>
+                `${capture.title} ${capture.agenda} ${capture.location} ${clientById(capture.clientId)?.name ?? ''}`
+                  .toLowerCase().includes(search.toLowerCase()));
+              if (visible.length === 0 && visibleCaptures.length === 0) return <Empty title="Nenhum conteúdo neste recorte"
+                text="Crie o primeiro post, agende uma captação ou limpe a busca para ver tudo."
+                action={(
+                  <span className="row" style={{ marginTop: 16, justifyContent: 'center' }}>
+                    <button className="button capture-button" onClick={() => setCaptureModal({})}>
+                      <Icon name="camera" size={16} /> + Captação</button>
+                    <button className="button" onClick={() => setPostModal({})}>Novo post</button>
+                  </span>
+                )} />;
 
               if (planMode === 'kanban') return (<>
                 <p className="muted small" style={{ margin: '0 0 12px' }}>
@@ -2916,9 +3107,31 @@ export default function GestorPage() {
               if (planMode === 'lista') return (
                 <div className="list-card">
                   <div className="list-head">
-                    <span>Post</span><span>Cliente</span><span>Rede · Formato</span>
+                    <span>Post / Captação</span><span>Cliente</span><span>Rede · Formato</span>
                     <span>Data</span><span>Status</span><span>Checklist</span>
                   </div>
+                  {visibleCaptures.map((capture) => (
+                    <button key={capture.id} type="button" className="list-row capture-list-row"
+                      onClick={() => setCaptureModal({ capture })}>
+                      <span className="grow">
+                        <strong style={{ fontSize: 14 }}>📸 {capture.title}</strong>
+                        {capture.agenda ? <small className="clamp2">{capture.agenda}</small> : null}
+                      </span>
+                      <span style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+                        <span className="client-dot" style={{ background: clientById(capture.clientId)?.color ?? '#11114e', marginTop: 0 }} />
+                        {clientById(capture.clientId)?.name}
+                      </span>
+                      <span style={{ fontSize: 14 }}>Captação
+                        <small>{capture.location || 'local a definir'}</small></span>
+                      <span style={{ fontSize: 14 }}>
+                        {captureDateLabel(capture.date)}
+                        {captureTimeLabel(capture) ? <small>{captureTimeLabel(capture)}</small> : null}
+                      </span>
+                      <span className="badge capture-badge"><i />{capture.status}</span>
+                      <span className="muted small">
+                        {capture.scriptIds.length + capture.postIds.length} vínculo(s)</span>
+                    </button>
+                  ))}
                   {visible.map((post) => (
                     <button key={post.id} type="button" className="list-row" onClick={() => setPostModal({ post })}>
                       <span className="grow">
@@ -2965,7 +3178,9 @@ export default function GestorPage() {
                   {isWeek ? (
                     <div className="week-grid">
                       {days.map((day) => {
+                        const dayKey = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
                         const dayPosts = visible.filter((p) => sameDay(p.scheduled_at, day));
+                        const dayCaptures = visibleCaptures.filter((c) => c.date === dayKey);
                         const today = sameDay(new Date().toISOString(), day);
                         return (
                           <div key={day.toISOString()}
@@ -2974,11 +3189,34 @@ export default function GestorPage() {
                             <strong style={{ fontSize: 13, textTransform: 'capitalize' }}>
                               {new Intl.DateTimeFormat('pt-BR', { weekday: 'short' }).format(day).replace('.', '')} · {day.getDate()}
                             </strong>
+                            {dayCaptures.map((capture) => (
+                              <button key={capture.id} type="button"
+                                className={`capture-chip week${capture.status === 'Cancelada' ? ' cancelled' : ''}`}
+                                title={`${capture.title} — ${capture.status}${capture.location ? ` · ${capture.location}` : ''}`}
+                                onClick={() => setCaptureModal({ capture })}>
+                                <Icon name="camera" size={14} />
+                                <span className="grow">
+                                  <strong>{capture.title}</strong>
+                                  <small>
+                                    {clientById(capture.clientId)?.name ?? 'Cliente'}
+                                    {captureTimeLabel(capture) ? ` · ${captureTimeLabel(capture)}` : ''}
+                                    {capture.location ? ` · ${capture.location}` : ''}
+                                  </small>
+                                </span>
+                              </button>
+                            ))}
                             {dayPosts.map((post) => <PostCard key={post.id} post={post} />)}
-                            <button className="button ghost small"
-                              onClick={() => setPostModal({ date: toLocalInput(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10).toISOString()) })}>
-                              <Icon name="plus" size={14} /> post
-                            </button>
+                            <span className="row" style={{ gap: 6 }}>
+                              <button className="button ghost small"
+                                onClick={() => setPostModal({ date: toLocalInput(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10).toISOString()) })}>
+                                <Icon name="plus" size={14} /> post
+                              </button>
+                              <button className="button ghost small capture-ghost"
+                                aria-label={`Agendar captação em ${captureDateLabel(dayKey)}`}
+                                onClick={() => setCaptureModal({ date: dayKey })}>
+                                <Icon name="camera" size={14} /> captação
+                              </button>
+                            </span>
                           </div>
                         );
                       })}
@@ -2988,7 +3226,9 @@ export default function GestorPage() {
                       <div className="calendar">
                         {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => <div className="cal-head" key={d}>{d}</div>)}
                         {days.map((day) => {
+                          const dayKey = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
                           const dayPosts = visible.filter((p) => sameDay(p.scheduled_at, day));
+                          const dayCaptures = visibleCaptures.filter((c) => c.date === dayKey);
                           const today = sameDay(new Date().toISOString(), day);
                           const out = day.getMonth() !== monthCursor.getMonth();
                           return (
@@ -2999,15 +3239,32 @@ export default function GestorPage() {
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') setPostModal({ date: toLocalInput(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10).toISOString()) });
                               }}>
-                              <span className="num">{day.getDate()}</span>
-                              {dayPosts.slice(0, 3).map((post) => (
+                              <span className="cal-day-top">
+                                <span className="num">{day.getDate()}</span>
+                                <button type="button" className="cal-capture-add"
+                                  aria-label={`Agendar captação em ${captureDateLabel(dayKey)}`}
+                                  title="Agendar captação neste dia"
+                                  onClick={(e) => { e.stopPropagation(); setCaptureModal({ date: dayKey }); }}>
+                                  <Icon name="camera" size={13} />
+                                </button>
+                              </span>
+                              {dayCaptures.slice(0, 2).map((capture) => (
+                                <button key={capture.id} type="button"
+                                  className={`cal-post capture-chip${capture.status === 'Cancelada' ? ' cancelled' : ''}`}
+                                  title={`📸 ${capture.title} — ${capture.status}${capture.location ? ` · ${capture.location}` : ''}`}
+                                  onClick={(e) => { e.stopPropagation(); setCaptureModal({ capture }); }}>
+                                  📸 {capture.startTime ? `${capture.startTime} · ` : ''}{capture.title}
+                                </button>
+                              ))}
+                              {dayPosts.slice(0, Math.max(0, 3 - Math.min(2, dayCaptures.length))).map((post) => (
                                 <button key={post.id} type="button" className="cal-post" title={`${post.title} — ${post.status}`}
                                   style={{ background: clientById(post.client_id)?.color ?? '#11114e' }}
                                   onClick={(e) => { e.stopPropagation(); setPostModal({ post }); }}>
                                   {new Date(post.scheduled_at as string).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · {post.title}
                                 </button>
                               ))}
-                              {dayPosts.length > 3 ? <span className="cal-more">+{dayPosts.length - 3} posts</span> : null}
+                              {dayPosts.length + dayCaptures.length > 3
+                                ? <span className="cal-more">+{dayPosts.length + dayCaptures.length - 3} item(ns)</span> : null}
                             </div>
                           );
                         })}
@@ -3669,6 +3926,8 @@ export default function GestorPage() {
                     'Métricas do mês (alcance, engajamento, seguidores, cliques e leads).'],
                   ['roteiro', 'clapper', 'Roteiro Associado',
                     'Nos posts de Stories/vídeo com roteiro, o cliente lê o roteiro no card.'],
+                  ['captacao', 'camera', 'Dia de Captação',
+                    'A próxima captação (data, hora, local e pauta) no portal e no Calendário Aprovado.'],
                   ['pdf', 'printer', 'Botão Imprimir / Salvar PDF',
                     'Botão no topo e no fim do portal para o cliente imprimir ou salvar em PDF.'],
                 ];
@@ -4344,6 +4603,36 @@ export default function GestorPage() {
                   title: values.title, content: values.content, url: values.url });
                 return asset ? 'Ativo atualizado.' : 'Ativo salvo no cofre.';
               }).then(() => setAssetModal(null));
+            }} />
+        </Modal>
+      )}
+
+      {captureModal && (
+        <Modal wide title={captureModal.capture ? 'Editar captação' : '📸 Novo dia de captação'}
+          subtitle="Você se programa aqui e o cliente fica ciente pelo portal: data, hora, local e pauta."
+          onClose={() => setCaptureModal(null)}>
+          <CaptureEditor
+            key={captureModal.capture?.id ?? `nova-${captureModal.date ?? ''}`}
+            capture={captureModal.capture} initialDate={captureModal.date}
+            clients={clients} focusClient={focusClient} scripts={allScripts} posts={posts}
+            busy={busy}
+            onClose={() => setCaptureModal(null)}
+            onDelete={captureModal.capture?.id ? () => {
+              const target = captureModal.capture!;
+              setCaptureModal(null);
+              remove('assets', target.id as string, `a captação ${target.title}`);
+            } : undefined}
+            onSave={(values) => {
+              const existing = captureModal.capture;
+              run(async () => {
+                await saveAsset({
+                  id: values.id, client_id: values.clientId, kind: CAPTURE_KIND,
+                  title: values.title, content: serializeCapture(values), url: null,
+                });
+                return existing
+                  ? 'Captação atualizada. O cliente já vê o combinado no portal.'
+                  : 'Captação agendada! O cliente vê a próxima no portal.';
+              }).then(() => setCaptureModal(null));
             }} />
         </Modal>
       )}

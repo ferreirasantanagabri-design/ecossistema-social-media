@@ -828,3 +828,27 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
   houver e guia "Como decidir por aqui" em degradê na cor do cliente
   esticando até equilibrar com a altura da arte. Só desktop (≥900px);
   mobile intocado.
+- **Dia de Captação (17/12)** — Gabriel agenda o dia de gravar/fotografar
+  pra se programar e o cliente fica ciente pelo portal. Gestor: botão
+  "+ Captação" no Planejamento (ao lado de Novo post), câmera discreta
+  em cada dia do calendário mensal e "+ captação" na semana; modal com
+  cliente, título, dia, hora início/fim opcionais, local, pauta,
+  observações internas, status (Agendada/Realizada/Cancelada) e
+  associação opcional a roteiros/posts do cliente. Aparece no
+  calendário mês/semana e na Lista com ícone de câmera e cor âmbar
+  própria (cancelada riscada), respeitando o Cliente em foco, e no
+  bloco "📸 Próximas captações" da Início (clicável, reordenável).
+  Sem tabela nova: linha em `assets` kind 'Captação' com JSON tipado
+  (`src/lib/captures.ts`, mesmo padrão dos Roteiros) — o gestor
+  funciona sem SQL. Portal: card "📸 Próxima captação" (data/hora/
+  local/pauta) e item no Calendário Aprovado em ordem de data, só
+  captações futuras/agendadas, com check próprio "Dia de Captação" em
+  Configurações → Visualização do Cliente (desligado, nem viaja no
+  bundle; observações internas e status nunca viajam). O lado do
+  portal entra no SQL cumulativo
+  `ecossistema-social-media-roteiros-portal.sql` (rodar uma vez no
+  Supabase); antes dele o portal segue como hoje e nada quebra.
+  Testes Chromium com Supabase mockado 18/18: criar/editar status/
+  excluir, foco escondendo outro cliente, lista/semana/mês, portal
+  desktop/mobile com e sem o check, observação interna fora do
+  portal, overflow 0 em 1440/390.

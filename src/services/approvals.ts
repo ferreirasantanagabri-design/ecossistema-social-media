@@ -68,6 +68,9 @@ export async function getApprovalBundle(token: string): Promise<ApprovalBundle> 
     metrics: Array.isArray(raw.metrics) ? raw.metrics : [],
     comments: Array.isArray(raw.comments) ? raw.comments : [],
     scripts: Array.isArray(raw.scripts) ? raw.scripts : [],
+    // Banco sem o SQL cumulativo: captures ausente = portal sem captação,
+    // sem quebrar nada (o gestor já agenda; o cliente vê após o SQL).
+    captures: Array.isArray(raw.captures) ? raw.captures : [],
   };
 }
 export async function approvePostByToken(
