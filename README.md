@@ -1,4 +1,15 @@
 # Ecossistema Social Media — pacote externo Next.js + Supabase
+> **Refinamentos desktop (16/12/2026):** dropdown **Cliente em foco** no
+> desktop sem sobreposição — menu mais largo (430px), nome em até 2 linhas,
+> @/nicho contidos na própria coluna (até 3 linhas), selo "aguardando" ao
+> lado com respiro e check alinhado (antes o selo ficava sobre o @ e o nome
+> quebrava estreito). Auditoria desktop 1280/1440px, claro/escuro, com nomes
+> longos em todas as seções/modais/seletores: @ do preview trunca elegante,
+> Lista do Planejamento com respiro entre STATUS/CHECKLIST, coluna Cliente
+> mais larga em Métricas, coluna Serviço/item com largura real na folha A4
+> de Contratos/Orçamentos e URL do Cofre em uma linha. Tudo só em
+> `@media(min-width:768px)` no fim de `globals.css` — mobile intocado.
+>
 > **Mobile sem sobreposição + Canva nítido (16/12/2026):** checkup geral
 > 360/390px em todas as áreas/modais. Modal Gerar Link: no mobile o card do
 > cliente empilha avatar+nome/@/nicho e os selos (Ativo/aguardando/revisão)

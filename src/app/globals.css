@@ -3101,3 +3101,70 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   /* barra de decisão fora da tela cheia mobile (desktop mantém) */
   .art-fullscreen-actions{display:none!important}
 }
+
+/* =====================================================================
+   REFINAMENTOS DESKTOP (16/12, print do Gabriel: dropdown Cliente em
+   foco com selo "aguardando" sobreposto ao @, nome quebrando estreito
+   e nicho picado). TUDO aqui dentro é @media(min-width:768px) —
+   mobile intocado, sem mudança de estrutura/JSX.
+   Causa: menu de 320px com avatar + texto + selo + check na mesma
+   linha deixava ~114px pra coluna de texto; o @ longo (sem espaços)
+   vazava por baixo do selo. Desktop: menu mais largo, nome em uma
+   linha com reticências elegantes, @/nicho em até 2 linhas dentro da
+   própria coluna, selo ao lado com respiro e check alinhado.
+   Auditoria desktop (1280/1440, claro/escuro, nomes longos) também
+   achou: @ vazando no cabeçalho do preview, STATUS/CHECKLIST grudados
+   na Lista, coluna Cliente estreita em Métricas, coluna Serviço/item
+   palavra-a-palavra na folha A4 e URL quebrada no meio no Cofre.
+   ===================================================================== */
+@media(min-width:768px){
+  /* --- Cliente em foco (dropdown do print) --- */
+  .focus-menu{width:min(430px,calc(100vw - 32px))}
+  .focus-menu-list{grid-template-columns:minmax(0,1fr)}
+  .focus-menu button{gap:12px;padding:10px 12px;min-width:0;max-width:100%}
+  .focus-menu button .grow{min-width:0}
+  .focus-menu button .grow strong{display:-webkit-box;-webkit-box-orient:vertical;
+    -webkit-line-clamp:2;line-clamp:2;overflow:hidden;line-height:1.3;
+    overflow-wrap:break-word}
+  .focus-menu button .grow small{display:-webkit-box;-webkit-box-orient:vertical;
+    -webkit-line-clamp:3;line-clamp:3;overflow:hidden;line-height:1.45;
+    overflow-wrap:anywhere}
+  .focus-menu button .badge{flex:none;margin-left:4px}
+  .focus-menu button>svg{flex:none}
+
+  /* --- cards de cliente (Clientes/CRM/fila/link): @/nicho contidos --- */
+  .registry-card .grow,.client-card .grow,.queue-card .grow,
+  .link-picker-row .grow,.link-select-row .grow{min-width:0}
+  .registry-card .grow small,.client-card .grow small,.queue-card .grow small,
+  .link-picker-row .grow small,.link-select-row .grow small{
+    display:-webkit-box;-webkit-box-orient:vertical;
+    -webkit-line-clamp:3;line-clamp:3;overflow:hidden;line-height:1.45}
+
+  /* --- preview: @ longo trunca elegante, sem vazar sobre o ⋯ --- */
+  .phone-head .grow{min-width:0}
+  .phone-head strong,.phone-head small{white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis}
+
+  /* --- Cofre: URL em uma linha com reticências; ações sem encolher --- */
+  .grid.three .card>a.link-action{display:block;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .asset-actions{flex:none}
+
+  /* --- folha A4 (Contratos/Orçamentos): Serviço/item com largura real --- */
+  .doc-sheet-table{table-layout:fixed}
+  .doc-sheet-table th:nth-child(1){width:40%}
+  .doc-sheet-table th:nth-child(2){width:12%;white-space:nowrap}
+  .doc-sheet-table th:nth-child(3){width:24%}
+  .doc-sheet-table th:nth-child(4){width:24%}
+  .doc-sheet-table th.num{white-space:normal}
+  .doc-sheet-table th,.doc-sheet-table td{padding-left:6px;padding-right:6px}
+  .doc-sheet-table td:first-child{overflow-wrap:break-word}
+}
+@media(min-width:861px){
+  /* --- Planejamento Lista: respiro entre colunas/selecionáveis --- */
+  .list-row .badge{justify-self:start}
+  .list-head,.list-row{gap:16px;
+    grid-template-columns:minmax(0,2fr) minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr) minmax(128px,auto) minmax(88px,auto)}
+  /* --- Métricas: Cliente ganha largura, números encolhem --- */
+  .metric-list{grid-template-columns:minmax(0,1.25fr) minmax(0,1.9fr) repeat(5,minmax(0,.62fr)) auto}
+}
