@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import Icon from '@/components/icons';
+import ClientLogo from '@/components/ClientLogo';
 import { StorageSetupError, formatBytes, uploadLogo } from '@/services/storage';
 
 /** Logo do cliente: URL ou upload do aparelho, com fundo transparente
@@ -84,9 +85,9 @@ export default function LogoField({ initialValue }: { initialValue: string }) {
       <div className="logo-field-row">
         <span className="logo-preview">
           {value && !broken
-            ? /* eslint-disable-next-line @next/next/no-img-element */
-              <img ref={previewImgRef} src={value} alt="" title="Toque num ponto da logo pra pegar a cor dela"
-                className="logo-sample" onClick={sampleColor}
+            ? <ClientLogo src={value} imgRef={previewImgRef}
+                title="Toque num ponto da logo pra pegar a cor dela"
+                onClick={sampleColor}
                 onError={() => setBroken(true)} onLoad={() => setBroken(false)} />
             : <span className="muted small">sem logo</span>}
         </span>

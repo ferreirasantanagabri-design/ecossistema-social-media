@@ -1,4 +1,13 @@
 # Ecossistema Social Media — pacote externo Next.js + Supabase
+> **Logo do cliente por logo (19/12/2026):** revertida a erosão global
+> que distorcia logo circular (Big). Agora a detecção é por imagem
+> (canvas + cache): transparente/circular/irregular aparece intacta,
+> sem escala nem recorte; só logo com fundo opaco (ex.: West Garden)
+> ganha cantos arredondados, com raio/escala calibrados na própria
+> imagem pra não sobrar linha branca nas bordas nem cortar o desenho.
+> Vale em portal, mockups/Stories, Cliente em foco, seletores,
+> Clientes/CRM, fila/modal e cadastro.
+>
 > **Canva mobile otimizado de verdade (16/12/2026, noite):** no celular o
 > preview/portal usa **um único iframe** do Canva por post — trocar de
 > página muda só o hash da URL e o player navega internamente, sem pool de

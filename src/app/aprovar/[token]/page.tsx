@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import PostPreview, { formatDateFull } from '@/components/PostPreview';
+import ClientLogo from '@/components/ClientLogo';
 import Icon from '@/components/icons';
 import { networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/lib/networks';
 import { parsePostPages } from '@/lib/media';
@@ -229,7 +230,7 @@ export default function ApprovalPage() {
         style={{ background: `linear-gradient(135deg, ${client.color}, #11114e 140%)` }}>
         <div className="head-row">
           <span className={`avatar${client.logoUrl ? ' has-logo' : ''}`}>
-            {client.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={client.logoUrl} alt="" /> : client.name.slice(0, 1).toUpperCase()}
+            {client.logoUrl ? <ClientLogo src={client.logoUrl} /> : client.name.slice(0, 1).toUpperCase()}
           </span>
           <div className="grow">
             <p className="micro">Portal de Aprovação · Link Mágico</p>

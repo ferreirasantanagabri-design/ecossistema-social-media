@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './icons';
+import ClientLogo from './ClientLogo';
 
 export type ControlOption = { value: string; label: string; color?: string; hint?: string; icon?: string; shortLabel?: string; logoUrl?: string; avatarText?: string };
 
@@ -100,7 +101,7 @@ function OptionAvatar({ option, small = false }: { option: ControlOption; small?
     <span className={`control-avatar${small ? ' small' : ''}${option.logoUrl ? ' has-logo' : ''}`}
       style={option.logoUrl ? undefined : { background: option.color ?? '#11114e' }} aria-hidden="true">
       {option.logoUrl
-        ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={option.logoUrl} alt="" />
+        ? <ClientLogo src={option.logoUrl} />
         : option.avatarText}
     </span>
   );

@@ -8,6 +8,7 @@ import {
 } from '@/lib/media';
 import { networkIcon, networkShortLabel, parseNetworks } from '@/lib/networks';
 import Icon from './icons';
+import ClientLogo from './ClientLogo';
 
 export function formatDate(value: string | null): string {
   if (!value) return 'Sem data definida';
@@ -822,7 +823,7 @@ export default function PostPreview({
   const avatar = (className = 'avatar') => (
     <span className={`${className}${avatarUrl ? ' has-logo' : ''}`}
       style={avatarUrl ? undefined : { background: color }}>
-      {avatarUrl ? <img src={avatarUrl} alt="" /> : clientName.slice(0, 1).toUpperCase()}
+      {avatarUrl ? <ClientLogo src={avatarUrl} /> : clientName.slice(0, 1).toUpperCase()}
     </span>
   );
   const captionText = [post.caption, isStories ? '' : post.hashtags].filter(Boolean).join('\n');

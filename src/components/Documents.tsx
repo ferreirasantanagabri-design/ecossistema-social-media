@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './icons';
+import ClientLogo from './ClientLogo';
 import { ColorControl, DateControl, SelectControl } from './controls';
 import { readCustomIcon } from '@/lib/customIcons';
 import { parseClientMeta, type Client } from '@/types/domain';
@@ -408,7 +409,7 @@ export default function DocumentsSection({
                         <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`}
                           style={meta.logoUrl ? undefined : { background: client?.color ?? '#11114e' }}>
                           {meta.logoUrl
-                            ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={meta.logoUrl} alt="" />
+                            ? <ClientLogo src={meta.logoUrl} />
                             : initials(client?.name ?? '?')}
                         </span>
                         <span className="muted small doc-card-client">{client?.name ?? 'Cliente'}</span>
