@@ -1,77 +1,125 @@
 'use client';
 
-/* Logo do cliente no modelo do Gabriel (19/12): a MOLDURA é a
-   primeira camada, a principal; a foto/logo fica na segunda camada,
-   encaixada naturalmente dentro da moldura (cover, centrada, sem
-   escala de erosão, sem distorção). Só logo COM FUNDO opaco ganha
-   moldura de cantos arredondados — o raio da moldura é calibrado
-   pela detecção (canvas + cache por URL) pra casar/superar a curva
-   da forma do arquivo e o branco dos cantos ficar fora da moldura,
-   sem linha. Transparente/circular/irregular (Big): sem moldura,
-   exibição original intacta. Sem leitura possível (CORS), moldura
-   padrão de raio 25% sem tocar na foto — o círculo inscrito cabe
-   nela, então logo circular não distorce. */
+/* Logo do cliente — solução completa no pixel (19/12). Modelo do
+   Gabriel: a MOLDURA é a primeira camada, a principal; a foto fica
+   na segunda camada, encaixada naturalmente (cover, sem deformar).
+   A foto que entra na moldura já vem LIMPA (lib/logoClean): a borda
+   clara conectada às bordas/cantos do arquivo é removida dos pixels
+   e o resultado aparado — a linha branca dos prints West Garden não
+   existe mais na imagem, então nenhum CSS precisa escondê-la.
+   Leitura dos pixels: direto quando o CORS permite; senão pela rota
+   same-origin /api/logo-proxy (anti-SSRF). Resultado cacheado por
+   URL (memória + localStorage v3; o cache v2 antigo é apagado).
+   Transparente/circular (Big): original intacta, sem moldura.
+   Falha total de leitura: moldura de raio generoso, sem linha de
+   container (border/outline/shadow zerados no CSS). */
 
 import { useEffect, useState, type CSSProperties, type RefObject } from 'react';
-import { analyzeLogoPixels, PLAIN_LOGO, type LogoShape } from '@/lib/logoShape';
+import { cleanLogoPixels } from '@/lib/logoClean';
 
-const memoryCache = new Map<string, Promise<LogoShape>>();
-const STORAGE_KEY = 'ecossistema:logo-shape:v2';
+type Processed = {
+  mode: 'plain' | 'bg';
+  radius: number;
+  ar: number;
+  /** data URL da imagem limpa; null = usar o src original */
+  cleanedSrc: string | null;
+};
 
-function readStored(src: string): LogoShape | null {
+const FALLBACK: Processed = { mode: 'bg', radius: 0.34, ar: 1, cleanedSrc: null };
+const memoryCache = new Map<string, Promise<Processed>>();
+const STORAGE_KEY = 'ecossistema:logo-clean:v3';
+const OLD_STORAGE_KEY = 'ecossistema:logo-shape:v2';
+
+function readStored(src: string): Processed | null {
   try {
+    localStorage.removeItem(OLD_STORAGE_KEY);
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const map = JSON.parse(raw) as Record<string, LogoShape>;
-    const hit = map[src];
+    const hit = (JSON.parse(raw) as Record<string, Processed>)[src];
     return hit && (hit.mode === 'plain' || hit.mode === 'bg') ? hit : null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
-function store(src: string, shape: LogoShape) {
+function store(src: string, value: Processed) {
   try {
+    if (value.cleanedSrc && value.cleanedSrc.length > 220_000) return;
     const raw = localStorage.getItem(STORAGE_KEY);
-    const map = (raw ? JSON.parse(raw) : {}) as Record<string, LogoShape>;
-    map[src] = shape;
+    const map = (raw ? JSON.parse(raw) : {}) as Record<string, Processed>;
+    map[src] = value;
     const keys = Object.keys(map);
-    if (keys.length > 60) delete map[keys[0]];
+    if (keys.length > 40) delete map[keys[0]];
     localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
   } catch { /* cache é só aceleração */ }
 }
 
-function detect(src: string): Promise<LogoShape> {
+function loadImage(src: string, cors: boolean): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (cors) img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+async function readableImage(src: string): Promise<HTMLImageElement> {
+  if (/^(data:|blob:)/.test(src)) return loadImage(src, false);
+  try {
+    return await loadImage(src, true);
+  } catch {
+    /* CORS bloqueou: busca same-origin pelo proxy e lê os pixels. */
+    const response = await fetch(`/api/logo-proxy?url=${encodeURIComponent(src)}`);
+    if (!response.ok) throw new Error('logo-proxy');
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      return await loadImage(objectUrl, false);
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+    }
+  }
+}
+
+function process(src: string): Promise<Processed> {
   const cached = memoryCache.get(src);
   if (cached) return cached;
-  const promise = new Promise<LogoShape>((resolve) => {
+  const promise = (async (): Promise<Processed> => {
     const stored = readStored(src);
-    if (stored) { resolve(stored); return; }
-    const probe = new Image();
-    if (!/^(data:|blob:)/.test(src)) probe.crossOrigin = 'anonymous';
-    probe.onload = () => {
-      try {
-        const naturalW = probe.naturalWidth || 256;
-        const naturalH = probe.naturalHeight || 256;
-        const scaleDown = Math.min(1, 256 / Math.max(naturalW, naturalH));
-        const w = Math.max(8, Math.round(naturalW * scaleDown));
-        const h = Math.max(8, Math.round(naturalH * scaleDown));
-        const canvas = document.createElement('canvas');
-        canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) throw new Error('canvas');
-        ctx.drawImage(probe, 0, 0, w, h);
-        const shape = analyzeLogoPixels(ctx.getImageData(0, 0, w, h).data, w, h);
-        store(src, shape);
-        resolve(shape);
-      } catch {
-        /* CORS/leitura bloqueada: arredondar sem ampliar (não distorce) */
-        resolve({ mode: 'bg', radius: 0.25, ar: (probe.naturalWidth || 1) / (probe.naturalHeight || 1) });
+    if (stored) return stored;
+    try {
+      const img = await readableImage(src);
+      const naturalW = img.naturalWidth || 256;
+      const naturalH = img.naturalHeight || 256;
+      const scaleDown = Math.min(1, 384 / Math.max(naturalW, naturalH));
+      const w = Math.max(8, Math.round(naturalW * scaleDown));
+      const h = Math.max(8, Math.round(naturalH * scaleDown));
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('canvas');
+      ctx.drawImage(img, 0, 0, w, h);
+      const result = cleanLogoPixels(ctx.getImageData(0, 0, w, h).data, w, h);
+      let cleanedSrc: string | null = null;
+      if (result.pixels) {
+        const out = document.createElement('canvas');
+        out.width = result.width; out.height = result.height;
+        const outCtx = out.getContext('2d');
+        if (!outCtx) throw new Error('canvas');
+        outCtx.putImageData(
+          new ImageData(result.pixels as Uint8ClampedArray<ArrayBuffer>, result.width, result.height),
+          0, 0,
+        );
+        cleanedSrc = out.toDataURL('image/png');
       }
-    };
-    probe.onerror = () => resolve(PLAIN_LOGO);
-    probe.src = src;
-  });
+      const value: Processed = {
+        mode: result.mode, radius: result.radius, ar: result.ar, cleanedSrc,
+      };
+      store(src, value);
+      return value;
+    } catch {
+      return { ...FALLBACK };
+    }
+  })();
   memoryCache.set(src, promise);
   return promise;
 }
@@ -84,25 +132,25 @@ export default function ClientLogo({ src, imgRef, onClick, onError, onLoad, titl
   onLoad?: () => void;
   title?: string;
 }) {
-  const [shape, setShape] = useState<LogoShape | null>(() => readStored(src));
+  const [processed, setProcessed] = useState<Processed | null>(() => readStored(src));
   useEffect(() => {
     let alive = true;
-    setShape(readStored(src));
-    detect(src).then((found) => { if (alive) setShape(found); });
+    setProcessed(readStored(src));
+    process(src).then((found) => { if (alive) setProcessed(found); });
     return () => { alive = false; };
   }, [src]);
 
-  /* Enquanto detecta: exibição original intacta (nada distorce). */
-  const mode = shape?.mode ?? 'plain';
+  /* Enquanto processa: original intacta (nada distorce). */
+  const mode = processed?.mode ?? 'plain';
   const style = {
-    '--logo-ar': String(shape?.ar ?? 1),
-    '--logo-radius': `${Math.round((shape?.radius ?? 0.25) * 100)}%`,
+    '--logo-ar': String(processed?.ar ?? 1),
+    '--logo-radius': `${Math.round((processed?.radius ?? 0.25) * 100)}%`,
   } as CSSProperties;
   return (
     <span className={`client-logo logo-${mode}`} style={style} data-logo-mode={mode}>
       <span className="client-logo-frame">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img ref={imgRef} src={src} alt="" title={title}
+        <img ref={imgRef} src={processed?.cleanedSrc ?? src} alt="" title={title}
           onClick={onClick} onError={onError} onLoad={onLoad} />
       </span>
     </span>

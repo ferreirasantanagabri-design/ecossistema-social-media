@@ -890,3 +890,5 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
   27% (erosão de ~7% por borda), em toda exibição. Provado com mocks
   de borda branca de 4%, forma raio 35% sobre branco e contorno claro
   desenhado: zero linha em 32–96px, claro/escuro, texto preservado.
+
+- **Logo limpa no pixel (19/12, solução completa)** — a borda clara conectada às bordas/cantos do arquivo (branco dos cantos, contorno claro, franja) é removida dos pixels em canvas (`src/lib/logoClean.ts`), com trim, e a imagem limpa encaixa na moldura arredondada (moldura = 1ª camada, foto = 2ª, cover sem deformar). Leitura via CORS ou rota same-origin `/api/logo-proxy` (anti-SSRF). Cache v3 (v2 apagado). Transparente/circular intacta.

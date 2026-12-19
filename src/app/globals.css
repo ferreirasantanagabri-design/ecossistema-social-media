@@ -3420,9 +3420,9 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
    segunda camada, encaixada naturalmente dentro da moldura (cover,
    centrada, sem escala de erosão, sem distorção — nada de adaptar a
    imagem). SÓ imagem COM FUNDO ganha moldura de cantos arredondados;
-   o raio da moldura é calibrado (ClientLogo/logoShape) pra casar/
-   superar levemente a curva da forma do arquivo, e o branco dos
-   cantos fica fora da moldura, sem linha. Transparente/circular/
+   a foto que entra já vem LIMPA no pixel (ClientLogo/logoClean:
+   borda clara conectada às bordas removida e trim aplicado), então
+   a linha branca não existe mais na imagem. Transparente/circular/
    irregular (Big): sem moldura, exibição original intacta.
    Sem border/outline/box-shadow/fundo em volta. */
 .avatar,.avatar.large,.avatar.small,.avatar.square,.avatar.round,
