@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import Icon from './icons';
 import ClientLogo from './ClientLogo';
 
-export type ControlOption = { value: string; label: string; color?: string; hint?: string; icon?: string; shortLabel?: string; logoUrl?: string; avatarText?: string };
+export type ControlOption = { value: string; label: string; color?: string; hint?: string; icon?: string; shortLabel?: string; logoUrl?: string; logoBg?: string; avatarText?: string };
 
 function useFloating(open: boolean, panelHeight: number, minWidth = 0, desktopMinWidth = 0) {
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -101,7 +101,7 @@ function OptionAvatar({ option, small = false }: { option: ControlOption; small?
     <span className={`control-avatar${small ? ' small' : ''}${option.logoUrl ? ' has-logo' : ''}`}
       style={option.logoUrl ? undefined : { background: option.color ?? '#11114e' }} aria-hidden="true">
       {option.logoUrl
-        ? <ClientLogo src={option.logoUrl} />
+        ? <ClientLogo src={option.logoUrl} bg={option.logoBg} />
         : option.avatarText}
     </span>
   );

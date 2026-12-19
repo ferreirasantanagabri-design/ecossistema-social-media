@@ -124,8 +124,10 @@ function process(src: string): Promise<Processed> {
   return promise;
 }
 
-export default function ClientLogo({ src, imgRef, onClick, onError, onLoad, title }: {
+export default function ClientLogo({ src, bg, imgRef, onClick, onError, onLoad, title }: {
   src: string;
+  /** Cor de fundo atrás da logo, dentro da moldura. null/ausente = transparente. */
+  bg?: string | null;
   imgRef?: RefObject<HTMLImageElement | null>;
   onClick?: (event: React.MouseEvent<HTMLImageElement>) => void;
   onError?: () => void;
@@ -142,12 +144,14 @@ export default function ClientLogo({ src, imgRef, onClick, onError, onLoad, titl
 
   /* Enquanto processa: original intacta (nada distorce). */
   const mode = processed?.mode ?? 'plain';
+  const bgColor = bg && /^#[0-9a-fA-F]{6}$/.test(bg) ? bg : null;
   const style = {
     '--logo-ar': String(processed?.ar ?? 1),
     '--logo-radius': `${Math.round((processed?.radius ?? 0.25) * 100)}%`,
+    ...(bgColor ? { '--logo-bg': bgColor } : {}),
   } as CSSProperties;
   return (
-    <span className={`client-logo logo-${mode}`} style={style} data-logo-mode={mode}>
+    <span className={`client-logo logo-${mode}${bgColor ? ' logo-has-bg' : ''}`} style={style} data-logo-mode={mode}>
       <span className="client-logo-frame">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img ref={imgRef} src={processed?.cleanedSrc ?? src} alt="" title={title}

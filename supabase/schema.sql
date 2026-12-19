@@ -262,6 +262,28 @@ end;
 $$;
 revoke all on function public.ecossistema_meta_logo_url(text) from public, anon, authenticated;
 
+-- Cor de fundo da logo (19/12): hex escolhido no cadastro ou null =
+-- transparente. Guardada nos metadados do cliente (chave logoBg).
+create or replace function public.ecossistema_meta_logo_bg(p_notes text)
+returns text
+language plpgsql
+immutable
+set search_path = public
+as $$
+declare v_bg text;
+begin
+  if p_notes like '__ECOSSISTEMA_META_V1__{%' then
+    v_bg := substring(p_notes from 24)::jsonb ->> 'logoBg';
+    if v_bg ~ '^#[0-9a-fA-F]{6}$' then return lower(v_bg); end if;
+  end if;
+  return null;
+exception when others then
+  return null;
+end;
+$$;
+revoke all on function public.ecossistema_meta_logo_bg(text) from public, anon, authenticated;
+
+
 -- Visualização do Cliente (Configurações, por cliente): o que consta no
 -- portal de aprovação dele. Guardado nos metadados do cliente
 -- (clients.notes, chave portalView). Sem config = tudo visível.
@@ -343,6 +365,7 @@ begin
       select jsonb_build_object('id', c.id, 'name', c.name, 'handle', c.handle,
                                 'niche', c.niche, 'color', c.color,
                                 'logoUrl', public.ecossistema_meta_logo_url(c.notes),
+                                'logoBg', public.ecossistema_meta_logo_bg(c.notes),
                                 'portalView', v_view)
       from public.clients c where c.id = v_link.client_id
     ),

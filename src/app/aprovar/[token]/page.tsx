@@ -230,7 +230,7 @@ export default function ApprovalPage() {
         style={{ background: `linear-gradient(135deg, ${client.color}, #11114e 140%)` }}>
         <div className="head-row">
           <span className={`avatar${client.logoUrl ? ' has-logo' : ''}`}>
-            {client.logoUrl ? <ClientLogo src={client.logoUrl} /> : client.name.slice(0, 1).toUpperCase()}
+            {client.logoUrl ? <ClientLogo src={client.logoUrl} bg={client.logoBg} /> : client.name.slice(0, 1).toUpperCase()}
           </span>
           <div className="grow">
             <p className="micro">Portal de Aprovação · Link Mágico</p>
@@ -420,7 +420,7 @@ export default function ApprovalPage() {
                     </div>
                   </div>
                   <div className="portal-card-preview">
-                  <PostPreview post={post} clientName={client.name} handle={client.handle} avatarUrl={client.logoUrl ?? undefined}
+                  <PostPreview post={post} clientName={client.name} handle={client.handle} avatarUrl={client.logoUrl ?? undefined} avatarBg={client.logoBg}
                     color={client.color} pinMode={adjusting} variant="portal"
                     pins={(() => {
                       const saved = postComments.flatMap((c) =>

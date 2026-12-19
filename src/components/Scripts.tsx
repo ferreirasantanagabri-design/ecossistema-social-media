@@ -17,7 +17,7 @@ function initials(name: string): string {
 function clientOption(c: Client) {
   return {
     value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined,
-    logoUrl: parseClientMeta(c.notes).logoUrl, avatarText: initials(c.name),
+    logoUrl: parseClientMeta(c.notes).logoUrl, logoBg: parseClientMeta(c.notes).logoBg, avatarText: initials(c.name),
   };
 }
 

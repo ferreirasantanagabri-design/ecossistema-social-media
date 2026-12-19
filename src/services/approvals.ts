@@ -1,5 +1,5 @@
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
-import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
+import { resolvePortalView, validLogoBg, type ApprovalBundle } from '@/types/domain';
 import { commentBodyWithPins, type AdjustmentPin } from '@/lib/pins';
 
 function randomToken(): string {
@@ -59,6 +59,7 @@ export async function getApprovalBundle(token: string): Promise<ApprovalBundle> 
       id: client.id ?? '', name: client.name ?? 'Cliente', handle: client.handle ?? null,
       niche: client.niche ?? null, color: client.color || '#11114e',
       logoUrl: typeof client.logoUrl === 'string' && client.logoUrl ? client.logoUrl : null,
+      logoBg: validLogoBg(client.logoBg),
       // Banco sem o SQL da Visualização do Cliente: portalView ausente =
       // tudo visível, exatamente como hoje.
       portalView: resolvePortalView(client.portalView),

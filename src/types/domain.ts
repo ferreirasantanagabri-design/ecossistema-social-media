@@ -8,6 +8,8 @@ export interface OnboardingItem { label: string; done: boolean }
 export interface ClientMeta {
   contact?: string; whatsapp?: string; email?: string; objectives?: string; audience?: string;
   briefing?: string; brandColors?: string; brandFonts?: string; logoUrl?: string;
+  /** Cor de fundo da logo (hex). Ausente/'transparent' = 100% transparente (padrão). */
+  logoBg?: string;
   references?: string; notesText?: string; demoKey?: string; onboarding?: OnboardingItem[];
   portalView?: Partial<PortalView>;
 }
@@ -71,7 +73,7 @@ export interface PortalCapture {
   startTime?: string | null; endTime?: string | null;
   location?: string | null; agenda?: string | null;
 }
-export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[]; scripts?: PortalScript[]; captures?: PortalCapture[] }
+export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; logoBg?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[]; scripts?: PortalScript[]; captures?: PortalCapture[] }
 export const AUTOMATION_TRIGGERS = [
   { value: 'post_created', label: 'Um post for criado' },
   { value: 'post_status_changed', label: 'Um post mudar de etapa' },
@@ -86,3 +88,8 @@ export const AUTOMATION_ACTIONS = [
   { value: 'add_checklist', label: 'Adicionar tarefa ao checklist do post' },
   { value: 'notify_panel', label: 'Destacar alerta no painel' },
 ] as const;
+
+/** Cor de fundo da logo válida (hex) ou null = transparente. */
+export function validLogoBg(raw?: string | null): string | null {
+  return raw && /^#[0-9a-fA-F]{6}$/.test(raw) ? raw.toLowerCase() : null;
+}

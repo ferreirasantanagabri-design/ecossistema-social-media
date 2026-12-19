@@ -438,11 +438,11 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
 }
 
 export default function PostPreview({
-  post, clientName, handle, color, pin, pins, pinMode, onPin, onPinRemove, dateLabel, avatarUrl,
+  post, clientName, handle, color, pin, pins, pinMode, onPin, onPinRemove, dateLabel, avatarUrl, avatarBg,
   variant = 'manager', pagesOverride, fullscreenActions,
 }: {
   post: Post; clientName: string; handle?: string | null; color: string;
-  dateLabel?: string; avatarUrl?: string | null;
+  dateLabel?: string; avatarUrl?: string | null; avatarBg?: string | null;
   pin?: { x: number; y: number } | null;
   /* page: página onde o ponto foi marcado — ele só aparece nela.
      label: número exibido; id+removable: ponto novo do cliente, que
@@ -823,7 +823,7 @@ export default function PostPreview({
   const avatar = (className = 'avatar') => (
     <span className={`${className}${avatarUrl ? ' has-logo' : ''}`}
       style={avatarUrl ? undefined : { background: color }}>
-      {avatarUrl ? <ClientLogo src={avatarUrl} /> : clientName.slice(0, 1).toUpperCase()}
+      {avatarUrl ? <ClientLogo src={avatarUrl} bg={avatarBg} /> : clientName.slice(0, 1).toUpperCase()}
     </span>
   );
   const captionText = [post.caption, isStories ? '' : post.hashtags].filter(Boolean).join('\n');

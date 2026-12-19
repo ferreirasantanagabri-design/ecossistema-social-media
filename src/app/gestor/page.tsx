@@ -49,7 +49,7 @@ import { ColorControl, DateControl, MonthControl, MultiSelectControl, SelectCont
 import { joinNetworks, networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/lib/networks';
 import {
   AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, CLIENT_STAGES, DEFAULT_ONBOARDING, FORMATS, NETWORKS,
-  POST_STATUSES, parseClientMeta, resolvePortalView, serializeClientMeta, type PortalView,
+  POST_STATUSES, parseClientMeta, validLogoBg, resolvePortalView, serializeClientMeta, type PortalView,
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
@@ -110,7 +110,7 @@ function initials(name: string): string {
 function clientOption(c: Client) {
   return {
     value: c.id, label: c.name, color: c.color, hint: c.handle ?? undefined,
-    logoUrl: parseClientMeta(c.notes).logoUrl, avatarText: initials(c.name),
+    logoUrl: parseClientMeta(c.notes).logoUrl, logoBg: parseClientMeta(c.notes).logoBg, avatarText: initials(c.name),
   };
 }
 function brandHexes(meta: ClientMeta, fallback: string): string[] {
@@ -408,6 +408,7 @@ function PostEditor({ post, initialDate, clients, focusClient, scripts, busy, on
   const previewClient = clients.find((c) => c.id === draft.clientId) ?? null;
   const previewColor = previewClient?.color ?? '#11114e';
   const previewLogo = previewClient ? parseClientMeta(previewClient.notes).logoUrl : undefined;
+  const previewLogoBg = previewClient ? parseClientMeta(previewClient.notes).logoBg : undefined;
   const draftMedia = resolvePostMedia(draft.mediaUrl, null, draft.pages);
   const effectivePages = draftMedia.totalPages;
   function handleMediaUrl(value: string) {
@@ -602,7 +603,7 @@ function PostEditor({ post, initialDate, clients, focusClient, scripts, busy, on
           clientName={previewClient?.name ?? 'Cliente'}
           handle={previewClient?.handle}
           color={previewColor}
-          avatarUrl={previewLogo} />
+          avatarUrl={previewLogo} avatarBg={previewLogoBg} />
         <p className="muted small" style={{ textAlign: 'center', margin: 0 }}>
           Atualiza conforme você digita — sem precisar salvar.
         </p>
@@ -2240,7 +2241,7 @@ export default function GestorPage() {
                   {focusClient
                     ? (focusMeta?.logoUrl
                       // eslint-disable-next-line @next/next/no-img-element
-                      ? <ClientLogo src={focusMeta.logoUrl} /> : initials(focusClient.name))
+                      ? <ClientLogo src={focusMeta.logoUrl} bg={focusMeta.logoBg} /> : initials(focusClient.name))
                     : <Icon name="briefcase" size={17} />}
                 </span>
                 <span>
@@ -2282,7 +2283,7 @@ export default function GestorPage() {
                           <button key={c.id} type="button"
                             onClick={() => { setFocusId(c.id); setFocusOpen(false); setFocusSearch(''); }}>
                             <span className={`avatar small${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: c.color }}>
-                              {meta.logoUrl ? <ClientLogo src={meta.logoUrl} /> : initials(c.name)}
+                              {meta.logoUrl ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} /> : initials(c.name)}
                             </span>
                             <span className="grow"><strong style={{ fontSize: 14 }}>{c.name}</strong>
                               <small>{[c.handle, c.niche].filter(Boolean).join(' · ') || 'Cliente ativo'}</small></span>
@@ -2725,7 +2726,7 @@ export default function GestorPage() {
                               <button type="button" className="health-main"
                                 onClick={() => { setFocusId(h.client.id); setView('planejamento'); }}>
                                 <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: h.client.color }}>
-                                  {meta.logoUrl ? <ClientLogo src={meta.logoUrl} /> : initials(h.client.name)}
+                                  {meta.logoUrl ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} /> : initials(h.client.name)}
                                 </span>
                                 <span className="grow">
                                   <strong style={{ fontSize: 14 }}>
@@ -2854,7 +2855,7 @@ export default function GestorPage() {
                     <article key={client.id} className={`client-card registry-card ${focusId === client.id ? 'selected' : ''}`}>
                       <header>
                         <span className={`avatar large${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: client.color }}>
-                          {meta.logoUrl ? <ClientLogo src={meta.logoUrl} /> : initials(client.name)}
+                          {meta.logoUrl ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} /> : initials(client.name)}
                         </span>
                         <div className="grow">
                           <strong style={{ fontSize: 16 }}>{client.name}</strong>
@@ -2939,7 +2940,7 @@ export default function GestorPage() {
                               onPointerDown={(e) => startDrag(e, 'client', client.id, client.name, stage)}>
                               <header>
                                 <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: client.color }}>
-                                  {meta.logoUrl ? <ClientLogo src={meta.logoUrl} /> : initials(client.name)}
+                                  {meta.logoUrl ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} /> : initials(client.name)}
                                 </span>
                                 <div className="grow"><strong style={{ fontSize: 14 }}>{client.name}</strong>
                                   <small>{client.handle || ''}{client.niche ? ` · ${client.niche}` : ''}</small></div>
@@ -3353,7 +3354,7 @@ export default function GestorPage() {
                           {(() => { const qLogo = parseClientMeta(client?.notes ?? null).logoUrl; return (
                           <span className={`avatar small${qLogo ? ' has-logo' : ''}`}
                             style={qLogo ? undefined : { background: client?.color ?? '#11114e' }}>
-                            {qLogo ? <ClientLogo src={qLogo} /> : initials(client?.name ?? 'C')}
+                            {qLogo ? <ClientLogo src={qLogo} bg={parseClientMeta(client?.notes ?? null).logoBg} /> : initials(client?.name ?? 'C')}
                           </span>); })()}
                           <span className="grow"><strong style={{ fontSize: 14 }}>{post.title}</strong>
                             <small>{client?.name} · {networkLabel(post.network)} · {post.format}</small></span>
@@ -3385,7 +3386,7 @@ export default function GestorPage() {
                       clientName={clientById(selectedApproval.client_id)?.name ?? 'Cliente'}
                       handle={clientById(selectedApproval.client_id)?.handle}
                       color={clientById(selectedApproval.client_id)?.color ?? '#11114e'}
-                      avatarUrl={parseClientMeta(clientById(selectedApproval.client_id)?.notes ?? null).logoUrl}
+                      avatarUrl={parseClientMeta(clientById(selectedApproval.client_id)?.notes ?? null).logoUrl} avatarBg={parseClientMeta(clientById(selectedApproval.client_id)?.notes ?? null).logoBg}
                       pins={comments.filter((c) => c.post_id === selectedApproval.id)
                         .flatMap((c) => commentPins(c.body, c.pin_x, c.pin_y)
                           .map((pin) => ({ ...pin, resolved: c.resolved })))
@@ -4294,7 +4295,7 @@ export default function GestorPage() {
                   <button key={c.id} type="button" className="link-picker-row" disabled={busy}
                     onClick={() => { setLinkPickerOpen(false); openLinkModal(c); }}>
                     <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: c.color }}>
-                      {meta.logoUrl ? <ClientLogo src={meta.logoUrl} /> : initials(c.name)}
+                      {meta.logoUrl ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} /> : initials(c.name)}
                     </span>
                     <span className="grow">
                       <strong style={{ fontSize: 15 }}>{c.name}</strong>
@@ -4467,7 +4468,8 @@ export default function GestorPage() {
                     ...meta, contact: get('contact'), whatsapp: get('whatsapp'), email: get('email'),
                     objectives: get('objectives'), audience: get('audience'), briefing: get('briefing'),
                     brandColors: get('brandColors'), brandFonts: get('brandFonts'),
-                    logoUrl: get('logoUrl'), references: get('references'), notesText: get('notesText'),
+                    logoUrl: get('logoUrl'),
+                    logoBg: validLogoBg(get('logoBg')) ?? undefined, references: get('references'), notesText: get('notesText'),
                     onboarding: meta.onboarding?.length ? meta.onboarding : DEFAULT_ONBOARDING,
                   }),
                 });
@@ -4511,7 +4513,7 @@ export default function GestorPage() {
                 </div>
                 <div className="row">
                   <label>Persona<input name="persona" defaultValue={client?.persona ?? ''} /></label>
-                  <LogoField key={client?.id ?? 'novo'} initialValue={meta.logoUrl ?? ''} />
+                  <LogoField key={client?.id ?? 'novo'} initialValue={meta.logoUrl ?? ''} initialBg={meta.logoBg} />
                   <label>Referências<input name="references" defaultValue={meta.references ?? ''} placeholder="Perfis e links de inspiração" /></label>
                 </div>
               </div>
@@ -4827,7 +4829,7 @@ export default function GestorPage() {
                   {(() => { const lLogo = parseClientMeta(client.notes).logoUrl; return (
                   <span className={`avatar${lLogo ? ' has-logo' : ''}`}
                     style={lLogo ? undefined : { background: client.color }}>
-                    {lLogo ? <ClientLogo src={lLogo} /> : initials(client.name)}
+                    {lLogo ? <ClientLogo src={lLogo} bg={parseClientMeta(client.notes).logoBg} /> : initials(client.name)}
                   </span>); })()}
                   <div className="grow"><strong style={{ fontSize: 14 }}>{client.name}</strong>
                     <small>{client.handle || client.niche || 'Cliente'} · {pending.length} conteúdo(s) selecionado(s) neste link</small></div>
@@ -4899,7 +4901,7 @@ export default function GestorPage() {
             clientName={clientById(previewPost.client_id)?.name ?? 'Cliente'}
             handle={clientById(previewPost.client_id)?.handle}
             color={clientById(previewPost.client_id)?.color ?? '#11114e'}
-            avatarUrl={parseClientMeta(clientById(previewPost.client_id)?.notes ?? null).logoUrl}
+            avatarUrl={parseClientMeta(clientById(previewPost.client_id)?.notes ?? null).logoUrl} avatarBg={parseClientMeta(clientById(previewPost.client_id)?.notes ?? null).logoBg}
             pins={comments.filter((c) => c.post_id === previewPost.id)
               .flatMap((c) => commentPins(c.body, c.pin_x, c.pin_y)
                 .map((pin) => ({ ...pin, resolved: c.resolved })))

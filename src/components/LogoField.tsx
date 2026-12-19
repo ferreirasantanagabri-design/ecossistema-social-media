@@ -3,13 +3,18 @@
 import { useRef, useState } from 'react';
 import Icon from '@/components/icons';
 import ClientLogo from '@/components/ClientLogo';
+import { ColorControl } from '@/components/controls';
+import { validLogoBg } from '@/types/domain';
 import { StorageSetupError, formatBytes, uploadLogo } from '@/services/storage';
 
 /** Logo do cliente: URL ou upload do aparelho, com fundo transparente
  *  preservado (PNG/WebP/SVG). Preview sobre xadrez para ver a
  *  transparência; no sistema a logo aparece sem moldura/tile. */
-export default function LogoField({ initialValue }: { initialValue: string }) {
+export default function LogoField({ initialValue, initialBg }: { initialValue: string; initialBg?: string }) {
   const [value, setValue] = useState(initialValue);
+  /* Cor de fundo da logo: null = 100% transparente (padrão). */
+  const [bg, setBg] = useState<string | null>(validLogoBg(initialBg));
+  const [lastBg, setLastBg] = useState(validLogoBg(initialBg) ?? '#11114e');
   const [stage, setStage] = useState<'' | 'comprimindo' | 'enviando'>('');
   const [info, setInfo] = useState('');
   const [error, setError] = useState('');
@@ -62,6 +67,22 @@ export default function LogoField({ initialValue }: { initialValue: string }) {
     }
   }
 
+  async function pickBgWithEyedropper() {
+    const EyeDropperCtor = (window as unknown as {
+      EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> };
+    }).EyeDropper;
+    if (!EyeDropperCtor) {
+      setError('Conta-gotas não disponível neste navegador — escolha a cor nas amostras ou digite o HEX.');
+      return;
+    }
+    try {
+      const result = await new EyeDropperCtor().open();
+      if (/^#[0-9a-fA-F]{6}$/.test(result.sRGBHex)) {
+        setBg(result.sRGBHex.toLowerCase()); setLastBg(result.sRGBHex.toLowerCase()); setError('');
+      }
+    } catch { /* cancelou */ }
+  }
+
   async function handleFile(file: File | undefined) {
     if (!file) return;
     setError(''); setInfo(''); setNeedsSetup(false);
@@ -85,7 +106,7 @@ export default function LogoField({ initialValue }: { initialValue: string }) {
       <div className="logo-field-row">
         <span className="logo-preview">
           {value && !broken
-            ? <ClientLogo src={value} imgRef={previewImgRef}
+            ? <ClientLogo src={value} bg={bg} imgRef={previewImgRef}
                 title="Toque num ponto da logo pra pegar a cor dela"
                 onClick={sampleColor}
                 onError={() => setBroken(true)} onLoad={() => setBroken(false)} />
@@ -111,6 +132,23 @@ export default function LogoField({ initialValue }: { initialValue: string }) {
                 onClick={() => { setValue(''); setInfo(''); setError(''); }}>
                 Remover logo
               </button>
+            ) : null}
+          </div>
+          <div className="logo-bg-row">
+            <input type="hidden" name="logoBg" value={bg ?? 'transparent'} />
+            <span className="muted small"><strong>Cor de fundo da logo:</strong></span>
+            <button type="button" className={`button small${bg ? ' ghost' : ''}`}
+              aria-pressed={!bg} onClick={() => setBg(null)}>Transparente</button>
+            <button type="button" className={`button small${bg ? '' : ' ghost'}`}
+              aria-pressed={!!bg} onClick={() => setBg(lastBg)}>Com cor</button>
+            {bg ? (
+              <>
+                <ColorControl ariaLabel="Cor de fundo da logo" value={bg}
+                  onChange={(next) => { setBg(next); setLastBg(next); }} />
+                <button type="button" className="button ghost small" onClick={pickBgWithEyedropper}>
+                  <Icon name="pipette" size={15} /> Conta-gotas
+                </button>
+              </>
             ) : null}
           </div>
           <span className="muted small">
