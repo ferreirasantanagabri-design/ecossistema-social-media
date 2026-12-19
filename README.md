@@ -869,3 +869,11 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
   borda). A imagem é ampliada 4% dentro do recorte de 25%, então a
   franja clara da borda do arquivo fica fora do recorte — só a logo
   limpa, sem halo/placa, no claro e no escuro.
+- **Logo do cliente sem linha — erosão forte (19/12, 2º print)** — a
+  linha clara ainda seguia os arcos dos cantos da West Garden: o
+  arquivo tem a forma escura arredondada sobre fundo claro, então o
+  branco avança pela diagonal além da franja e o scale(1.04) não
+  alcançava. Agora a imagem é ampliada 16% dentro do recorte de raio
+  27% (erosão de ~7% por borda), em toda exibição. Provado com mocks
+  de borda branca de 4%, forma raio 35% sobre branco e contorno claro
+  desenhado: zero linha em 32–96px, claro/escuro, texto preservado.

@@ -3468,3 +3468,36 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   object-fit:contain;background:transparent!important;
   border:0!important;outline:0!important;box-shadow:none!important;
   border-radius:25%!important;transform:scale(1.04)}
+
+/* =====================================================================
+   LOGO DO CLIENTE SEM LINHA — EROSÃO FORTE (19/12, 2º print West
+   Garden): a linha clara AINDA aparecia só ao longo dos arcos dos
+   cantos (retas limpas) — assinatura de arquivo cuja forma escura já
+   nasce arredondada sobre fundo branco/claro (ou com contorno claro
+   desenhado): nos cantos, o branco avança pra dentro ao longo da
+   diagonal muito além da franja de antialiasing, e scale(1.04)
+   (erosão de ~2% por lado) não alcançava. Nenhum container desenha
+   contorno (border/outline/box-shadow zerados acima; o ring branco
+   do rail TikTok já era removido no has-logo). Correção: erosão de
+   verdade — imagem ampliada 16% dentro do recorte (corta ~7% de
+   cada borda do arquivo, onde mora o branco dos cantos) e raio do
+   recorte de 27%, que aprofunda o corte na diagonal. Testado com
+   mocks de borda branca larga (4%), forma arredondada raio 35%
+   sobre branco e contorno claro desenhado: zero linha em 32–96px,
+   claro/escuro, com o texto da logo (a ~8% da borda) preservado.
+   Logo transparente segue sem placa; iniciais acompanham o raio. */
+.avatar,.avatar.large,.avatar.small,.avatar.square,.avatar.round,
+.focus-pill .focus-avatar,.portal-head .avatar,.phone-head .avatar,
+.control-avatar,.control-avatar.small,.stories-avatar,
+.rail-avatar .avatar,.net-channel-row .avatar,.doc-card .avatar{
+  border-radius:27%}
+.avatar.has-logo,.focus-pill .focus-avatar.has-logo,
+.portal-head .avatar.has-logo,.control-avatar.has-logo,
+.stories-avatar.has-logo,.rail-avatar .avatar.has-logo,
+.phone-head .avatar.has-logo,.net-channel-row .avatar.has-logo,
+.doc-card .avatar.has-logo,.logo-preview{
+  border-radius:27%!important}
+.avatar.has-logo img,.focus-pill .focus-avatar.has-logo img,
+.control-avatar.has-logo img,.stories-avatar.has-logo img,
+.logo-preview img{
+  border-radius:27%!important;transform:scale(1.16)}
