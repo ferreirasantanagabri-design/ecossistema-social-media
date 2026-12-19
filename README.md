@@ -861,3 +861,11 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
   tile novo; logo transparente continua sem placa (só o recorte da
   imagem arredonda) e as iniciais sem logo acompanham o mesmo raio.
   Kaules intocada.
+- **Logo do cliente sem linha em volta (19/12)** — removida a linha
+  branca/clara ao redor da logo arredondada (print West Garden): sem
+  border/outline/box-shadow/fundo de container em nenhuma exibição
+  (portal, mockups/Stories, Cliente em foco, seletores, Clientes/CRM,
+  fila/modal, Início/captação e preview no cadastro, que perdeu a
+  borda). A imagem é ampliada 4% dentro do recorte de 25%, então a
+  franja clara da borda do arquivo fica fora do recorte — só a logo
+  limpa, sem halo/placa, no claro e no escuro.

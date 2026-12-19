@@ -3437,3 +3437,34 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   width:100%;height:100%;object-fit:contain;border-radius:25%!important}
 .logo-preview{border-radius:25%}
 .logo-preview img{border-radius:25%}
+
+/* =====================================================================
+   LOGO DO CLIENTE SEM LINHA EM VOLTA (19/12, print West Garden): nada
+   de linha branca/clara ao redor da logo arredondada — sem border,
+   outline, box-shadow/ring nem fundo de container vazando nos cantos,
+   em nenhuma exibição (portal, mockups/Stories, Cliente em foco,
+   seletores, Clientes/CRM, fila/modal, Início/captação, cadastro).
+   A imagem é ampliada 4% dentro do recorte arredondado do container:
+   a franja clara de antialiasing da borda do arquivo (que aparecia
+   como linha branca no tema escuro) fica fora do recorte, sem criar
+   placa/halo e sem cortar o desenho interno da logo. */
+.avatar.has-logo,.focus-pill .focus-avatar.has-logo,
+.portal-head .avatar.has-logo,.control-avatar.has-logo,
+.stories-avatar.has-logo,.rail-avatar .avatar.has-logo,
+.phone-head .avatar.has-logo,.net-channel-row .avatar.has-logo,
+.doc-card .avatar.has-logo,.logo-preview{
+  background-color:transparent;border:0!important;outline:0!important;
+  box-shadow:none!important;padding:0!important;
+  border-radius:25%!important;overflow:hidden}
+.avatar.has-logo,.focus-pill .focus-avatar.has-logo,
+.portal-head .avatar.has-logo,.control-avatar.has-logo,
+.stories-avatar.has-logo,.rail-avatar .avatar.has-logo,
+.phone-head .avatar.has-logo,.net-channel-row .avatar.has-logo,
+.doc-card .avatar.has-logo{background:transparent!important}
+.avatar.has-logo img,.focus-pill .focus-avatar.has-logo img,
+.control-avatar.has-logo img,.stories-avatar.has-logo img,
+.logo-preview img{
+  display:block;width:100%;height:100%;max-width:none;max-height:none;
+  object-fit:contain;background:transparent!important;
+  border:0!important;outline:0!important;box-shadow:none!important;
+  border-radius:25%!important;transform:scale(1.04)}
