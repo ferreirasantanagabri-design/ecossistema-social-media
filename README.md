@@ -852,3 +852,12 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
   excluir, foco escondendo outro cliente, lista/semana/mês, portal
   desktop/mobile com e sem o check, observação interna fora do
   portal, overflow 0 em 1440/390.
+- **Logo do cliente com cantos arredondados (19/12)** — logo quadrada
+  (ex.: West Garden, fundo verde escuro) não aparece mais com cantos
+  retos/quebradões: raio proporcional elegante de 25% do tamanho
+  (squircle suave) em toda exibição — banner do portal, avatar dos
+  mockups/Stories, Cliente em foco, seletores, Clientes/CRM, fila/modal
+  Gerar Link, Início/captação e preview no cadastro. Sem moldura/borda/
+  tile novo; logo transparente continua sem placa (só o recorte da
+  imagem arredonda) e as iniciais sem logo acompanham o mesmo raio.
+  Kaules intocada.

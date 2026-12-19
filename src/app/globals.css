@@ -3413,3 +3413,27 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 [data-theme="dark"] .portal-capture .capture-when{color:#fbbf24}
 .cal-approved-row.capture-row-portal{border:1.5px solid #d9770655;
   background:linear-gradient(90deg,#d9770614,var(--surface) 60%)}
+
+/* =====================================================================
+   LOGO DO CLIENTE COM CANTOS ARREDONDADOS ELEGANTES (19/12, print West
+   Garden): raio proporcional de 25% do tamanho (squircle suave) em TODA
+   exibição — banner do portal, avatar dos mockups/Stories, Cliente em
+   foco, seletores, Clientes/CRM, fila/modal Gerar Link, Início/captação.
+   Sem moldura/borda/tile novo; logo transparente continua sem placa (o
+   fundo segue transparente, só o recorte da imagem arredonda) e as
+   iniciais sem logo acompanham o mesmo raio. Kaules intocada. */
+.avatar,.avatar.large,.avatar.small,.avatar.square,.avatar.round,
+.focus-pill .focus-avatar,.portal-head .avatar,.phone-head .avatar,
+.control-avatar,.control-avatar.small,.stories-avatar,
+.rail-avatar .avatar,.net-channel-row .avatar,.doc-card .avatar{
+  border-radius:25%}
+.avatar.has-logo,.focus-pill .focus-avatar.has-logo,
+.portal-head .avatar.has-logo,.control-avatar.has-logo,
+.stories-avatar.has-logo,.rail-avatar .avatar.has-logo{
+  background:transparent!important;border:0!important;
+  border-radius:25%!important;overflow:hidden;box-shadow:none}
+.avatar.has-logo img,.focus-pill .focus-avatar.has-logo img,
+.control-avatar.has-logo img,.stories-avatar.has-logo img{
+  width:100%;height:100%;object-fit:contain;border-radius:25%!important}
+.logo-preview{border-radius:25%}
+.logo-preview img{border-radius:25%}
