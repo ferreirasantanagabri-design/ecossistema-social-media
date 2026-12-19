@@ -1,19 +1,22 @@
 'use client';
 
-/* Logo do cliente com tratamento POR LOGO (19/12): transparente/
-   circular/irregular aparece intacta (contain, sem escala/recorte);
-   só logo COM FUNDO opaco ganha cantos arredondados, com escala
-   calibrada na própria imagem pra não sobrar linha branca nas
-   bordas. Detecção via canvas, cacheada por URL (memória +
-   localStorage). Sem leitura possível (CORS), fallback conservador:
-   arredondar sem ampliar — o recorte de raio 25% contém o círculo
-   inscrito, então logo circular não distorce. */
+/* Logo do cliente no modelo do Gabriel (19/12): a MOLDURA é a
+   primeira camada, a principal; a foto/logo fica na segunda camada,
+   encaixada naturalmente dentro da moldura (cover, centrada, sem
+   escala de erosão, sem distorção). Só logo COM FUNDO opaco ganha
+   moldura de cantos arredondados — o raio da moldura é calibrado
+   pela detecção (canvas + cache por URL) pra casar/superar a curva
+   da forma do arquivo e o branco dos cantos ficar fora da moldura,
+   sem linha. Transparente/circular/irregular (Big): sem moldura,
+   exibição original intacta. Sem leitura possível (CORS), moldura
+   padrão de raio 25% sem tocar na foto — o círculo inscrito cabe
+   nela, então logo circular não distorce. */
 
 import { useEffect, useState, type CSSProperties, type RefObject } from 'react';
 import { analyzeLogoPixels, PLAIN_LOGO, type LogoShape } from '@/lib/logoShape';
 
 const memoryCache = new Map<string, Promise<LogoShape>>();
-const STORAGE_KEY = 'ecossistema:logo-shape:v1';
+const STORAGE_KEY = 'ecossistema:logo-shape:v2';
 
 function readStored(src: string): LogoShape | null {
   try {
@@ -63,7 +66,7 @@ function detect(src: string): Promise<LogoShape> {
         resolve(shape);
       } catch {
         /* CORS/leitura bloqueada: arredondar sem ampliar (não distorce) */
-        resolve({ mode: 'bg', scale: 1, radius: 0.25, ar: (probe.naturalWidth || 1) / (probe.naturalHeight || 1) });
+        resolve({ mode: 'bg', radius: 0.25, ar: (probe.naturalWidth || 1) / (probe.naturalHeight || 1) });
       }
     };
     probe.onerror = () => resolve(PLAIN_LOGO);
@@ -93,12 +96,11 @@ export default function ClientLogo({ src, imgRef, onClick, onError, onLoad, titl
   const mode = shape?.mode ?? 'plain';
   const style = {
     '--logo-ar': String(shape?.ar ?? 1),
-    '--logo-scale': String(shape?.scale ?? 1),
     '--logo-radius': `${Math.round((shape?.radius ?? 0.25) * 100)}%`,
   } as CSSProperties;
   return (
     <span className={`client-logo logo-${mode}`} style={style} data-logo-mode={mode}>
-      <span className="client-logo-clip">
+      <span className="client-logo-frame">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img ref={imgRef} src={src} alt="" title={title}
           onClick={onClick} onError={onError} onLoad={onLoad} />

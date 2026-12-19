@@ -3415,13 +3415,16 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   background:linear-gradient(90deg,#d9770614,var(--surface) 60%)}
 
 /* =====================================================================
-   LOGO DO CLIENTE POR LOGO (19/12, prints West Garden × Big): regra do
-   Gabriel — SÓ imagem COM FUNDO ganha cantos arredondados; logo
-   transparente/circular/irregular fica INTACTA (contain, sem escala,
-   sem recorte — a erosão global anterior distorceu a Big). Logo com
-   fundo: recorte arredondado elegante (raio 25%) e escala calibrada
-   na própria imagem (ClientLogo/logoShape) pra não sobrar linha
-   branca nas bordas. Sem border/outline/box-shadow/fundo em volta. */
+   LOGO DO CLIENTE — MOLDURA PRIMEIRO (19/12, modelo do Gabriel):
+   a MOLDURA é a primeira camada, a principal; a foto/logo fica na
+   segunda camada, encaixada naturalmente dentro da moldura (cover,
+   centrada, sem escala de erosão, sem distorção — nada de adaptar a
+   imagem). SÓ imagem COM FUNDO ganha moldura de cantos arredondados;
+   o raio da moldura é calibrado (ClientLogo/logoShape) pra casar/
+   superar levemente a curva da forma do arquivo, e o branco dos
+   cantos fica fora da moldura, sem linha. Transparente/circular/
+   irregular (Big): sem moldura, exibição original intacta.
+   Sem border/outline/box-shadow/fundo em volta. */
 .avatar,.avatar.large,.avatar.small,.avatar.square,.avatar.round,
 .focus-pill .focus-avatar,.portal-head .avatar,.phone-head .avatar,
 .control-avatar,.control-avatar.small,.stories-avatar,
@@ -3437,19 +3440,27 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   overflow:visible}
 .client-logo{display:grid;place-items:center;width:100%;height:100%;
   background:transparent;border:0;outline:0;box-shadow:none}
-.client-logo-clip{display:block;background:transparent;border:0;outline:0;
-  box-shadow:none;width:min(100%,calc(var(--logo-ar,1)*100%));
+/* 1ª camada: a moldura (principal). 2ª camada: a foto dentro dela. */
+.client-logo-frame{position:relative;display:block;background:transparent;
+  border:0;outline:0;box-shadow:none;isolation:isolate;
+  width:min(100%,calc(var(--logo-ar,1)*100%));
   aspect-ratio:var(--logo-ar,1);max-height:100%}
-.client-logo img{display:block;width:100%;height:100%;max-width:none;
-  max-height:none;object-fit:contain;background:transparent!important;
+.client-logo img{position:absolute;inset:0;display:block;width:100%;
+  height:100%;max-width:none;max-height:none;object-fit:contain;
+  object-position:center;background:transparent!important;
   border:0!important;outline:0!important;box-shadow:none!important;
-  border-radius:0!important;transform:none}
-/* com fundo opaco: cantos arredondados + escala só dessa logo */
-.client-logo.logo-bg .client-logo-clip{overflow:hidden;border-radius:var(--logo-radius,25%)}
-.client-logo.logo-bg img{object-fit:fill;transform:scale(var(--logo-scale,1))}
+  border-radius:0!important;transform:none!important}
+/* com fundo opaco: a moldura arredonda e mascara; a foto só encaixa
+   atrás dela, preenchendo naturalmente (cover), sem escala. */
+.client-logo.logo-bg .client-logo-frame{overflow:hidden;
+  border-radius:var(--logo-radius,25%)}
+.client-logo.logo-bg img{object-fit:cover}
 /* Stories: avatar absoluto como antes, logo dentro sem distorcer */
 .stories-avatar .client-logo{position:absolute;inset:0}
-.stories-avatar img{position:static}
-/* cadastro: preview sobre xadrez mantém a leitura da transparência */
+.stories-avatar img{position:absolute}
+/* cadastro: xadrez só pra transparente de verdade; logo com fundo
+   encaixa na moldura preenchendo o preview, sem xadrez nos cantos */
 .logo-preview{border-radius:25%}
 .logo-preview .client-logo{width:100%;height:100%}
+.logo-preview:has(.client-logo.logo-bg){padding:0;border:0;
+  background:transparent}

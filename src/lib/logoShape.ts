@@ -1,23 +1,23 @@
 /* Forma da logo do cliente (19/12, prints West Garden × Big):
-   regra do Gabriel — SÓ imagem COM FUNDO ganha cantos arredondados;
-   logo transparente/circular/irregular fica intacta, sem escala nem
-   recorte (a erosão global anterior distorceu a Big). E logo com
-   fundo não pode mostrar linha branca nas bordas: quando o arquivo
-   nasce arredondado sobre branco, o branco avança nos cantos — a
-   escala é calibrada SÓ pra essa logo, o mínimo pra linha sumir. */
+   modelo do Gabriel — a MOLDURA é a primeira camada, a principal;
+   a foto/logo fica na segunda camada, encaixada naturalmente dentro
+   da moldura, sem adaptar/deformar a imagem. SÓ imagem COM FUNDO
+   ganha moldura de cantos arredondados; transparente/circular/
+   irregular fica intacta, sem moldura. Quando o arquivo com fundo
+   nasce arredondado sobre branco, o branco dos cantos fica fora da
+   moldura: a detecção calibra o RAIO DA MOLDURA (casando/superando
+   levemente a curva da forma do arquivo), nunca escala a foto. */
 
 export type LogoShape = {
   /** 'plain' = exibição original intacta; 'bg' = fundo opaco, arredondar */
   mode: 'plain' | 'bg';
-  /** ampliação dentro do recorte (1 = nenhuma) */
-  scale: number;
-  /** raio do recorte arredondado (fração do tamanho) */
+  /** raio da moldura arredondada (fração do tamanho) */
   radius: number;
   /** proporção largura/altura do arquivo */
   ar: number;
 };
 
-export const PLAIN_LOGO: LogoShape = { mode: 'plain', scale: 1, radius: 0.25, ar: 1 };
+export const PLAIN_LOGO: LogoShape = { mode: 'plain', radius: 0.25, ar: 1 };
 
 type RGB = [number, number, number];
 
@@ -79,7 +79,7 @@ export function analyzeLogoPixels(
     }
   }
   if (borderOpaque / borderTotal < 0.9 || cornerOpaque / cornerTotal < 0.85) {
-    return { mode: 'plain', scale: 1, radius: 0.25, ar };
+    return { mode: 'plain', radius: 0.25, ar };
   }
 
   /* Com fundo: arredondar. Se a cor dos cantos é a mesma do interior
@@ -103,15 +103,13 @@ export function analyzeLogoPixels(
     return [p.r, p.g, p.b] as RGB;
   });
   const innerDiff = innerSamples.reduce((sum, c) => sum + dist(c, cornerColor), 0) / innerSamples.length;
-  if (innerDiff < 60) return { mode: 'bg', scale: 1, radius: 0.25, ar };
+  if (innerDiff < 60) return { mode: 'bg', radius: 0.25, ar };
 
-  /* Branco/claro dos cantos vazando (forma arredondada sobre fundo
-     claro, ou contorno claro): calibrar a MENOR escala em que nenhum
-     pixel da cor do canto aparece dentro do recorte arredondado
-     (raio 25%), olhando só as zonas dos cantos pra não perseguir
-     texto branco do desenho. */
-  let radius = 0.25;
-  const insideClip = (u: number, v: number) => {
+  /* Branco/claro dos cantos (forma arredondada sobre fundo claro):
+     calibrar o raio da MOLDURA pra esse branco ficar fora dela,
+     olhando só o claro conectado aos cantos pra não perseguir texto
+     branco do desenho. A foto não é escalada nem deformada. */
+  const insideFrame = (u: number, v: number, radius: number) => {
     if (u < 0 || u > 1 || v < 0 || v > 1) return false;
     const dx = Math.max(radius - u, u - (1 - radius), 0);
     const dy = Math.max(radius - v, v - (1 - radius), 0);
@@ -139,27 +137,15 @@ export function analyzeLogoPixels(
       queue.push([nx, ny]);
     }
   }
-  if (!fringe.length) return { mode: 'bg', scale: 1, radius: 0.25, ar };
-  /* Calibrar raio + escala juntos: se a forma da logo já nasce bem
-     arredondada sobre o branco, o recorte segue a curva dela (raio
-     maior) em vez de ampliar e cortar o desenho/texto. Custo prefere
-     pouca ampliação e raio perto do padrão elegante de 25%. */
-  let best: { scale: number; radius: number; cost: number } | null = null;
-  for (let radiusTry = 0.25; radiusTry <= 0.501; radiusTry += 0.01) {
-    radius = Math.round(radiusTry * 100) / 100;
-    for (let s = 1; s <= 1.301; s += 0.01) {
-      const visible = fringe.some(([fx, fy]) => insideClip(
-        0.5 + (fx - 0.5) * s,
-        0.5 + (fy - 0.5) * s,
-      ));
-      if (!visible) {
-        const scale = Math.min(1.3, Math.round((s + 0.01) * 100) / 100);
-        const cost = (scale - 1) * 2 + (radius - 0.25) * 0.6;
-        if (!best || cost < best.cost) best = { scale, radius, cost };
-        break;
-      }
+  if (!fringe.length) return { mode: 'bg', radius: 0.25, ar };
+  /* Menor raio de moldura (a partir do padrão elegante de 25%) em
+     que nenhum pixel do branco dos cantos aparece dentro da moldura,
+     + margem pra franja de antialiasing da curva do arquivo. */
+  for (let r = 0.25; r <= 0.501; r += 0.005) {
+    const radius = Math.round(r * 1000) / 1000;
+    if (!fringe.some(([fx, fy]) => insideFrame(fx, fy, radius))) {
+      return { mode: 'bg', radius: Math.min(0.5, Math.round((radius + 0.015) * 1000) / 1000), ar };
     }
   }
-  if (best) return { mode: 'bg', scale: best.scale, radius: best.radius, ar };
-  return { mode: 'bg', scale: 1.3, radius: 0.5, ar };
+  return { mode: 'bg', radius: 0.5, ar };
 }

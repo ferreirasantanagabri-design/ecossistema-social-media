@@ -1,12 +1,16 @@
-# Ecossistema Social Media — pacote externo Next.js + Supabase
-> **Logo do cliente por logo (19/12/2026):** revertida a erosão global
-> que distorcia logo circular (Big). Agora a detecção é por imagem
-> (canvas + cache): transparente/circular/irregular aparece intacta,
-> sem escala nem recorte; só logo com fundo opaco (ex.: West Garden)
-> ganha cantos arredondados, com raio/escala calibrados na própria
-> imagem pra não sobrar linha branca nas bordas nem cortar o desenho.
-> Vale em portal, mockups/Stories, Cliente em foco, seletores,
-> Clientes/CRM, fila/modal e cadastro.
+> **Logo do cliente — moldura primeiro (19/12/2026):** modelo do
+> Gabriel: a MOLDURA é a primeira camada, a principal; a foto/logo
+> fica na segunda camada, encaixada naturalmente dentro da moldura
+> (cover, centrada, sem escala de erosão, sem distorção). Só logo
+> COM FUNDO opaco (ex.: West Garden) ganha moldura de cantos
+> arredondados; a detecção por imagem (canvas + cache) calibra o
+> raio DA MOLDURA pra casar/superar levemente a curva da forma do
+> arquivo, e o branco dos cantos fica fora da moldura, sem linha.
+> Transparente/circular/irregular (Big) fica intacta, sem moldura.
+> No cadastro, xadrez só pra transparente de verdade — logo com
+> fundo preenche o preview sem xadrez vazando nos cantos. Vale em
+> portal, mockups/Stories, Cliente em foco, seletores, Clientes/CRM,
+> fila/modal e cadastro.
 >
 > **Canva mobile otimizado de verdade (16/12/2026, noite):** no celular o
 > preview/portal usa **um único iframe** do Canva por post — trocar de
