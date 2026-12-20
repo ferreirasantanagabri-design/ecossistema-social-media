@@ -49,7 +49,7 @@ import {
 import Icon from '@/components/icons';
 import BrandLogo from '@/components/BrandLogo';
 import {
-  MAX_PAGES, clampPages, mediaTextLines, resolvePostMedia, visibleChecklist, withPostPages,
+  MAX_PAGES, clampPages, mediaTextLines, parsePostPages, resolvePostMedia, visibleChecklist, withPostPages,
 } from '@/lib/media';
 import { ColorControl, DateControl, MonthControl, MultiSelectControl, SelectControl, TimeControl } from '@/components/controls';
 import { joinNetworks, networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/lib/networks';
@@ -388,8 +388,11 @@ function PagesStepper({ value, onChange }: { value: number; onChange: (pages: nu
   );
 }
 
-function PostEditor({ post, initialDate, clients, focusClient, scripts, busy, onClose, onDelete, onSave }: {
-  post?: Post; initialDate?: string; clients: Client[]; focusClient: Client | null;
+function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scripts, busy, onClose, onDelete, onSave }: {
+  post?: Post; initialDate?: string;
+  /** Pré-preenchimento de post novo (ex.: item destrinchado jogado como post). */
+  initialDraft?: Partial<PostDraft>;
+  clients: Client[]; focusClient: Client | null;
   scripts: VideoScript[]; busy: boolean;
   onClose: () => void; onDelete?: () => void; onSave: (draft: PostDraft) => void;
 }) {
@@ -401,11 +404,16 @@ function PostEditor({ post, initialDate, clients, focusClient, scripts, busy, on
     date: initialLocal.slice(0, 10), time: initialLocal.slice(11, 16),
     caption: post?.caption ?? '', hashtags: post?.hashtags ?? '', cta: post?.cta ?? '',
     mediaUrl: post?.media_url ?? '',
-    pages: resolvePostMedia(post?.media_url, post?.checklist).totalPages,
+    /* Sem arte ainda, as páginas gravadas (ex.: slides do destrinche)
+       continuam valendo — não voltam para 1 ao abrir o editor. */
+    pages: Math.max(
+      resolvePostMedia(post?.media_url, post?.checklist).totalPages,
+      parsePostPages(post?.checklist) ?? 1),
     checklist: visibleChecklist(post?.checklist).join('\n'),
     hasScript: Boolean(postScriptId(post?.checklist)),
     scriptId: postScriptId(post?.checklist) ?? '',
     newScriptTitle: '',
+    ...(post ? {} : initialDraft ?? {}),
   });
   const [formError, setFormError] = useState('');
   const set = <K extends keyof PostDraft>(key: K, value: PostDraft[K]) =>
@@ -416,7 +424,9 @@ function PostEditor({ post, initialDate, clients, focusClient, scripts, busy, on
   const previewLogo = previewClient ? parseClientMeta(previewClient.notes).logoUrl : undefined;
   const previewLogoBg = previewClient ? parseClientMeta(previewClient.notes).logoBg : undefined;
   const draftMedia = resolvePostMedia(draft.mediaUrl, null, draft.pages);
-  const effectivePages = draftMedia.totalPages;
+  const effectivePages = draftMedia.kind === 'none' || draftMedia.kind === 'invalid'
+    ? clampPages(draft.pages)
+    : draftMedia.totalPages;
   function handleMediaUrl(value: string) {
     setDraft((d) => {
       const before = resolvePostMedia(d.mediaUrl, null, d.pages);
@@ -886,7 +896,11 @@ export default function GestorPage() {
   const dropRef = useRef<(kind: 'post' | 'client', id: string, target: string) => void>(() => {});
 
   const [clientModal, setClientModal] = useState<null | { client?: Client }>(null);
-  const [postModal, setPostModal] = useState<null | { post?: Post; date?: string }>(null);
+  const [postModal, setPostModal] = useState<null | {
+    post?: Post; date?: string; draft?: Partial<PostDraft>;
+    /** Item destrinchado jogado como post: vínculo gravado só ao salvar. */
+    planningLink?: { planningId: string; itemId: string };
+  }>(null);
   const [assetModal, setAssetModal] = useState<null | { asset?: Asset }>(null);
   const [captureModal, setCaptureModal] = useState<null | { capture?: Capture; date?: string; prefill?: Partial<Capture> }>(null);
   const [metricModal, setMetricModal] = useState<null | { metric?: Metric }>(null);
@@ -1937,6 +1951,111 @@ export default function GestorPage() {
     void run(async () => { await deleteRow('assets', planning.id as string); },
       'Planejamento destrinchado excluído. Posts já gerados continuam no Planejamento.');
   }
+  /* Roteiro preenchido cena a cena a partir do item destrinchado
+     (mesma construção no lote e no "Jogar como post"). */
+  function planningScriptContent(planning: PlanningDoc, item: PlanningItem, clientId: string) {
+    const abertura = item.scenes.find((sc) => /abertura/i.test(sc.label));
+    const encerramento = item.scenes.find((sc) => /encerramento/i.test(sc.label));
+    return serializeScript({
+      ...emptyScript(clientId, 'Reels'),
+      title: `Roteiro — ${item.title}`,
+      sections: [
+        newSection('Objetivo', item.direction || item.approach || ''),
+        newSection('Gancho / Abertura (0–3s)', abertura?.content ?? ''),
+        newSection('Desenvolvimento / Cenas',
+          item.scenes.map((sc) => `${sc.label}: ${sc.content}`).join('\n')),
+        newSection('Fala / Texto na tela',
+          [abertura?.content, encerramento?.content].filter(Boolean).join('\n')),
+        newSection('CTA', ''),
+        newSection('Observações de produção', [
+          item.captureNotes ? `Captação: ${item.captureNotes}` : '',
+          item.priorityLabel ? `Prioridade: ${item.priorityLabel}` : '',
+          item.substitutable ? `Substituível? ${item.substitutable}` : '',
+          item.notes,
+          `Do planejamento destrinchado ${planningTitle(planning)} · Semana ${item.weekNumber}`,
+        ].filter(Boolean).join('\n')),
+      ],
+    });
+  }
+  /* Valores do post nascido de um item destrinchado (lote e individual
+     compartilham: cliente do planejamento, brief completo, páginas,
+     Revisão Interna e nenhuma data inventada). */
+  function planningPostValues(
+    planning: PlanningDoc, item: PlanningItem, scriptId: string | null,
+  ) {
+    return {
+      client_id: planning.clientId,
+      title: item.title,
+      network: 'Instagram',
+      format: postFormatFor(item),
+      status: 'Revisão Interna' as PostStatus,
+      scheduled_at: null,
+      caption: itemBrief(planning, item, clientById(planning.clientId)?.name),
+      hashtags: '', cta: '', media_url: '',
+      checklist: withPostPages(
+        withPostScript(item.checklist.map((c) => c.label), scriptId),
+        item.slides.length || 1),
+    };
+  }
+  /* Associar/trocar o cliente de um planejamento já salvo. Posts já
+     gerados NÃO se movem (ficam no cliente antigo); só os próximos
+     nascem no novo. Se sair do Cliente em foco, avisa sem sumir mudo. */
+  async function changePlanningClient(
+    planning: PlanningDoc, clientId: string,
+  ): Promise<boolean> {
+    if (!planning.id || clientId === planning.clientId) return false;
+    const oldName = clientById(planning.clientId)?.name ?? 'cliente anterior';
+    const newName = clientById(clientId)?.name ?? 'novo cliente';
+    const generated = planning.items.filter(
+      (item) => item.generatedPostId
+        && posts.some((post) => post.id === item.generatedPostId)).length;
+    setBusy(true); setError('');
+    try {
+      const next = { ...structuredClone(planning), clientId };
+      await saveAsset({
+        id: planning.id, client_id: clientId, kind: PLANNING_KIND,
+        title: planningTitle(next), content: serializePlanning(next), url: null,
+      });
+      await load();
+      const outOfFocus = focusId !== 'all' && focusId !== clientId;
+      setMessage(
+        `Planejamento associado a ${newName} (antes: ${oldName}).`
+        + (generated
+          ? ` ${generated} post(s) já gerado(s) continuam em ${oldName}; os próximos nascem em ${newName}.`
+          : '')
+        + (outOfFocus
+          ? ` Ele saiu do recorte do Cliente em foco atual — troque o foco para ${newName} (ou Agência/Geral) para vê-lo.`
+          : ''));
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não consegui trocar o cliente do planejamento.');
+      return false;
+    } finally { setBusy(false); }
+  }
+  /* "Jogar como post": abre o editor existente pré-preenchido a partir
+     do item destrinchado. Nada é criado aqui — post, roteiro e vínculo
+     só nascem ao salvar no editor; fechar sem salvar não deixa fantasma. */
+  function throwPlanningItemAsPost(planning: PlanningDoc, item: PlanningItem) {
+    const values = planningPostValues(planning, item, null);
+    setPostModal({
+      planningLink: planning.id ? { planningId: planning.id, itemId: item.id } : undefined,
+      draft: {
+        clientId: values.client_id,
+        title: values.title,
+        status: values.status,
+        network: values.network,
+        format: values.format,
+        date: '', time: '',
+        caption: values.caption,
+        hashtags: '', cta: '', mediaUrl: '',
+        pages: item.slides.length || 1,
+        checklist: item.checklist.map((c) => c.label).join('\n'),
+        hasScript: item.kind === 'reel',
+        scriptId: '',
+        newScriptTitle: item.kind === 'reel' ? `Roteiro — ${item.title}` : '',
+      },
+    });
+  }
   /* Gera posts reais a partir dos itens destrinchados: Revisão Interna,
      sem data inventada, nada vai ao cliente. Anti-duplicação pelo
      generatedPostId gravado no item (post apagado libera gerar de novo).
@@ -1946,7 +2065,6 @@ export default function GestorPage() {
   ): Promise<boolean> {
     setBusy(true); setError(''); setMessage('');
     const next = structuredClone(planning);
-    const clientName = clientById(planning.clientId)?.name;
     let created = 0; let skipped = 0; const failures: string[] = [];
     try {
       for (const itemId of itemIds) {
@@ -1958,47 +2076,15 @@ export default function GestorPage() {
         try {
           let scriptId: string | null = null;
           if (item.kind === 'reel') {
-            const abertura = item.scenes.find((s) => /abertura/i.test(s.label));
-            const encerramento = item.scenes.find((s) => /encerramento/i.test(s.label));
             const script = await saveAsset({
               client_id: planning.clientId, kind: SCRIPT_KIND,
               title: `Roteiro — ${item.title}`,
-              content: serializeScript({
-                ...emptyScript(planning.clientId, 'Reels'),
-                title: `Roteiro — ${item.title}`,
-                sections: [
-                  newSection('Objetivo', item.direction || item.approach || ''),
-                  newSection('Gancho / Abertura (0–3s)', abertura?.content ?? ''),
-                  newSection('Desenvolvimento / Cenas',
-                    item.scenes.map((s) => `${s.label}: ${s.content}`).join('\n')),
-                  newSection('Fala / Texto na tela',
-                    [abertura?.content, encerramento?.content].filter(Boolean).join('\n')),
-                  newSection('CTA', ''),
-                  newSection('Observações de produção', [
-                    item.captureNotes ? `Captação: ${item.captureNotes}` : '',
-                    item.priorityLabel ? `Prioridade: ${item.priorityLabel}` : '',
-                    item.substitutable ? `Substituível? ${item.substitutable}` : '',
-                    item.notes,
-                  ].filter(Boolean).join('\n')),
-                ],
-              }),
+              content: planningScriptContent(planning, item, planning.clientId),
               url: null,
             });
             scriptId = script.id;
           }
-          const post = await savePost({
-            client_id: planning.clientId,
-            title: item.title,
-            network: 'Instagram',
-            format: postFormatFor(item),
-            status: 'Revisão Interna',
-            scheduled_at: null,
-            caption: itemBrief(planning, item, clientName),
-            hashtags: '', cta: '', media_url: '',
-            checklist: withPostPages(
-              withPostScript(item.checklist.map((c) => c.label), scriptId),
-              item.slides.length || 1),
-          });
+          const post = await savePost(planningPostValues(planning, item, scriptId));
           item.generatedPostId = post.id;
           item.generatedScriptId = scriptId;
           created += 1;
@@ -3262,6 +3348,8 @@ export default function GestorPage() {
                 onSave={savePlanningDoc}
                 onDelete={deletePlanningDoc}
                 onGenerate={generatePlanningContents}
+                onChangeClient={changePlanningClient}
+                onThrowAsPost={throwPlanningItemAsPost}
                 onOpenPost={(post) => setPostModal({ post })}
                 onCreateCapture={openCaptureFromPlanning}
               />
@@ -4742,11 +4830,17 @@ export default function GestorPage() {
 
       {postModal && (
         <Modal wide title={postModal.post ? 'Editar post' : 'Novo post'}
-          subtitle="Editor completo: formato, rede, data, legenda, hashtags, CTA e arte."
+          subtitle={postModal.planningLink
+            ? 'Item do planejamento destrinchado jogado como post: ponha data, hora e status aqui. O post só é criado ao salvar — fechar sem salvar não deixa nada para trás.'
+            : 'Editor completo: formato, rede, data, legenda, hashtags, CTA e arte.'}
           onClose={() => setPostModal(null)}>
           <PostEditor
-            key={postModal.post?.id ?? `novo-${postModal.date ?? ''}`}
+            key={postModal.post?.id
+              ?? (postModal.planningLink
+                ? `destrinchado-${postModal.planningLink.itemId}`
+                : `novo-${postModal.date ?? ''}`)}
             post={postModal.post} initialDate={postModal.date}
+            initialDraft={postModal.draft}
             clients={clients} focusClient={focusClient} scripts={allScripts} busy={busy}
             onClose={() => setPostModal(null)}
             onDelete={postModal.post ? () => {
@@ -4755,7 +4849,17 @@ export default function GestorPage() {
             } : undefined}
             onSave={(draft) => {
               const post = postModal.post;
+              const planningLink = postModal.planningLink;
+              let savedOk = false;
               run(async () => {
+                /* Item destrinchado: roteiro novo nasce preenchido cena a
+                   cena (não o roteiro vazio padrão do editor). */
+                const linkedPlanning = planningLink
+                  ? dataRef.current.assets.map(parsePlanning)
+                    .find((doc) => doc?.id === planningLink.planningId) ?? null
+                  : null;
+                const linkedItem = linkedPlanning?.items
+                  .find((item) => item.id === planningLink?.itemId) ?? null;
                 let scriptId: string | null = null;
                 if (draft.hasScript && isScriptFormat(draft.format)) {
                   if (draft.scriptId) scriptId = draft.scriptId;
@@ -4763,10 +4867,12 @@ export default function GestorPage() {
                     const created = await saveAsset({
                       client_id: draft.clientId, kind: SCRIPT_KIND,
                       title: draft.newScriptTitle.trim() || `Roteiro — ${draft.title.trim()}`,
-                      content: serializeScript({
-                        ...emptyScript(draft.clientId, draft.format),
-                        title: draft.newScriptTitle.trim() || `Roteiro — ${draft.title.trim()}`,
-                      }),
+                      content: linkedPlanning && linkedItem && linkedItem.kind === 'reel'
+                        ? planningScriptContent(linkedPlanning, linkedItem, draft.clientId)
+                        : serializeScript({
+                          ...emptyScript(draft.clientId, draft.format),
+                          title: draft.newScriptTitle.trim() || `Roteiro — ${draft.title.trim()}`,
+                        }),
                       url: null,
                     });
                     scriptId = created.id;
@@ -4781,14 +4887,41 @@ export default function GestorPage() {
                   cta: draft.cta.trim(), media_url: draft.mediaUrl.trim(),
                   checklist: withPostScript(draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean), scriptId),
                 });
+                if (!post && linkedPlanning && linkedItem) {
+                  /* Vínculo anti-duplicação gravado só agora, ao salvar:
+                     o item passa a mostrar "Abrir post" e o lote não duplica. */
+                  const nextPlanning = structuredClone(linkedPlanning);
+                  const target = nextPlanning.items.find((item) => item.id === linkedItem.id);
+                  if (target) {
+                    target.generatedPostId = saved.id;
+                    target.generatedScriptId = scriptId;
+                    await saveAsset({
+                      id: nextPlanning.id, client_id: nextPlanning.clientId,
+                      kind: PLANNING_KIND, title: planningTitle(nextPlanning),
+                      content: serializePlanning(nextPlanning), url: null,
+                    });
+                  }
+                }
+                savedOk = true;
                 if (!post) {
-                  await logActivity('post_created', `Post “${saved.title}” criado`, saved.client_id, saved.id);
+                  await logActivity('post_created',
+                    linkedItem
+                      ? `Post “${saved.title}” jogado do planejamento destrinchado (${planningTitle(linkedPlanning as PlanningDoc)})`
+                      : `Post “${saved.title}” criado`,
+                    saved.client_id, saved.id);
                   const fired = await runAutomations(realAutomations, 'post_created',
                     { clientId: saved.client_id, post: saved, detail: `Post “${saved.title}” criado` });
-                  if (fired.length) return `Post criado. Automação: ${fired.join(', ')}.`;
+                  if (fired.length) {
+                    return linkedItem
+                      ? `Post criado a partir do destrinche. Automação: ${fired.join(', ')}.`
+                      : `Post criado. Automação: ${fired.join(', ')}.`;
+                  }
+                  if (linkedItem) {
+                    return `Post “${saved.title}” criado a partir do planejamento destrinchado (${saved.status}${saved.scheduled_at ? '' : ', sem data'}). O item agora mostra “Abrir post”.`;
+                  }
                 }
                 return post ? 'Post atualizado.' : 'Post criado.';
-              }).then(() => setPostModal(null));
+              }).then(() => { if (savedOk) setPostModal(null); });
             }} />
         </Modal>
       )}

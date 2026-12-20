@@ -62,6 +62,10 @@ export interface PlanningsProps {
   onSave: (planning: PlanningDoc) => Promise<boolean>;
   onDelete: (planning: PlanningDoc) => void;
   onGenerate: (planning: PlanningDoc, itemIds: string[]) => Promise<boolean>;
+  /** Associa/troca o cliente de um planejamento já salvo. */
+  onChangeClient: (planning: PlanningDoc, clientId: string) => Promise<boolean>;
+  /** Joga um item destrinchado como post: abre o editor preenchido. */
+  onThrowAsPost: (planning: PlanningDoc, item: PlanningItem) => void;
   onOpenPost: (post: Post) => void;
   onCreateCapture: (planning: PlanningDoc, item: PlanningItem) => void;
 }
@@ -69,7 +73,8 @@ export interface PlanningsProps {
 export default function PlanningsSection(props: PlanningsProps) {
   const {
     clients, focusClient, plannings, posts, busy, hasBigSeed,
-    notify, fail, copyText, onSave, onDelete, onGenerate, onOpenPost, onCreateCapture,
+    notify, fail, copyText, onSave, onDelete, onGenerate, onChangeClient,
+    onThrowAsPost, onOpenPost, onCreateCapture,
   } = props;
   const [openId, setOpenId] = useState<string | null>(null);
   const [subView, setSubView] = useState<SubView>('geral');
@@ -78,6 +83,10 @@ export default function PlanningsSection(props: PlanningsProps) {
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PlanningDoc | null>(null);
+  const [pendingClient, setPendingClient] = useState<
+    { planning: PlanningDoc; clientId: string } | null>(null);
+  const [pendingThrow, setPendingThrow] = useState<
+    { planning: PlanningDoc; item: PlanningItem } | null>(null);
   const [weekFilter, setWeekFilter] = useState('todas');
   const [formatFilter, setFormatFilter] = useState('todos');
   const [statusFilter, setStatusFilter] = useState('todos');
@@ -113,6 +122,83 @@ export default function PlanningsSection(props: PlanningsProps) {
     };
     if (await onSave(copy)) notify('Planejamento duplicado (sem vínculo com posts já gerados).');
   }
+
+  const generatedCount = (doc: PlanningDoc) => doc.items.filter(
+    (item) => item.generatedPostId && posts.some((post) => post.id === item.generatedPostId),
+  ).length;
+
+  /* Associar/trocar cliente: salva na hora; se já há posts gerados,
+     confirma antes avisando que eles ficam no cliente antigo. */
+  function requestClientChange(doc: PlanningDoc, clientId: string) {
+    if (!clientId || clientId === doc.clientId) return;
+    if (generatedCount(doc) > 0) { setPendingClient({ planning: doc, clientId }); return; }
+    void onChangeClient(doc, clientId);
+  }
+
+  /* Jogar como post: slot a detalhar confirma antes; o post só nasce
+     ao salvar no editor (fechar sem salvar não deixa fantasma). */
+  function requestThrow(doc: PlanningDoc, item: PlanningItem) {
+    if (item.pendingDetail) { setPendingThrow({ planning: doc, item }); return; }
+    setDetailItemId(null);
+    onThrowAsPost(doc, item);
+  }
+
+  const clientChangeModal = pendingClient ? (
+    <ModalShell title="Trocar o cliente deste planejamento?"
+      subtitle={planningTitle(pendingClient.planning)}
+      onClose={() => setPendingClient(null)}>
+      <p className="muted" style={{ marginTop: 0 }}>
+        O planejamento passa de <strong>{clientById(pendingClient.planning.clientId)?.name ?? 'cliente atual'}</strong> para{' '}
+        <strong>{clientById(pendingClient.clientId)?.name ?? 'novo cliente'}</strong>.
+      </p>
+      <p className="notice" role="status">
+        ⚠️ {generatedCount(pendingClient.planning)} post(s) já gerado(s) deste planejamento
+        continuam no cliente antigo — nada é movido nem apagado.
+        Só os próximos conteúdos gerados/jogados nascem no novo cliente.
+      </p>
+      <div className="modal-actions">
+        <span className="spacer" />
+        <button type="button" className="button ghost" onClick={() => setPendingClient(null)}>
+          Cancelar
+        </button>
+        <button type="button" className="button" disabled={busy}
+          onClick={async () => {
+            const target = pendingClient;
+            setPendingClient(null);
+            await onChangeClient(target.planning, target.clientId);
+          }}>
+          <Icon name="check" size={15} /> Associar a {clientById(pendingClient.clientId)?.name ?? 'novo cliente'}
+        </button>
+      </div>
+    </ModalShell>
+  ) : null;
+
+  const throwConfirmModal = pendingThrow ? (
+    <ModalShell title="Jogar slot a detalhar como post?"
+      subtitle={`${pendingThrow.item.code ? `${pendingThrow.item.code} · ` : ''}${pendingThrow.item.title}`}
+      onClose={() => setPendingThrow(null)}>
+      <p className="notice" role="status" style={{ marginTop: 0 }}>
+        ⚠️ Este item está <strong>a detalhar</strong>: o planejamento só previa o volume
+        (Stories de execução), sem tema definido. O editor abre preenchido com esse aviso
+        no brief para você completar data, status e o resto — o post só é criado ao salvar.
+      </p>
+      <div className="modal-actions">
+        <span className="spacer" />
+        <button type="button" className="button ghost" onClick={() => setPendingThrow(null)}>
+          Cancelar
+        </button>
+        <button type="button" className="button" disabled={busy}
+          onClick={() => {
+            const target = pendingThrow;
+            setPendingThrow(null);
+            setDetailItemId(null);
+            onThrowAsPost(target.planning, target.item);
+          }}>
+          <Icon name="zap" size={15} /> Jogar como post mesmo assim
+        </button>
+      </div>
+    </ModalShell>
+  ) : null;
 
   function downloadMarkdown(doc: PlanningDoc) {
     const blob = new Blob([planningMarkdown(doc, clientById(doc.clientId)?.name)],
@@ -194,6 +280,13 @@ export default function PlanningsSection(props: PlanningsProps) {
                     {counts.execucao ? <span className="badge amber"><i />{counts.execucao} a detalhar</span> : null}
                     {counts.gerados ? <span className="badge green"><i />{counts.gerados} post(s) gerado(s)</span> : null}
                   </div>
+                  <label className="planning-client-field">
+                    Cliente associado
+                    <SelectControl ariaLabel={`Cliente associado de ${planningTitle(doc)}`}
+                      panelMinWidth={320} value={doc.clientId}
+                      onChange={(value) => requestClientChange(doc, value)}
+                      options={clients.map(clientOption)} />
+                  </label>
                   <div className="row" style={{ marginTop: 14 }}>
                     <button type="button" className="button small" onClick={() => openPlanning(doc)}>
                       Abrir destrinche
@@ -224,6 +317,8 @@ export default function PlanningsSection(props: PlanningsProps) {
             }}
           />
         ) : null}
+        {clientChangeModal}
+        {throwConfirmModal}
         {deleteTarget ? (
           <ConfirmModal
             title="Excluir planejamento destrinchado?"
@@ -262,7 +357,7 @@ export default function PlanningsSection(props: PlanningsProps) {
             <small>Semana {item.weekNumber}
               {item.priorityRank ? ` · prioridade de captação #${item.priorityRank}` : ''}
               {item.pendingDetail ? ' · a detalhar' : ''}
-              {post ? ' · post gerado em Revisão Interna' : ''}</small>
+              {post ? ` · post já criado (${post.status})` : ''}</small>
           </span>
           {formatBadge(item)}
           {statusBadge(item.status)}
@@ -271,7 +366,12 @@ export default function PlanningsSection(props: PlanningsProps) {
           <button type="button" className="button ghost small" onClick={() => onOpenPost(post)}>
             Abrir post
           </button>
-        ) : null}
+        ) : (
+          <button type="button" className="button small planning-throw" disabled={busy}
+            onClick={() => requestThrow(planning, item)}>
+            <Icon name="zap" size={14} /> Jogar como post
+          </button>
+        )}
       </div>
     );
   };
@@ -310,6 +410,25 @@ export default function PlanningsSection(props: PlanningsProps) {
         {counts.execucao ? <span className="badge amber"><i />{counts.execucao} execução a detalhar</span> : null}
         <span className="badge green"><i />{counts.gerados} post(s) gerado(s)</span>
       </div>
+
+      <section className="card planning-client-assoc">
+        <label className="planning-client-field">
+          Cliente associado
+          <SelectControl ariaLabel="Cliente associado do planejamento"
+            panelMinWidth={340} value={planning.clientId}
+            onChange={(value) => requestClientChange(planning, value)}
+            options={clients.map(clientOption)} />
+        </label>
+        <p className="muted small" style={{ margin: 0 }}>
+          Trocar aqui associa o planejamento a outro cliente na hora.
+          {generatedCount(planning) > 0
+            ? ` ${generatedCount(planning)} post(s) já gerado(s) continuam no cliente atual; só os próximos nascem no novo.`
+            : ' Os conteúdos gerados/jogados a partir dele nascem neste cliente.'}
+          {focusClient && focusClient.id === planning.clientId
+            ? ' Se trocar para outro cliente, ele sai do Cliente em foco atual.'
+            : ''}
+        </p>
+      </section>
 
       <div className="segmented planning-subnav" role="tablist" aria-label="Visões do destrinche">
         {([
@@ -443,7 +562,12 @@ export default function PlanningsSection(props: PlanningsProps) {
                   {generatedPost(item) ? (
                     <button type="button" className="button ghost small"
                       onClick={() => onOpenPost(generatedPost(item) as Post)}>Abrir post</button>
-                  ) : null}
+                  ) : (
+                    <button type="button" className="button small planning-throw" disabled={busy}
+                      onClick={() => requestThrow(planning, item)}>
+                      <Icon name="zap" size={14} /> Jogar como post
+                    </button>
+                  )}
                 </div>
               </article>
             ))}
@@ -508,9 +632,7 @@ export default function PlanningsSection(props: PlanningsProps) {
           copyText={copyText}
           onOpenPost={onOpenPost}
           onCreateCapture={() => onCreateCapture(planning, detailItem)}
-          onGenerateOne={async () => {
-            if (await onGenerate(planning, [detailItem.id])) setDetailItemId(null);
-          }}
+          onThrowAsPost={() => requestThrow(planning, detailItem)}
           onSave={async (nextItem) => {
             const next = structuredClone(planning);
             next.items = next.items.map((i) => (i.id === nextItem.id ? nextItem : i));
@@ -521,6 +643,8 @@ export default function PlanningsSection(props: PlanningsProps) {
         />
       ) : null}
 
+      {clientChangeModal}
+      {throwConfirmModal}
       {generateOpen ? (
         <GenerateModal
           planning={planning} posts={posts} busy={busy}
@@ -720,14 +844,14 @@ function Overview({ planning, busy, onSave, onToggleAlert }: {
 }
 
 function ItemDetail({ planning, item, busy, generatedPost, clientName, onClose,
-  copyText, onOpenPost, onCreateCapture, onGenerateOne, onSave }: {
+  copyText, onOpenPost, onCreateCapture, onThrowAsPost, onSave }: {
   planning: PlanningDoc; item: PlanningItem; busy: boolean;
   generatedPost: Post | null; clientName?: string;
   onClose: () => void;
   copyText: (text: string, ok: string) => void;
   onOpenPost: (post: Post) => void;
   onCreateCapture: () => void;
-  onGenerateOne: () => Promise<void>;
+  onThrowAsPost: () => void;
   onSave: (item: PlanningItem) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(item);
@@ -845,11 +969,11 @@ function ItemDetail({ planning, item, busy, generatedPost, clientName, onClose,
           ) : null}
           {generatedPost ? (
             <button type="button" className="button ghost small"
-              onClick={() => onOpenPost(generatedPost)}>Abrir post gerado</button>
+              onClick={() => onOpenPost(generatedPost)}>Abrir post</button>
           ) : (
-            <button type="button" className="button ghost small" disabled={busy}
-              onClick={() => void onGenerateOne()}>
-              <Icon name="zap" size={14} /> Gerar este conteúdo
+            <button type="button" className="button small planning-throw" disabled={busy}
+              onClick={onThrowAsPost}>
+              <Icon name="zap" size={14} /> Jogar como post
             </button>
           )}
         </div>

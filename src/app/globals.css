@@ -3538,3 +3538,15 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 @media(prefers-reduced-motion:reduce){
   .planning-week-toggle svg{transition:none}
 }
+
+/* Associar cliente + Jogar como post (Planejamentos destrinchados) */
+.planning-client-field{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--dim);min-width:0}
+.planning-card .planning-client-field{margin-top:12px}
+.planning-client-assoc{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;min-width:0}
+.planning-client-assoc .planning-client-field{flex:0 1 360px;min-width:min(100%,260px)}
+.planning-client-assoc p{flex:1 1 260px;min-width:0}
+.planning-throw{white-space:nowrap;align-self:center}
+@media(max-width:640px){
+  .planning-throw{width:100%;justify-content:center}
+  .planning-client-assoc .planning-client-field{flex:1 1 100%}
+}
