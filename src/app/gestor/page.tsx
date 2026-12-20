@@ -16,8 +16,9 @@ import ClientLogo from '@/components/ClientLogo';
 import IconSettings from '@/components/IconSettings';
 import DocumentsSection from '@/components/Documents';
 import ScriptsSection from '@/components/Scripts';
+import PlanningsSection from '@/components/Plannings';
 import {
-  SCRIPT_KIND, emptyScript, isScriptAsset, isScriptFormat, parseScript, postScriptId,
+  SCRIPT_KIND, emptyScript, isScriptAsset, isScriptFormat, newSection, parseScript, postScriptId,
   serializeScript, withPostScript, type VideoScript,
 } from '@/lib/scripts';
 import { saveDocument, saveDocumentTemplate } from '@/services/documents';
@@ -30,6 +31,11 @@ import { syncPushSubscriptionSilently } from '@/lib/push';
 import { managerDeviceHeartbeat } from '@/lib/devices';
 import { PUSH_BODY_ADJUSTMENT, PUSH_BODY_APPROVED, truncateElegant } from '@/lib/pushFormat';
 import { commentPins, stripPinMarker } from '@/lib/pins';
+import {
+  PLANNING_KIND, isPlanningAsset, itemBrief, parsePlanning, planningTitle,
+  postFormatFor, serializePlanning, type PlanningDoc, type PlanningItem,
+} from '@/lib/plannings';
+import { bigJanuary2027Planning } from '@/lib/planningSeedBig';
 import {
   CAPTURE_KIND, CAPTURE_STATUSES, CAPTURE_STATUS_COLOR,
   captureDateLabel, captureTimeLabel, isCaptureAsset, parseCapture,
@@ -54,7 +60,7 @@ import {
 } from '@/types/domain';
 
 type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'roteiros' | 'cofre' | 'metricas' | 'contratos' | 'orcamentos' | 'configuracoes';
-type PlanMode = 'calendario' | 'kanban' | 'lista';
+type PlanMode = 'calendario' | 'kanban' | 'lista' | 'destrinchados';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
   ['crm', 'kanban', 'CRM & Onboarding'],
@@ -686,22 +692,23 @@ function AssetEditor({ asset, clients, focusClient, busy, onClose, onSave }: {
 /* Dia de Captação: cliente, dia, hora (opcional), local, pauta (vai pro
    portal), observações internas (nunca vão) e status. Roteiros/posts do
    cliente podem ser associados aqui, sem inflar o formulário. */
-function CaptureEditor({ capture, initialDate, clients, focusClient, scripts, posts, busy, onClose, onDelete, onSave }: {
-  capture?: Capture; initialDate?: string; clients: Client[]; focusClient: Client | null;
+function CaptureEditor({ capture, initialDate, prefill, clients, focusClient, scripts, posts, busy, onClose, onDelete, onSave }: {
+  capture?: Capture; initialDate?: string; prefill?: Partial<Capture>;
+  clients: Client[]; focusClient: Client | null;
   scripts: VideoScript[]; posts: Post[]; busy: boolean;
   onClose: () => void; onDelete?: () => void; onSave: (values: Capture) => void;
 }) {
-  const [clientId, setClientId] = useState(capture?.clientId ?? focusClient?.id ?? clients[0]?.id ?? '');
-  const [title, setTitle] = useState(capture?.title ?? 'Dia de captação');
-  const [date, setDate] = useState(capture?.date ?? initialDate ?? todayKey());
+  const [clientId, setClientId] = useState(capture?.clientId ?? prefill?.clientId ?? focusClient?.id ?? clients[0]?.id ?? '');
+  const [title, setTitle] = useState(capture?.title ?? prefill?.title ?? 'Dia de captação');
+  const [date, setDate] = useState(capture?.date ?? initialDate ?? prefill?.date ?? (prefill ? '' : todayKey()));
   const [startTime, setStartTime] = useState(capture?.startTime ?? '');
   const [endTime, setEndTime] = useState(capture?.endTime ?? '');
-  const [location, setLocation] = useState(capture?.location ?? '');
-  const [agenda, setAgenda] = useState(capture?.agenda ?? '');
-  const [notes, setNotes] = useState(capture?.notes ?? '');
+  const [location, setLocation] = useState(capture?.location ?? prefill?.location ?? '');
+  const [agenda, setAgenda] = useState(capture?.agenda ?? prefill?.agenda ?? '');
+  const [notes, setNotes] = useState(capture?.notes ?? prefill?.notes ?? '');
   const [status, setStatus] = useState<CaptureStatus>(capture?.status ?? 'Agendada');
-  const [scriptIds, setScriptIds] = useState<string[]>(capture?.scriptIds ?? []);
-  const [postIds, setPostIds] = useState<string[]>(capture?.postIds ?? []);
+  const [scriptIds, setScriptIds] = useState<string[]>(capture?.scriptIds ?? prefill?.scriptIds ?? []);
+  const [postIds, setPostIds] = useState<string[]>(capture?.postIds ?? prefill?.postIds ?? []);
   const [formError, setFormError] = useState('');
   const clientScripts = scripts.filter((sc) => sc.clientId === clientId && sc.id);
   const clientPosts = posts.filter((post) => post.client_id === clientId);
@@ -881,7 +888,7 @@ export default function GestorPage() {
   const [clientModal, setClientModal] = useState<null | { client?: Client }>(null);
   const [postModal, setPostModal] = useState<null | { post?: Post; date?: string }>(null);
   const [assetModal, setAssetModal] = useState<null | { asset?: Asset }>(null);
-  const [captureModal, setCaptureModal] = useState<null | { capture?: Capture; date?: string }>(null);
+  const [captureModal, setCaptureModal] = useState<null | { capture?: Capture; date?: string; prefill?: Partial<Capture> }>(null);
   const [metricModal, setMetricModal] = useState<null | { metric?: Metric }>(null);
   const [autoModal, setAutoModal] = useState<null | { automation?: Automation }>(null);
   const [linkModal, setLinkModal] = useState<null | { client: Client; url: string; selectedIds: string[] }>(null);
@@ -1202,7 +1209,7 @@ export default function GestorPage() {
     (doc) => doc.kind === kind && (focusId === 'all' || doc.clientId === focusId));
   /* Contratos/orçamentos e roteiros moram em assets mas não são do Cofre. */
   const scopedAssets = assets.filter((a) => !isDocumentAsset(a) && !isScriptAsset(a)
-    && !isCaptureAsset(a)
+    && !isCaptureAsset(a) && !isPlanningAsset(a)
     && (focusId === 'all' || a.client_id === focusId));
   const allCaptures = sortCaptures(assets.map(parseCapture)
     .filter((capture): capture is Capture => Boolean(capture)));
@@ -1213,6 +1220,14 @@ export default function GestorPage() {
     .filter((script): script is VideoScript => Boolean(script));
   const scopedScripts = allScripts.filter(
     (script) => focusId === 'all' || script.clientId === focusId);
+  /* Planejamentos destrinchados moram em assets, mas são área interna
+     da seção Planejamento — fora do Cofre e fora do portal. */
+  const allPlannings = assets.map(parsePlanning)
+    .filter((planning): planning is PlanningDoc => Boolean(planning));
+  const scopedPlannings = allPlannings.filter(
+    (planning) => focusId === 'all' || planning.clientId === focusId);
+  const hasBigPlanningSeed = allPlannings
+    .some((planning) => planning.seedKey === 'big-merchandising-janeiro-2027');
   const scopedMetrics = metrics.filter((m) => focusId === 'all' || m.client_id === focusId);
   const scopedComments = comments.filter((c) => focusId === 'all' || c.client_id === focusId);
   const clientById = useCallback((id: string) => clients.find((c) => c.id === id), [clients]);
@@ -1900,6 +1915,176 @@ export default function GestorPage() {
     if (!window.confirm(`Excluir ${label}? Essa ação não tem desfazer.`)) return;
     await run(async () => { await deleteRow(table, id); }, `${label} excluído.`);
   }
+
+  /* ----- Planejamentos destrinchados (dentro de Planejamento) ----- */
+  async function savePlanningDoc(planning: PlanningDoc): Promise<boolean> {
+    setBusy(true); setError('');
+    try {
+      await saveAsset({
+        id: planning.id, client_id: planning.clientId, kind: PLANNING_KIND,
+        title: planningTitle(planning), content: serializePlanning(planning), url: null,
+      });
+      await load();
+      setMessage('Planejamento destrinchado salvo.');
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não consegui salvar o planejamento.');
+      return false;
+    } finally { setBusy(false); }
+  }
+  function deletePlanningDoc(planning: PlanningDoc) {
+    if (!planning.id) return;
+    void run(async () => { await deleteRow('assets', planning.id as string); },
+      'Planejamento destrinchado excluído. Posts já gerados continuam no Planejamento.');
+  }
+  /* Gera posts reais a partir dos itens destrinchados: Revisão Interna,
+     sem data inventada, nada vai ao cliente. Anti-duplicação pelo
+     generatedPostId gravado no item (post apagado libera gerar de novo).
+     Reel nasce com roteiro associado preenchido cena a cena. */
+  async function generatePlanningContents(
+    planning: PlanningDoc, itemIds: string[],
+  ): Promise<boolean> {
+    setBusy(true); setError(''); setMessage('');
+    const next = structuredClone(planning);
+    const clientName = clientById(planning.clientId)?.name;
+    let created = 0; let skipped = 0; const failures: string[] = [];
+    try {
+      for (const itemId of itemIds) {
+        const item = next.items.find((i) => i.id === itemId);
+        if (!item) continue;
+        if (item.generatedPostId && posts.some((post) => post.id === item.generatedPostId)) {
+          skipped += 1; continue;
+        }
+        try {
+          let scriptId: string | null = null;
+          if (item.kind === 'reel') {
+            const abertura = item.scenes.find((s) => /abertura/i.test(s.label));
+            const encerramento = item.scenes.find((s) => /encerramento/i.test(s.label));
+            const script = await saveAsset({
+              client_id: planning.clientId, kind: SCRIPT_KIND,
+              title: `Roteiro — ${item.title}`,
+              content: serializeScript({
+                ...emptyScript(planning.clientId, 'Reels'),
+                title: `Roteiro — ${item.title}`,
+                sections: [
+                  newSection('Objetivo', item.direction || item.approach || ''),
+                  newSection('Gancho / Abertura (0–3s)', abertura?.content ?? ''),
+                  newSection('Desenvolvimento / Cenas',
+                    item.scenes.map((s) => `${s.label}: ${s.content}`).join('\n')),
+                  newSection('Fala / Texto na tela',
+                    [abertura?.content, encerramento?.content].filter(Boolean).join('\n')),
+                  newSection('CTA', ''),
+                  newSection('Observações de produção', [
+                    item.captureNotes ? `Captação: ${item.captureNotes}` : '',
+                    item.priorityLabel ? `Prioridade: ${item.priorityLabel}` : '',
+                    item.substitutable ? `Substituível? ${item.substitutable}` : '',
+                    item.notes,
+                  ].filter(Boolean).join('\n')),
+                ],
+              }),
+              url: null,
+            });
+            scriptId = script.id;
+          }
+          const post = await savePost({
+            client_id: planning.clientId,
+            title: item.title,
+            network: 'Instagram',
+            format: postFormatFor(item),
+            status: 'Revisão Interna',
+            scheduled_at: null,
+            caption: itemBrief(planning, item, clientName),
+            hashtags: '', cta: '', media_url: '',
+            checklist: withPostPages(
+              withPostScript(item.checklist.map((c) => c.label), scriptId),
+              item.slides.length || 1),
+          });
+          item.generatedPostId = post.id;
+          item.generatedScriptId = scriptId;
+          created += 1;
+          await logActivity('post_created',
+            `Post “${post.title}” gerado do planejamento destrinchado (${planningTitle(planning)})`,
+            post.client_id, post.id).catch(() => undefined);
+        } catch (err) {
+          failures.push(`${item.title}: ${err instanceof Error ? err.message : 'erro ao gerar'}`);
+        }
+      }
+      if (created > 0) {
+        await saveAsset({
+          id: next.id, client_id: next.clientId, kind: PLANNING_KIND,
+          title: planningTitle(next), content: serializePlanning(next), url: null,
+        });
+      }
+      await load();
+      if (failures.length) {
+        setError(`Gerei ${created} conteúdo(s), mas falhou: ${failures.join(' · ')}`);
+        return created > 0;
+      }
+      setMessage(created
+        ? `${created} conteúdo(s) gerado(s) em Revisão Interna, sem data — defina as datas no Planejamento.${skipped ? ` ${skipped} já existia(m) e não duplicou.` : ''}`
+        : 'Nada novo para gerar: os conteúdos selecionados já têm post.');
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não consegui gerar os conteúdos.');
+      return false;
+    } finally { setBusy(false); }
+  }
+  /* Captação a partir de um Reel destrinchado: abre o modal existente
+     pré-preenchido; a data quem escolhe é o Gabriel (nunca automática). */
+  function openCaptureFromPlanning(planning: PlanningDoc, item: PlanningItem) {
+    setCaptureModal({
+      prefill: {
+        clientId: planning.clientId,
+        title: `Captação — ${item.title}`,
+        date: '',
+        agenda: [
+          item.captureNotes ? `Orientação: ${item.captureNotes}` : '',
+          item.scenes.length
+            ? `Cenas:\n${item.scenes.map((s) => `${s.label}: ${s.content}`).join('\n')}` : '',
+        ].filter(Boolean).join('\n\n'),
+        notes: [
+          `Do planejamento destrinchado ${planningTitle(planning)} · Semana ${item.weekNumber}`,
+          item.priorityLabel ? `Prioridade: ${item.priorityLabel}` : '',
+          item.substitutable ? `Substituível? ${item.substitutable}` : '',
+          item.notes,
+        ].filter(Boolean).join('\n'),
+        scriptIds: item.generatedScriptId ? [item.generatedScriptId] : [],
+        postIds: item.generatedPostId ? [item.generatedPostId] : [],
+      },
+    });
+  }
+  /* Exemplo da Big (janeiro/2027) semeado uma única vez, vinculado ao
+     cliente Big existente. Idempotente: seedKey no asset + trava local;
+     recarregar não duplica e excluir não faz voltar neste navegador.
+     Sem cliente Big, nada é criado — o exemplo fica para importar. */
+  const bigSeedCheckedRef = useRef(false);
+  useEffect(() => {
+    if (!dataLoaded || !logged || bigSeedCheckedRef.current) return;
+    bigSeedCheckedRef.current = true;
+    const { clients: currentClients, assets: currentAssets } = dataRef.current;
+    const already = currentAssets.map(parsePlanning)
+      .some((planning) => planning?.seedKey === 'big-merchandising-janeiro-2027');
+    let flagged = false;
+    try {
+      flagged = window.localStorage.getItem('ecossistema-big-planning-seed-v1') === '1';
+      if (already) window.localStorage.setItem('ecossistema-big-planning-seed-v1', '1');
+    } catch { /* sem storage: vale a checagem no banco */ }
+    if (already || flagged) return;
+    const normalize = (name: string) => name.normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const big = currentClients.find((c) => normalize(c.name).includes('big merchandising'));
+    if (!big) return;
+    const seed = bigJanuary2027Planning(big.id);
+    saveAsset({
+      client_id: big.id, kind: PLANNING_KIND,
+      title: planningTitle(seed), content: serializePlanning(seed), url: null,
+    }).then(async () => {
+      try { window.localStorage.setItem('ecossistema-big-planning-seed-v1', '1'); } catch { /* ok */ }
+      await load();
+      setMessage('Planejamento da Big (janeiro/2027) destrinchado dentro de Planejamento › Destrinchados.');
+    }).catch(() => { bigSeedCheckedRef.current = false; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataLoaded, logged]);
   function askDeleteClient(client: Client) {
     setClientModal(null);
     setDeleteConfirmText('');
@@ -3030,6 +3215,7 @@ export default function GestorPage() {
                   <Icon name="plus" size={17} /> Novo post</button>
               </div>
             </div>
+            {planMode !== 'destrinchados' ? (
             <div className={`approval-rule${pendingPosts.length ? ' ok' : ''}`} style={{ marginBottom: 16 }}>
               <strong>
                 {pendingPosts.length
@@ -3042,7 +3228,8 @@ export default function GestorPage() {
                 para “Aguardando Aprovação” no Planejamento para ele constar. A etapa do cliente no CRM não influencia.
               </span>
             </div>
-            {!focusClient && clients.length > 0 ? (
+            ) : null}
+            {planMode !== 'destrinchados' && !focusClient && clients.length > 0 ? (
               <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                 <strong style={{ fontSize: 14 }}>Link de aprovação por cliente:</strong>
                 {clients.map((c) => {
@@ -3058,13 +3245,27 @@ export default function GestorPage() {
             ) : null}
             <div className="row" style={{ marginBottom: 16, justifyContent: 'space-between' }}>
               <Segmented value={planMode} onChange={setPlanMode} ariaLabel="Visualização do planejamento"
-                options={[['calendario', 'calendar', 'Calendário'], ['kanban', 'kanban', 'Kanban'], ['lista', 'list', 'Lista']]} />
+                options={[['calendario', 'calendar', 'Calendário'], ['kanban', 'kanban', 'Kanban'], ['lista', 'list', 'Lista'], ['destrinchados', 'sparkles', 'Destrinchados']]} />
               {planMode === 'calendario' ? (
                 <Segmented secondary value={calMode} onChange={setCalMode} ariaLabel="Período do calendário"
                   options={[['mensal', null, 'Mensal'], ['semanal', null, 'Semanal']]} />
               ) : null}
             </div>
-            {(() => {
+            {planMode === 'destrinchados' ? (
+              <PlanningsSection
+                clients={clients} focusClient={focusClient}
+                plannings={scopedPlannings} posts={posts} busy={busy}
+                hasBigSeed={hasBigPlanningSeed}
+                notify={(text) => { setMessage(text); setError(''); }}
+                fail={(text) => setError(text)}
+                copyText={copyText}
+                onSave={savePlanningDoc}
+                onDelete={deletePlanningDoc}
+                onGenerate={generatePlanningContents}
+                onOpenPost={(post) => setPostModal({ post })}
+                onCreateCapture={openCaptureFromPlanning}
+              />
+            ) : (() => {
               const visible = scopedPosts.filter((p) => `${p.title} ${p.caption ?? ''} ${p.network} ${p.format} ${clientById(p.client_id)?.name ?? ''}`
                 .toLowerCase().includes(search.toLowerCase()));
               if (clients.length === 0) return <Empty title="Cadastre um cliente primeiro"
@@ -4615,8 +4816,9 @@ export default function GestorPage() {
           subtitle="Você se programa aqui e o cliente fica ciente pelo portal: data, hora, local e pauta."
           onClose={() => setCaptureModal(null)}>
           <CaptureEditor
-            key={captureModal.capture?.id ?? `nova-${captureModal.date ?? ''}`}
+            key={captureModal.capture?.id ?? `nova-${captureModal.date ?? ''}-${captureModal.prefill?.title ?? ''}`}
             capture={captureModal.capture} initialDate={captureModal.date}
+            prefill={captureModal.prefill}
             clients={clients} focusClient={focusClient} scripts={allScripts} posts={posts}
             busy={busy}
             onClose={() => setCaptureModal(null)}

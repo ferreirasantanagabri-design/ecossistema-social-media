@@ -3475,3 +3475,66 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .logo-preview .client-logo{width:100%;height:100%}
 .logo-preview:has(.client-logo.logo-bg){padding:0;border:0;
   background:transparent}
+
+/* ---------- Planejamentos destrinchados (dentro de Planejamento) ---------- */
+.planning-destrinche{display:grid;gap:14px;min-width:0}
+.planning-destrinche-head{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between}
+.planning-destrinche-head h2{font-size:19px}
+.planning-card{display:grid;gap:4px;align-content:start;min-width:0}
+.planning-counts{gap:6px}
+.planning-subnav{display:flex;width:100%;max-width:100%}
+.planning-subnav button{flex:1;justify-content:center;white-space:nowrap}
+.planning-subnav button.active{background:var(--accent);color:var(--on-accent)}
+.planning-alerts h3{font-size:15px}
+.planning-alert{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;border-radius:16px;
+  padding:12px 14px;border:1px solid var(--border);background:var(--surface2)}
+.planning-alert.atencao{border-color:#f59e0b66;background:#f59e0b14}
+.planning-alert.pendente{border-color:#d9770666;background:#d9770612}
+.planning-alert.info{border-color:#6c5cff55;background:#6c5cff12}
+.planning-alert.resolved{opacity:.55}
+.planning-volume{display:flex;gap:12px;align-items:center;border:1px solid var(--border);
+  border-radius:16px;padding:12px 14px;background:var(--surface)}
+.planning-volume>strong{font-size:26px;line-height:1;color:var(--accent2)}
+.planning-pre{white-space:pre-wrap;margin:6px 0 0}
+.planning-review-chunk{margin:0;border:1px dashed var(--border);border-radius:14px;
+  padding:10px 12px;background:var(--surface2);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.planning-week-toggle{display:flex;gap:10px;align-items:center;flex:1;min-width:min(100%,260px);
+  border:0;background:transparent;color:var(--text);text-align:left;padding:4px;border-radius:12px}
+.planning-week-toggle svg{transition:transform .2s ease}
+.planning-week-toggle[aria-expanded='true'] svg{transform:rotate(180deg)}
+.planning-item-row{display:flex;gap:8px;align-items:stretch;min-width:0}
+.planning-item-main{display:flex;gap:10px;flex-wrap:wrap;align-items:center;flex:1;min-width:0;
+  border:1px solid var(--border);background:var(--surface);color:var(--text);
+  border-radius:16px;padding:11px 14px;text-align:left;transition:background .15s,border-color .15s}
+.planning-item-main:hover{background:var(--surface2);border-color:var(--accent2)}
+.planning-item-main strong{overflow-wrap:anywhere}
+.planning-filters{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.planning-filters label{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--dim)}
+.planning-scenes{margin:10px 0 0;padding-left:20px;display:grid;gap:5px;font-size:14px}
+.planning-cal-grid{display:grid;gap:12px;margin-top:12px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.planning-cal-cell{border:1px solid var(--border);border-radius:16px;padding:12px;
+  background:var(--surface2);display:grid;gap:8px;align-content:start;min-width:0}
+.planning-cal-item{display:grid;gap:2px;border:0;background:var(--surface);color:var(--text);
+  border-radius:12px;padding:10px 12px;text-align:left;min-width:0}
+.planning-cal-item strong{overflow-wrap:anywhere}
+.planning-cal-item:hover{outline:1px solid var(--accent2)}
+.planning-preview-item{display:flex;gap:8px;align-items:center;min-width:0}
+.planning-preview-item>input{flex:1;min-width:0}
+.planning-preview-item .control-wrap{flex:0 1 190px;min-width:0}
+.planning-generate-list{max-height:52vh}
+.planning-generated-row{cursor:default}
+@media(max-width:640px){
+  .planning-destrinche-head{flex-direction:column;align-items:stretch}
+  .planning-destrinche-head>.button{width:100%}
+  .planning-destrinche-head>.row>.button{flex:1}
+  .planning-subnav{flex-wrap:wrap}
+  .planning-subnav button{flex:1 1 30%;padding:9px 6px;font-size:13px}
+  .planning-item-row{flex-direction:column}
+  .planning-preview-item{flex-wrap:wrap}
+  .planning-preview-item>input{flex:1 1 100%}
+  .planning-preview-item .control-wrap{flex:1}
+}
+@media(prefers-reduced-motion:reduce){
+  .planning-week-toggle svg{transition:none}
+}
