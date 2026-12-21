@@ -5,7 +5,10 @@
 > também sem degradê na cor do cliente (tons chapados legíveis claro/escuro).
 > A rolagem do portal acontece só no corpo abaixo do banner — a barra de
 > rolagem vertical começa abaixo do banner primário, que fica fixo no topo
-> (mobile segue contínuo até o topo, com safe-area).
+> (mobile segue contínuo até o topo, com safe-area). Correção 21/12: o
+> corpo rolável tem largura total e centraliza só pelo padding (antes
+> width+padding centralizavam duas vezes, espremendo o desktop e travando
+> a rolagem); layout desktop 1180px restaurado, rolagem provada.
 >
 > **Logo do cliente — moldura primeiro (19/12/2026):** modelo do
 > Gabriel: a MOLDURA é a primeira camada, a principal; a foto/logo

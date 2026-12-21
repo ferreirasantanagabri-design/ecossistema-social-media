@@ -434,11 +434,18 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .phone-checks span{background:#ececf6;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;color:#5d5d7a}
 
 /* ---------- portal público ---------- */
-.portal{height:100svh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--text);padding:0 16px}
+.portal{height:100svh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--text);padding:0}
 .portal-head{flex:none}
-.portal-body{flex:1;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-gutter:stable;padding-bottom:48px;padding-left:max(0px,calc((100% - 672px)/2));padding-right:max(0px,calc((100% - 672px)/2))}
-.portal-inner{width:min(672px,100%);margin:0 auto}
-.portal-head{margin:0 -16px;padding:26px 20px 0;color:#fff}
+/* Corpo rolável abaixo do banner (21/12): largura total (barra na
+   borda da tela, começando onde o banner termina) e conteúdo
+   centralizado só pelo padding — nunca width+padding centralizando
+   duas vezes (isso espremia o desktop). Flex em coluna com filhos
+   flex:none: altura natural do conteúdo, rolagem de verdade (grid
+   com card overflow:hidden encolhia e travava o scroll). */
+.portal-body{flex:1;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-gutter:stable;padding-bottom:48px;padding-left:max(16px,calc((100% - 672px)/2));padding-right:max(16px,calc((100% - 672px)/2))}
+.portal-inner{width:min(672px,100%);margin:0 auto;padding-left:16px;padding-right:16px}
+.portal-inner.portal-body{width:100%;margin:0}
+.portal-head{margin:0;padding:26px 20px 0;color:#fff}
 .portal-head .head-row{display:flex;gap:14px;align-items:center;max-width:672px;margin:0 auto}
 .portal-head .avatar{width:48px;height:48px;border-radius:16px;background:rgba(255,255,255,.18);font-size:19px}
 .portal-head .micro{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.7);margin:0}
@@ -453,7 +460,8 @@ textarea.copybox{min-height:130px;line-height:1.55}
   background:rgba(255,255,255,.15);color:#fff;transition:background .15s}
 .portal-tabs button:hover{background:rgba(255,255,255,.25)}
 .portal-tabs button.active{background:var(--bg);color:var(--text)}
-.portal-body{padding-top:20px;display:grid;gap:16px;align-content:start}
+.portal-body{padding-top:20px;display:flex;flex-direction:column;gap:16px}
+.portal-body>*{flex:none;min-width:0}
 .approval-card{background:var(--surface);border:1px solid var(--border);border-radius:28px;
   box-shadow:var(--shadow-sm);padding:16px;display:grid;gap:14px;animation:rise .22s ease both}
 .decision-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -491,7 +499,7 @@ textarea.copybox{min-height:130px;line-height:1.55}
 @media print{
   body{background:#fff}
   .portal-tabs,.decision-row,.no-print,.bottom-nav,.sidebar,.topbar{display:none!important}
-  .portal{padding:0;background:#fff;height:auto;overflow:visible}.portal-body{overflow:visible;padding-bottom:0}.main{margin:0;padding:0}
+  .portal{padding:0;background:#fff;height:auto;overflow:visible}.portal-body{overflow:visible;padding:0 0 0}.main{margin:0;padding:0}
   .card,.approval-card,.cal-approved-row,.portal-kpi{box-shadow:none;break-inside:avoid}
   .portal-head{margin:0}
 }
@@ -677,8 +685,9 @@ img,video,svg{max-width:100%}
   .bottom-nav{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
   .bottom-nav button{min-height:52px}
   .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
-  .portal{padding:0 12px calc(48px + env(safe-area-inset-bottom))}
-  .portal-head{margin:0 -12px;padding:22px 16px 0}
+  .portal{padding:0}
+  .portal-head{margin:0;padding:22px 16px 0}
+  .portal-body{padding-left:max(12px,calc((100% - 672px)/2));padding-right:max(12px,calc((100% - 672px)/2));padding-bottom:calc(48px + env(safe-area-inset-bottom))}
   .portal-tabs button{font-size:13px;padding:12px 4px;min-height:48px}
   .decision-row .button{min-height:56px}
   .hero{padding:16px 12px 40px}
@@ -3262,10 +3271,11 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .portal-card-details,.portal-card-guide,.portal-card-progress,
 .portal-decision-title{display:none}
 @media(min-width:900px){
-  .portal{padding:0 32px}
-  .portal-body{padding-bottom:64px;padding-left:max(0px,calc((100% - 1180px)/2));padding-right:max(0px,calc((100% - 1180px)/2))}
+  .portal{padding:0}
+  .portal-body{padding-bottom:64px;padding-left:max(32px,calc((100% - 1180px)/2));padding-right:max(32px,calc((100% - 1180px)/2))}
   .portal-inner{width:min(1180px,100%)}
-  .portal-head{margin:0 -32px;padding:34px 32px 0}
+  .portal-inner.portal-body{width:100%}
+  .portal-head{margin:0;padding:34px 32px 0}
   .portal-head .head-row,.portal-head .greet,.portal-head .head-actions,
   .portal-tabs{max-width:1180px}
   .portal-head .avatar{width:60px;height:60px;border-radius:19px;font-size:23px}
