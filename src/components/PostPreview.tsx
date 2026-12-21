@@ -6,7 +6,7 @@ import type { Post } from '@/types/domain';
 import {
   canvaEmbedUrl, isCarouselFormat, isVideoFormat, isVideoUrl, resolvePostMedia, visibleChecklist,
 } from '@/lib/media';
-import { networkIcon, networkShortLabel, parseNetworks } from '@/lib/networks';
+import { parseNetworks } from '@/lib/networks';
 import Icon from './icons';
 import ClientLogo from './ClientLogo';
 
@@ -79,12 +79,12 @@ function resolveCapCutLink(url: string) {
   capcutResolveCache.set(url, promise);
   return promise;
 }
-/* Modo de preview (teste do Gabriel, 21/12): 'clean' = arte limpa na
-   preview inline, sem mockup nem barras pretas, qualquer conteúdo/rede;
-   'mockup' = como constava antes (mockup fiel por rede). O código do
-   mockup fica intacto, só oculto no modo limpo — voltar é um toque no
-   alternador. Preferência salva no aparelho e sincronizada entre
-   previews da mesma página (evento) e entre abas (storage). */
+/* Mockup OPCIONAL e discreto (Gabriel, 21/12): arte limpa é o
+   padrão; o botãozinho no canto liga o mockup, que se escolhe
+   sozinho pelo formato + redes do post (rotacionando entre as
+   redes selecionadas, sem pílulas na preview — redes constam no
+   campo REDES do editor e nos detalhes do portal). Preferência
+   salva no aparelho e sincronizada entre previews/abas. */
 type PreviewMode = 'clean' | 'mockup';
 const PREVIEW_MODE_KEY = 'ecossistema-preview-mode-v1';
 const PREVIEW_MODE_EVENT = 'ecossistema-preview-mode';
@@ -563,7 +563,6 @@ export default function PostPreview({
   const [capcutResolution, setCapcutResolution] = useState<CapCutResolution>({ status: 'loading' });
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const artRef = useRef<HTMLDivElement>(null);
-  const pillsRef = useRef<HTMLDivElement>(null);
   const fullscreenRef = useRef<HTMLDivElement>(null);
   const enteredNativeFullscreen = useRef(false);
 
@@ -608,8 +607,7 @@ export default function PostPreview({
      seguem com o mockup fiel por rede, intocados. */
   const cleanFullscreen = fullscreen && variant === 'portal';
   const [previewMode, setPreviewMode] = usePreviewMode();
-  /* Preview inline limpa (teste): arte na proporção do formato, sem
-     mockup/barras. Tela cheia segue como já estava (portal limpa). */
+  /* Arte limpa padrão; mockup opcional discreto pelo botãozinho. */
   const cleanInline = previewMode === 'clean' && !fullscreen;
   const cleanArt = cleanFullscreen || cleanInline;
   const cleanRatioClass = photoFormat
@@ -726,21 +724,6 @@ export default function PostPreview({
     }, delay);
     return () => window.clearTimeout(timer);
   }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion, isMobile, fullscreen, artInView, cleanArt]);
-
-  // Pílula ativa sempre visível: rola só a faixa, nunca a página.
-  useEffect(() => {
-    const strip = pillsRef.current;
-    const active = strip?.querySelector<HTMLElement>('button.active');
-    if (!strip || !active) return;
-    // Sem transbordo o grupo já está centrado pelo flex — rolar aqui
-    // deslocava as pílulas pra esquerda, sobrando espaço à direita.
-    if (strip.scrollWidth <= strip.clientWidth + 1) {
-      if (strip.scrollLeft !== 0) strip.scrollTo({ left: 0 });
-      return;
-    }
-    const left = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
-    strip.scrollTo({ left: Math.max(0, left), behavior: reducedMotion ? 'auto' : 'smooth' });
-  }, [activeIdx, networksKey, reducedMotion]);
 
   // Tela cheia DE VERDADE: Fullscreen API no overlay quando o navegador
   // permite (desktop/Android). No iPhone, o Safari não libera fullscreen
@@ -1210,38 +1193,17 @@ export default function PostPreview({
       onMouseLeave={() => { setHover(false); pauseRotation(2000); }}
       onTouchStart={() => pauseRotation(PAUSE_INTERACTION_MS)}>
       <div className="phone-inner">
-        <div className="preview-mode-row">
-          <div className="preview-mode-toggle" role="group" aria-label="Modo de visualização da preview">
-            <button type="button" aria-pressed={previewMode === 'clean'}
-              className={previewMode === 'clean' ? 'active' : ''}
-              title="Ver só a arte, sem mockup nem barras"
-              onClick={() => setPreviewMode('clean')}>Arte limpa</button>
-            <button type="button" aria-pressed={previewMode === 'mockup'}
-              className={previewMode === 'mockup' ? 'active' : ''}
-              title="Ver como constava antes, com o mockup de cada rede"
-              onClick={() => setPreviewMode('mockup')}>Mockup</button>
-          </div>
-        </div>
-        {networks.length > 1 ? (
-          <div className="net-pills" role="tablist" aria-label="Redes sociais deste post" ref={pillsRef}>
-            {networks.map((network, i) => (
-              <button key={network} type="button" role="tab"
-                aria-selected={i === activeIdx}
-                className={i === activeIdx ? 'active' : ''}
-                title={`Ver como fica no ${network}`}
-                onClick={() => { setActiveIdx(i); pauseRotation(PAUSE_MANUAL_MS); }}>
-                <Icon name={networkIcon(network)} size={13} />{networkShortLabel(network)}
-              </button>
-            ))}
-          </div>
+        {!fullscreen ? (
+          <button type="button" className="preview-mode-btn"
+            aria-pressed={previewMode === 'mockup'}
+            title={previewMode === 'clean'
+              ? 'Ver com mockup da rede (opcional)'
+              : 'Voltar para a arte limpa'}
+            onClick={() => setPreviewMode(previewMode === 'clean' ? 'mockup' : 'clean')}>
+            <Icon name={previewMode === 'clean' ? 'smartphone' : 'eye'} size={12} />
+            {previewMode === 'clean' ? 'Mockup' : 'Arte limpa'}
+          </button>
         ) : null}
-        {variant === 'portal' && !cleanInline ? (
-          <p className="portal-sim-note">
-            <Icon name="eye" size={13} />
-            Simulação de como o conteúdo aparecerá publicado em cada rede
-          </p>
-        ) : null}
-
         {/* Cabeçalho por rede (TikTok/Shorts/YouTube vivem sobre a arte) */}
         {!cleanInline && !isStories && layout === 'instagram' ? (
           <header className="phone-head net-chrome" key="ig">
@@ -1292,7 +1254,7 @@ export default function PostPreview({
             : cleanInline
               ? `phone-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-preview-art`
               : `phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
-          style={{ ...canvaVars, background: cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+          style={{ ...canvaVars, background: cleanFullscreen && isMobile ? '#000' : cleanInline && hasRealArt ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
