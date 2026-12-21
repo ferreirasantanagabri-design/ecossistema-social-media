@@ -1,14 +1,10 @@
-> **Preview inline sem mockup — teste reversível (21/12/2026):** a pedido
-> do Gabriel, a preview (editor, gestor e portal) abre em **Arte limpa**:
-> só o conteúdo na proporção do formato (Stories/Reels 9:16, feed/
-> carrossel 3:4, vídeo 16:9/4:3), sem mockup, moldura de celular, rail/
-> avatar/legenda simulada, tarjas nem barras pretas. Alternador discreto
-> **Arte limpa / Mockup** no topo da preview compara e volta na hora ao
-> mockup fiel por rede como constava antes (código intacto, só oculto);
-> preferência salva no aparelho. Pílulas de rede seguem selecionando a
-> rede sem girar mockup no modo limpo; nota de simulação do portal some
-> no limpo; setas/bolinhas/swipe/pin/tela cheia limpa mantidos e alternar
-> não remonta o iframe do Canva.
+> **Preview sempre em arte limpa (21/12/2026, decisão final do
+> Gabriel — "batido o martelo"):** removidos o alternador
+> Arte limpa/Mockup e as pílulas de redes da preview; a visualização
+> (editor, gestor e portal) é só arte limpa na proporção do formato,
+> ocupando 100% da largura da preview (sem tetos antigos nem vazio
+> em cima), sem distorcer/cortar. Redes constam no campo REDES e nos
+> detalhes do portal.
 >
 > **Portal sólido no hex do cliente (21/12/2026):** banner primário e
 > guia "Como decidir por aqui" com cor SÓLIDA apenas do hex estabelecido

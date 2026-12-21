@@ -79,45 +79,9 @@ function resolveCapCutLink(url: string) {
   capcutResolveCache.set(url, promise);
   return promise;
 }
-/* Modo de preview (teste do Gabriel, 21/12): 'clean' = arte limpa na
-   preview inline, sem mockup nem barras pretas, qualquer conteúdo/rede;
-   'mockup' = como constava antes (mockup fiel por rede). O código do
-   mockup fica intacto, só oculto no modo limpo — voltar é um toque no
-   alternador. Preferência salva no aparelho e sincronizada entre
-   previews da mesma página (evento) e entre abas (storage). */
-type PreviewMode = 'clean' | 'mockup';
-const PREVIEW_MODE_KEY = 'ecossistema-preview-mode-v1';
-const PREVIEW_MODE_EVENT = 'ecossistema-preview-mode';
-function usePreviewMode(): [PreviewMode, (mode: PreviewMode) => void] {
-  const [mode, setMode] = useState<PreviewMode>('clean');
-  useEffect(() => {
-    const read = () => {
-      try {
-        const saved = window.localStorage.getItem(PREVIEW_MODE_KEY);
-        if (saved === 'clean' || saved === 'mockup') setMode(saved);
-      } catch { /* sem storage: fica o padrão limpo */ }
-    };
-    read();
-    const onEvent = (e: Event) => {
-      const next = (e as CustomEvent<PreviewMode>).detail;
-      if (next === 'clean' || next === 'mockup') setMode(next);
-    };
-    const onStorage = (e: StorageEvent) => { if (e.key === PREVIEW_MODE_KEY) read(); };
-    window.addEventListener(PREVIEW_MODE_EVENT, onEvent);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener(PREVIEW_MODE_EVENT, onEvent);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
-  const change = useCallback((next: PreviewMode) => {
-    setMode(next);
-    try { window.localStorage.setItem(PREVIEW_MODE_KEY, next); } catch { /* idem */ }
-    window.dispatchEvent(new CustomEvent<PreviewMode>(PREVIEW_MODE_EVENT, { detail: next }));
-  }, []);
-  return [mode, change];
-}
-
+/* Preview inline sempre em arte limpa (decisão final do Gabriel,
+   21/12 — "batido o martelo"): sem alternador, sem pílulas de rede,
+   sem mockup/barras; só o conteúdo na proporção do formato. */
 const ROTATE_MS = 5000;
 const PAUSE_INTERACTION_MS = 8000;
 const PAUSE_MANUAL_MS = 12000;
@@ -563,7 +527,6 @@ export default function PostPreview({
   const [capcutResolution, setCapcutResolution] = useState<CapCutResolution>({ status: 'loading' });
   const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const artRef = useRef<HTMLDivElement>(null);
-  const pillsRef = useRef<HTMLDivElement>(null);
   const fullscreenRef = useRef<HTMLDivElement>(null);
   const enteredNativeFullscreen = useRef(false);
 
@@ -607,10 +570,9 @@ export default function PostPreview({
      16:9 no YouTube e 4:3 no LinkedIn. Preview normal e gestor/editor
      seguem com o mockup fiel por rede, intocados. */
   const cleanFullscreen = fullscreen && variant === 'portal';
-  const [previewMode, setPreviewMode] = usePreviewMode();
   /* Preview inline limpa (teste): arte na proporção do formato, sem
      mockup/barras. Tela cheia segue como já estava (portal limpa). */
-  const cleanInline = previewMode === 'clean' && !fullscreen;
+  const cleanInline = !fullscreen;
   const cleanArt = cleanFullscreen || cleanInline;
   const cleanRatioClass = photoFormat
     ? ''
@@ -726,21 +688,6 @@ export default function PostPreview({
     }, delay);
     return () => window.clearTimeout(timer);
   }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion, isMobile, fullscreen, artInView, cleanArt]);
-
-  // Pílula ativa sempre visível: rola só a faixa, nunca a página.
-  useEffect(() => {
-    const strip = pillsRef.current;
-    const active = strip?.querySelector<HTMLElement>('button.active');
-    if (!strip || !active) return;
-    // Sem transbordo o grupo já está centrado pelo flex — rolar aqui
-    // deslocava as pílulas pra esquerda, sobrando espaço à direita.
-    if (strip.scrollWidth <= strip.clientWidth + 1) {
-      if (strip.scrollLeft !== 0) strip.scrollTo({ left: 0 });
-      return;
-    }
-    const left = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
-    strip.scrollTo({ left: Math.max(0, left), behavior: reducedMotion ? 'auto' : 'smooth' });
-  }, [activeIdx, networksKey, reducedMotion]);
 
   // Tela cheia DE VERDADE: Fullscreen API no overlay quando o navegador
   // permite (desktop/Android). No iPhone, o Safari não libera fullscreen
@@ -1210,31 +1157,6 @@ export default function PostPreview({
       onMouseLeave={() => { setHover(false); pauseRotation(2000); }}
       onTouchStart={() => pauseRotation(PAUSE_INTERACTION_MS)}>
       <div className="phone-inner">
-        <div className="preview-mode-row">
-          <div className="preview-mode-toggle" role="group" aria-label="Modo de visualização da preview">
-            <button type="button" aria-pressed={previewMode === 'clean'}
-              className={previewMode === 'clean' ? 'active' : ''}
-              title="Ver só a arte, sem mockup nem barras"
-              onClick={() => setPreviewMode('clean')}>Arte limpa</button>
-            <button type="button" aria-pressed={previewMode === 'mockup'}
-              className={previewMode === 'mockup' ? 'active' : ''}
-              title="Ver como constava antes, com o mockup de cada rede"
-              onClick={() => setPreviewMode('mockup')}>Mockup</button>
-          </div>
-        </div>
-        {networks.length > 1 ? (
-          <div className="net-pills" role="tablist" aria-label="Redes sociais deste post" ref={pillsRef}>
-            {networks.map((network, i) => (
-              <button key={network} type="button" role="tab"
-                aria-selected={i === activeIdx}
-                className={i === activeIdx ? 'active' : ''}
-                title={`Ver como fica no ${network}`}
-                onClick={() => { setActiveIdx(i); pauseRotation(PAUSE_MANUAL_MS); }}>
-                <Icon name={networkIcon(network)} size={13} />{networkShortLabel(network)}
-              </button>
-            ))}
-          </div>
-        ) : null}
         {variant === 'portal' && !cleanInline ? (
           <p className="portal-sim-note">
             <Icon name="eye" size={13} />
