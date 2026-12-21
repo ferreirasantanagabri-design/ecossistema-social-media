@@ -3577,3 +3577,57 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .phone-art.mobile-fs.clean-fs.wide{width:min(100dvw,177.78dvh)}
   .phone-art.mobile-fs.clean-fs.ratio-43{width:min(100dvw,133.33dvh)}
 }
+
+/* =====================================================================
+   TELA CHEIA LIMPA — barra de decisão dinâmica (21/12, print Gabriel)
+   1) Sem fade sobre a arte: o degradê era nosso (fundo da barra
+      inferior), não do Canva — removido na tela cheia limpa.
+   2) Observação e botões aproveitam o espaço livre das laterais e
+      mudam de dimensão conforme o formato: Stories estreito =
+      laterais largas, controles maiores e respirando; carrossel
+      3:4 = laterais menores, compactam; vídeo 16:9/4:3 ocupando a
+      largura = versão compacta e discreta nos cantos, sem fade e
+      sem tampar o centro da arte.
+   3) Solicitar Ajuste VERMELHO também aqui: a tela cheia é portal
+      no body, fora do .portal, e o vermelho não alcançava (caía no
+      roxo padrão do .button).
+   ===================================================================== */
+.art-fullscreen.clean-fs-wrap{--fs-art-w:min(100dvw,75dvh);
+  --fs-side:max(0px,calc((100dvw - var(--fs-art-w))/2))}
+.art-fullscreen.clean-fs-wrap.fs-ratio-vertical{--fs-art-w:min(100dvw,56.25dvh)}
+.art-fullscreen.clean-fs-wrap.fs-ratio-wide{--fs-art-w:min(100dvw,177.78dvh)}
+.art-fullscreen.clean-fs-wrap.fs-ratio-ratio-43{--fs-art-w:min(100dvw,133.33dvh)}
+.art-fullscreen.clean-fs-wrap .art-fullscreen-actions{background:none;
+  padding:0 20px calc(env(safe-area-inset-bottom) + 20px)}
+.art-fullscreen.clean-fs-wrap .button.red{
+  background:linear-gradient(180deg,#ef4444,#dc2626);color:#fff;
+  font-weight:800;box-shadow:0 6px 18px rgba(220,38,38,.35)}
+.art-fullscreen.clean-fs-wrap .button.red:hover{
+  background:linear-gradient(180deg,#f87171,#ef4444);opacity:1}
+@media(min-width:768px){
+  /* largura segue o espaço livre de cada lateral (com teto elegante
+     e piso compacto quando a arte ocupa a tela toda) */
+  .art-fullscreen.clean-fs-wrap .fs-observation{flex:none;
+    width:clamp(248px,calc(var(--fs-side) - 40px),540px);max-width:38dvw}
+  .art-fullscreen.clean-fs-wrap .fs-observation textarea{
+    min-height:clamp(48px,calc(var(--fs-side)*.135),62px);
+    border:1px solid rgba(255,255,255,.24);border-radius:16px;
+    padding:12px 16px;font-size:14.5px;
+    background:rgba(8,8,22,.52);backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+    box-shadow:0 8px 26px rgba(0,0,0,.32)}
+  .art-fullscreen.clean-fs-wrap .fs-observation textarea::placeholder{
+    color:rgba(255,255,255,.62)}
+  .art-fullscreen.clean-fs-wrap .fs-observation textarea:focus{
+    border-color:rgba(255,255,255,.65);background:rgba(8,8,22,.78)}
+  .art-fullscreen.clean-fs-wrap .fs-decision-buttons{
+    width:clamp(300px,calc(var(--fs-side) - 40px),540px);max-width:42dvw;
+    gap:12px}
+  .art-fullscreen.clean-fs-wrap .fs-decision-buttons .button{flex:1;
+    min-height:clamp(48px,calc(var(--fs-side)*.135),62px);
+    padding:12px 14px;border-radius:16px;
+    font-size:clamp(13.5px,calc(var(--fs-side)*.034),16px)}
+  /* bolinhas logo acima da barra, sem fade atrás */
+  .art-fullscreen.clean-fs-wrap.has-fs-actions .art-dots{
+    bottom:calc(env(safe-area-inset-bottom) + 96px)}
+}

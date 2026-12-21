@@ -918,3 +918,13 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
   barra observação + Aprovar/Solicitar Ajuste (mobile sem barra).
   Preview normal segue com mockup fiel por rede; gestor/editor
   intocados. Mobile reusa o mesmo iframe inline (sem recarregar).
+
+## Tela cheia limpa: barra dinâmica, sem fade, ajuste vermelho (21/12)
+O fade embaixo da arte era nosso (degradê da barra inferior), não do
+Canva — removido na tela cheia limpa do portal. Observação e botões
+Aprovar/Solicitar Ajuste aproveitam o espaço livre das laterais e
+mudam de dimensão conforme o formato (Stories estreito = controles
+maiores; carrossel 3:4 compacta; vídeo 16:9/4:3 = versão compacta
+discreta nos cantos). Observação virou vidro escuro elegante e
+discreto. Solicitar Ajuste voltou a ser VERMELHO na tela cheia (ela
+é portal no body, fora do .portal, e o vermelho não alcançava).

@@ -1375,7 +1375,7 @@ export default function PostPreview({
         </>, document.body) : null}
 
       {fullscreen && !isMobile ? createPortal(
-        <div ref={fullscreenRef} className={`art-fullscreen${variant === 'portal' ? ' clean-fs-wrap' : isStories ? ' stories-fs' : ''}${fullscreenActions ? ' has-fs-actions' : ''}`} role="dialog" aria-modal="true"
+        <div ref={fullscreenRef} className={`art-fullscreen${variant === 'portal' ? ` clean-fs-wrap fs-ratio-${cleanRatioClass || 'feed'}` : isStories ? ' stories-fs' : ''}${fullscreenActions ? ' has-fs-actions' : ''}`} role="dialog" aria-modal="true"
           aria-label={`Design em tela cheia — ${post.title}`}
           onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>
           <div className="art-fullscreen-head">
