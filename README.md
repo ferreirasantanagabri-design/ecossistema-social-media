@@ -1,17 +1,14 @@
-> **Preview arte limpa + mockup opcional discreto (21/12/2026):**
-> Gabriel testou e decidiu: **arte limpa é o padrão** (só o conteúdo
-> na proporção do formato, sem mockup/moldura/rail/tarjas/barras
-> pretas, editor/gestor/portal) e o **mockup pode manter, sempre
-> opcional e discreto** — botãozinho no canto da preview, sem roubar
-> espaço da arte; ao ativar, o mockup se escolhe sozinho pelo
-> formato + redes do post, rotacionando entre as redes selecionadas.
-> Pílulas de rede da preview removidas (redes constam no campo REDES
-> do editor e nos detalhes do portal). Preferência salva no aparelho.
-> Arte sem nenhuma linha/moldura/efeito em volta no modo limpo (sem
-> cantos arredondados nem sombra do container; a linha clara era
-> nossa — raio/sombra + fresta de subpixel do iframe escalado —
-> coberta com overscan de 1px, design fiel). Setas/bolinhas/swipe/
-> pin e tela cheia limpa do portal mantidos.
+> **Preview inline sem mockup — teste reversível (21/12/2026):** a pedido
+> do Gabriel, a preview (editor, gestor e portal) abre em **Arte limpa**:
+> só o conteúdo na proporção do formato (Stories/Reels 9:16, feed/
+> carrossel 3:4, vídeo 16:9/4:3), sem mockup, moldura de celular, rail/
+> avatar/legenda simulada, tarjas nem barras pretas. Alternador discreto
+> **Arte limpa / Mockup** no topo da preview compara e volta na hora ao
+> mockup fiel por rede como constava antes (código intacto, só oculto);
+> preferência salva no aparelho. Pílulas de rede seguem selecionando a
+> rede sem girar mockup no modo limpo; nota de simulação do portal some
+> no limpo; setas/bolinhas/swipe/pin/tela cheia limpa mantidos e alternar
+> não remonta o iframe do Canva.
 >
 > **Portal sólido no hex do cliente (21/12/2026):** banner primário e
 > guia "Como decidir por aqui" com cor SÓLIDA apenas do hex estabelecido

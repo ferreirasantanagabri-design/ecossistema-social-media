@@ -3633,32 +3633,33 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 }
 
 /* =====================================================================
-   PREVIEW ARTE LIMPA + MOCKUP OPCIONAL DISCRETO (21/12, Gabriel)
-   Arte limpa é o padrão na preview (editor, gestor e portal): só o
-   conteúdo na proporção do formato, sem mockup/moldura/rail/tarjas/
-   letterbox e SEM pílulas de rede (redes constam no campo REDES do
-   editor e nos detalhes do portal). Mockup segue OPCIONAL pelo
-   botãozinho discreto no canto (não rouba espaço da arte); ao ligar,
-   escolhe sozinho pelo formato + redes, rotacionando entre elas.
-   Preferência salva no aparelho.
+   PREVIEW INLINE SEM MOCKUP — TESTE REVERSÍVEL (21/12, Gabriel)
+   "Quero testar a visualização de todo e qualquer conteúdo na preview
+   sem ter o mockup ou barras pretas em volta; se eu quiser voltar, já
+   relembra como constava antes." Padrão: ARTE LIMPA na proporção do
+   formato (Stories/Reels 9:16, feed/carrossel 3:4, vídeo 16:9/4:3),
+   sem moldura de celular, rail/avatar/legenda simulada, tarjas nem
+   letterbox — editor, gestor e portal. Alternador discreto
+   "Arte limpa / Mockup" no topo da preview compara e volta na hora;
+   preferência salva no aparelho. O mockup segue intacto por baixo
+   (só oculto no modo limpo): reversão total = tocar em Mockup.
+   Pílulas de rede seguem selecionando a rede, sem girar mockup no
+   modo limpo; nota de simulação do portal some no limpo. Setas,
+   bolinhas, swipe, pin e tela cheia limpa mantidos; alternar não
+   remonta o iframe do Canva (mesmo elemento, só classes).
    ===================================================================== */
-.phone{position:relative}
-.preview-mode-btn{position:absolute;top:8px;right:8px;z-index:9;display:inline-flex;
-  align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;cursor:pointer;
-  border:1px solid rgba(255,255,255,.35);background:rgba(17,17,78,.42);color:#fff;
-  font-size:10px;font-weight:800;line-height:1;backdrop-filter:blur(6px);
-  opacity:.75;transition:opacity .2s ease}
-.preview-mode-btn:hover,.preview-mode-btn:focus-visible{opacity:1}
+.preview-mode-row{display:flex;justify-content:flex-end;padding:8px 10px 0;background:#fff}
+.preview-mode-toggle{display:inline-flex;gap:2px;padding:2px;border:1px solid #ddddef;
+  border-radius:999px;background:#f4f4fa}
+.preview-mode-toggle button{border:0;background:transparent;color:#5d5d7a;cursor:pointer;
+  height:24px;padding:0 10px;border-radius:999px;font-size:10.5px;line-height:1;
+  font-weight:800;transition:all .2s ease;white-space:nowrap}
+.preview-mode-toggle button.active{background:#11114e;color:#fff}
 .phone.clean-preview{border:0;box-shadow:none;background:transparent;overflow:visible}
-.phone.clean-preview .phone-inner{border-radius:0;overflow:visible}
-/* Fidelidade (Gabriel, 21/12): NENHUMA linha/moldura/efeito em volta
-   da arte — sem cantos arredondados, sombra, borda ou halo. A linha
-   clara vista era nossa: raio+sombra do container e a fresta de
-   subpixel do iframe escalado deixando o fundo vazar na borda.
-   Overscan de 1px na moldura cobre a fresta sem cortar o design. */
-.phone.clean-preview .phone-art{border-radius:0;box-shadow:none;border:0;outline:none}
-.phone-art.clean-preview-art .art-frame,.phone-art.clean-fs .art-frame{inset:-1px}
-.phone-art.clean-fs{box-shadow:none;border:0;outline:none}
+.phone.clean-preview .phone-inner{border-radius:24px;overflow:visible}
+.phone.clean-preview .preview-mode-row,
+.phone.clean-preview .net-pills{background:transparent}
+.phone.clean-preview .phone-art{border-radius:24px;box-shadow:var(--shadow-2xl)}
 .phone.clean-preview .art-dots{background:transparent}
 .phone.clean-preview .phone-base{padding:10px 4px 2px}
 .phone-art.clean-preview-art .art-frame{inset:0;top:0;bottom:0;height:auto}
@@ -3667,5 +3668,8 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .phone-art.clean-preview-art .art-arrow.next{right:4px;left:auto}
 .phone-art.clean-preview-art .art-expand{right:4px;bottom:4px}
 .phone-art.clean-preview-art .video-mute{right:10px;bottom:52px}
+@media(prefers-reduced-motion:reduce){
+  .preview-mode-toggle button{transition:none}
+}
 .phone.clean-preview .art-dots button{background:#c4c4dc}
 .phone.clean-preview .art-dots button.active{background:var(--accent2)}
