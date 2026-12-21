@@ -79,6 +79,45 @@ function resolveCapCutLink(url: string) {
   capcutResolveCache.set(url, promise);
   return promise;
 }
+/* Modo de preview (teste do Gabriel, 21/12): 'clean' = arte limpa na
+   preview inline, sem mockup nem barras pretas, qualquer conteúdo/rede;
+   'mockup' = como constava antes (mockup fiel por rede). O código do
+   mockup fica intacto, só oculto no modo limpo — voltar é um toque no
+   alternador. Preferência salva no aparelho e sincronizada entre
+   previews da mesma página (evento) e entre abas (storage). */
+type PreviewMode = 'clean' | 'mockup';
+const PREVIEW_MODE_KEY = 'ecossistema-preview-mode-v1';
+const PREVIEW_MODE_EVENT = 'ecossistema-preview-mode';
+function usePreviewMode(): [PreviewMode, (mode: PreviewMode) => void] {
+  const [mode, setMode] = useState<PreviewMode>('clean');
+  useEffect(() => {
+    const read = () => {
+      try {
+        const saved = window.localStorage.getItem(PREVIEW_MODE_KEY);
+        if (saved === 'clean' || saved === 'mockup') setMode(saved);
+      } catch { /* sem storage: fica o padrão limpo */ }
+    };
+    read();
+    const onEvent = (e: Event) => {
+      const next = (e as CustomEvent<PreviewMode>).detail;
+      if (next === 'clean' || next === 'mockup') setMode(next);
+    };
+    const onStorage = (e: StorageEvent) => { if (e.key === PREVIEW_MODE_KEY) read(); };
+    window.addEventListener(PREVIEW_MODE_EVENT, onEvent);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(PREVIEW_MODE_EVENT, onEvent);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+  const change = useCallback((next: PreviewMode) => {
+    setMode(next);
+    try { window.localStorage.setItem(PREVIEW_MODE_KEY, next); } catch { /* idem */ }
+    window.dispatchEvent(new CustomEvent<PreviewMode>(PREVIEW_MODE_EVENT, { detail: next }));
+  }, []);
+  return [mode, change];
+}
+
 const ROTATE_MS = 5000;
 const PAUSE_INTERACTION_MS = 8000;
 const PAUSE_MANUAL_MS = 12000;
@@ -568,6 +607,11 @@ export default function PostPreview({
      16:9 no YouTube e 4:3 no LinkedIn. Preview normal e gestor/editor
      seguem com o mockup fiel por rede, intocados. */
   const cleanFullscreen = fullscreen && variant === 'portal';
+  const [previewMode, setPreviewMode] = usePreviewMode();
+  /* Preview inline limpa (teste): arte na proporção do formato, sem
+     mockup/barras. Tela cheia segue como já estava (portal limpa). */
+  const cleanInline = previewMode === 'clean' && !fullscreen;
+  const cleanArt = cleanFullscreen || cleanInline;
   const cleanRatioClass = photoFormat
     ? ''
     : layout === 'youtube'
@@ -672,7 +716,7 @@ export default function PostPreview({
   }, []);
 
   useEffect(() => {
-    if (networks.length <= 1 || reducedMotion || hover || cleanFullscreen) return undefined;
+    if (networks.length <= 1 || reducedMotion || hover || cleanArt) return undefined;
     // Mobile: não gira rede fora da tela nem na tela cheia (cada
     // troca muda o layout e força relayout do player — engasgo).
     if (isMobile && (fullscreen || !artInView)) return undefined;
@@ -681,7 +725,7 @@ export default function PostPreview({
       setActiveIdx((idx) => (idx + 1) % networks.length);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion, isMobile, fullscreen, artInView, cleanFullscreen]);
+  }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion, isMobile, fullscreen, artInView, cleanArt]);
 
   // Pílula ativa sempre visível: rola só a faixa, nunca a página.
   useEffect(() => {
@@ -816,14 +860,14 @@ export default function PostPreview({
       const rect = event.currentTarget.getBoundingClientRect();
       const x = ((event.clientX - rect.left) / rect.width) * 100;
       let y = ((event.clientY - rect.top) / rect.height) * 100;
-      if (!cleanFullscreen && tiktokLetterbox) {
+      if (!cleanArt && tiktokLetterbox) {
         // Arte 3:4 ocupa os 75% centrais da tela 9:16 (barras de 12,5%
         // em cima/embaixo): pin é coordenada da arte, toque na barra
         // preta não marca.
         y = ((y - 12.5) / 75) * 100;
         if (y < 0 || y > 100) return;
       }
-      if (!cleanFullscreen && isStories) {
+      if (!cleanArt && isStories) {
         // Stories como o real: arte do topo da tela até a tarja preta
         // inferior (91,03% da tela 9:19,5); pin só na arte, toque na
         // tarja de baixo não marca.
@@ -857,7 +901,7 @@ export default function PostPreview({
   );
 
   const artSurface = (inFullscreen: boolean, reusePool = false) => {
-    const clean = inFullscreen && variant === 'portal';
+    const clean = (inFullscreen && variant === 'portal') || (!inFullscreen && cleanInline);
     return (
     <>
       {/* Moldura da arte: tela toda nas redes normais; no TikTok com arte
@@ -999,7 +1043,7 @@ export default function PostPreview({
       </div>
 
         {/* Chrome sobreposto TikTok — todos os formatos (tela 9:16) */}
-        {!inFullscreen && !isStories && layout === 'tiktok' ? (
+        {!clean && !inFullscreen && !isStories && layout === 'tiktok' ? (
           <div className="net-overlay net-chrome" key="tt" aria-hidden="true">
             <div className="net-rail">
               <span className="rail-avatar">{avatar('avatar round')}<i>+</i></span>
@@ -1018,7 +1062,7 @@ export default function PostPreview({
         ) : null}
 
         {/* Chrome sobreposto YouTube Shorts */}
-        {!inFullscreen && !isStories && layout === 'shorts' ? (
+        {!clean && !inFullscreen && !isStories && layout === 'shorts' ? (
           <div className="net-overlay net-chrome" key="sh" aria-hidden="true">
             <div className="net-rail">
               <span className="rail-item round"><Icon name="thumbsUp" size={22} /></span>
@@ -1140,7 +1184,7 @@ export default function PostPreview({
         {/* Só os pontos DESTA página: apontamento da página 2 não
             aparece na 1, 3… (pedido do Gabriel). */}
         {allPins.filter((p) => (p.page ?? 1) === page).map((p, i) => {
-          const pinStyle = { left: `${p.x}%`, top: clean ? `${p.y}%` : tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${p.y * 0.9103}%` : `${p.y}%` };
+          const pinStyle = { left: `${p.x}%`, top: clean || cleanInline ? `${p.y}%` : tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${p.y * 0.9103}%` : `${p.y}%` };
           const label = p.label ?? i + 1;
           return p.removable && p.id && onPinRemove ? (
             <button key={p.id} type="button" className="pin pin-draft"
@@ -1161,11 +1205,23 @@ export default function PostPreview({
   };
 
   return (
-    <article className="phone" aria-label={`Preview de ${post.title} no ${activeNetwork}`}
+    <article className={`phone${cleanInline ? ' clean-preview' : ''}`} aria-label={`Preview de ${post.title} no ${activeNetwork}`}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => { setHover(false); pauseRotation(2000); }}
       onTouchStart={() => pauseRotation(PAUSE_INTERACTION_MS)}>
       <div className="phone-inner">
+        <div className="preview-mode-row">
+          <div className="preview-mode-toggle" role="group" aria-label="Modo de visualização da preview">
+            <button type="button" aria-pressed={previewMode === 'clean'}
+              className={previewMode === 'clean' ? 'active' : ''}
+              title="Ver só a arte, sem mockup nem barras"
+              onClick={() => setPreviewMode('clean')}>Arte limpa</button>
+            <button type="button" aria-pressed={previewMode === 'mockup'}
+              className={previewMode === 'mockup' ? 'active' : ''}
+              title="Ver como constava antes, com o mockup de cada rede"
+              onClick={() => setPreviewMode('mockup')}>Mockup</button>
+          </div>
+        </div>
         {networks.length > 1 ? (
           <div className="net-pills" role="tablist" aria-label="Redes sociais deste post" ref={pillsRef}>
             {networks.map((network, i) => (
@@ -1179,7 +1235,7 @@ export default function PostPreview({
             ))}
           </div>
         ) : null}
-        {variant === 'portal' ? (
+        {variant === 'portal' && !cleanInline ? (
           <p className="portal-sim-note">
             <Icon name="eye" size={13} />
             Simulação de como o conteúdo aparecerá publicado em cada rede
@@ -1187,7 +1243,7 @@ export default function PostPreview({
         ) : null}
 
         {/* Cabeçalho por rede (TikTok/Shorts/YouTube vivem sobre a arte) */}
-        {!isStories && layout === 'instagram' ? (
+        {!cleanInline && !isStories && layout === 'instagram' ? (
           <header className="phone-head net-chrome" key="ig">
             {avatar()}
             <div className="grow">
@@ -1197,7 +1253,7 @@ export default function PostPreview({
             <Icon name="more" size={20} />
           </header>
         ) : null}
-        {!isStories && layout === 'linkedin' ? (
+        {!cleanInline && !isStories && layout === 'linkedin' ? (
           <div key="li">
             <header className="phone-head net-chrome">
               {avatar('avatar square')}
@@ -1210,7 +1266,7 @@ export default function PostPreview({
             {captionText ? textAbove : null}
           </div>
         ) : null}
-        {!isStories && layout === 'facebook' ? (
+        {!cleanInline && !isStories && layout === 'facebook' ? (
           <div key="fb">
             <header className="phone-head net-chrome">
               {avatar('avatar round')}
@@ -1227,14 +1283,16 @@ export default function PostPreview({
         ) : null}
 
         {fullscreen && isMobile ? (
-          <div className={`phone-art ${ratioClass} mobile-fs-placeholder`} aria-hidden="true" />
+          <div className={`phone-art ${cleanInline ? cleanRatioClass : ratioClass} mobile-fs-placeholder`} aria-hidden="true" />
         ) : null}
         <div
           ref={artRef}
           className={cleanFullscreen && isMobile
             ? `phone-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-fs mobile-fs`
-            : `phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
-          style={{ ...canvaVars, background: cleanFullscreen && isMobile ? '#000' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            : cleanInline
+              ? `phone-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-preview-art`
+              : `phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
+          style={{ ...canvaVars, background: cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
@@ -1253,7 +1311,7 @@ export default function PostPreview({
           {artSurface(fullscreen && isMobile, isMobile)}
         </div>
 
-        {total > 1 && (cleanFullscreen || (!isStories && !tiktokLetterbox)) ? (
+        {total > 1 && (cleanArt || (!isStories && !tiktokLetterbox)) ? (
           <div className="art-dots" role="tablist" aria-label="Páginas do carrossel">
             {Array.from({ length: total }, (_, i) => (
               <button key={i} type="button" role="tab" aria-selected={page === i + 1}
@@ -1284,7 +1342,7 @@ export default function PostPreview({
           {media.kind === 'canva' && (!isMobile || canvaFailed || canvaResolution.status === 'error')
             ? <p className="art-canva-hint">{CANVA_HINT}</p> : null}
 
-          {!isStories && layout === 'instagram' ? (
+          {!cleanInline && !isStories && layout === 'instagram' ? (
             <div className="net-chrome" key="ig-base" style={{ display: 'grid', gap: 8 }}>
               <div className="phone-actions">
                 <Icon name="heart" size={22} /><Icon name="message" size={22} /><Icon name="send" size={22} />
@@ -1298,7 +1356,7 @@ export default function PostPreview({
             </div>
           ) : null}
 
-          {!isStories && layout === 'linkedin' ? (
+          {!cleanInline && !isStories && layout === 'linkedin' ? (
             <div className="net-actionbar net-chrome" key="li-base" aria-hidden="true">
               <span><Icon name="thumbsUp" size={17} /> Gostei</span>
               <span><Icon name="message" size={17} /> Comentar</span>
@@ -1307,7 +1365,7 @@ export default function PostPreview({
             </div>
           ) : null}
 
-          {!isStories && layout === 'facebook' ? (
+          {!cleanInline && !isStories && layout === 'facebook' ? (
             <div className="net-actionbar net-chrome" key="fb-base" aria-hidden="true">
               <span><Icon name="thumbsUp" size={17} /> Curtir</span>
               <span><Icon name="message" size={17} /> Comentar</span>
@@ -1315,7 +1373,7 @@ export default function PostPreview({
             </div>
           ) : null}
 
-          {layout === 'youtube' ? (
+          {!cleanInline && layout === 'youtube' ? (
             <div className="net-yt-base net-chrome" key="yt-base">
               <strong>{post.title}</strong>
               <span className="net-channel-row dark">
