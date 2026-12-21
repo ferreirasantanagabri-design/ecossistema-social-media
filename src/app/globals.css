@@ -434,7 +434,9 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .phone-checks span{background:#ececf6;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;color:#5d5d7a}
 
 /* ---------- portal público ---------- */
-.portal{min-height:100svh;background:var(--bg);color:var(--text);padding:0 16px 48px}
+.portal{height:100svh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--text);padding:0 16px}
+.portal-head{flex:none}
+.portal-body{flex:1;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-gutter:stable;padding-bottom:48px;padding-left:max(0px,calc((100% - 672px)/2));padding-right:max(0px,calc((100% - 672px)/2))}
 .portal-inner{width:min(672px,100%);margin:0 auto}
 .portal-head{margin:0 -16px;padding:26px 20px 0;color:#fff}
 .portal-head .head-row{display:flex;gap:14px;align-items:center;max-width:672px;margin:0 auto}
@@ -451,7 +453,7 @@ textarea.copybox{min-height:130px;line-height:1.55}
   background:rgba(255,255,255,.15);color:#fff;transition:background .15s}
 .portal-tabs button:hover{background:rgba(255,255,255,.25)}
 .portal-tabs button.active{background:var(--bg);color:var(--text)}
-.portal-body{padding-top:20px;display:grid;gap:16px}
+.portal-body{padding-top:20px;display:grid;gap:16px;align-content:start}
 .approval-card{background:var(--surface);border:1px solid var(--border);border-radius:28px;
   box-shadow:var(--shadow-sm);padding:16px;display:grid;gap:14px;animation:rise .22s ease both}
 .decision-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -489,7 +491,7 @@ textarea.copybox{min-height:130px;line-height:1.55}
 @media print{
   body{background:#fff}
   .portal-tabs,.decision-row,.no-print,.bottom-nav,.sidebar,.topbar{display:none!important}
-  .portal{padding:0;background:#fff}.main{margin:0;padding:0}
+  .portal{padding:0;background:#fff;height:auto;overflow:visible}.portal-body{overflow:visible;padding-bottom:0}.main{margin:0;padding:0}
   .card,.approval-card,.cal-approved-row,.portal-kpi{box-shadow:none;break-inside:avoid}
   .portal-head{margin:0}
 }
@@ -3188,7 +3190,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 
 /* ---------- portal do cliente: cores (pedido do Gabriel, 17/12) ----------
    Solicitar Ajuste VERMELHO com texto branco, badge das abas AZUL,
-   fundinho das abas dinâmico harmonizando com a cor do cliente e
+   fundinho das abas sólido sobre o banner na cor do cliente e
    com o tema (claro/escuro) de quem abre o link, e banner mobile
    contínuo até o topo (safe-area + theme-color dinâmico no page).
    Só portal — gestor intocado. */
@@ -3200,29 +3202,20 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   box-shadow:0 3px 10px rgba(37,99,235,.45)}
 .portal-tabs{gap:6px}
 .portal-tabs button{
-  background:linear-gradient(180deg,
-    color-mix(in srgb,var(--portal-client,#6c5cff) 34%,rgba(255,255,255,.14)),
-    color-mix(in srgb,var(--portal-client,#6c5cff) 18%,rgba(10,10,30,.28)));
+  background:rgba(255,255,255,.16);
   color:rgba(255,255,255,.86);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
   transition:color .25s ease,background .25s ease,transform .18s ease}
 .portal-tabs button:hover{
-  background:linear-gradient(180deg,
-    color-mix(in srgb,var(--portal-client,#6c5cff) 44%,rgba(255,255,255,.20)),
-    color-mix(in srgb,var(--portal-client,#6c5cff) 26%,rgba(10,10,30,.24)));
+  background:rgba(255,255,255,.26);
   color:#fff}
 .portal-tabs button.active{background:transparent;color:var(--text)}
 .portal-tabs-indicator{
-  background:linear-gradient(180deg,
-    color-mix(in srgb,var(--portal-client,#6c5cff) 16%,var(--bg)),
-    var(--bg) 72%);
-  box-shadow:inset 0 3px 0 color-mix(in srgb,var(--portal-client,#6c5cff) 72%,#2563eb),
+  background:var(--bg);
+  box-shadow:inset 0 3px 0 var(--portal-client,#6c5cff),
     0 -6px 18px rgba(10,10,30,.18);
   transition:transform 320ms cubic-bezier(.32,.72,0,1)}
-[data-theme='dark'] .portal-tabs-indicator{
-  background:linear-gradient(180deg,
-    color-mix(in srgb,var(--portal-client,#6c5cff) 24%,var(--bg)),
-    var(--bg) 72%)}
+[data-theme='dark'] .portal-tabs-indicator{background:var(--bg)}
 @media(max-width:767px){
   /* Banner da cor do cliente contínuo até o topo da tela: sem faixa
      de outra cor no Safari (safe-area dentro do próprio banner). */
@@ -3269,7 +3262,8 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .portal-card-details,.portal-card-guide,.portal-card-progress,
 .portal-decision-title{display:none}
 @media(min-width:900px){
-  .portal{padding:0 32px 64px}
+  .portal{padding:0 32px}
+  .portal-body{padding-bottom:64px;padding-left:max(0px,calc((100% - 1180px)/2));padding-right:max(0px,calc((100% - 1180px)/2))}
   .portal-inner{width:min(1180px,100%)}
   .portal-head{margin:0 -32px;padding:34px 32px 0}
   .portal-head .head-row,.portal-head .greet,.portal-head .head-actions,
@@ -3295,8 +3289,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .portal-card-progress{display:block;height:6px;border-radius:999px;margin-top:14px;
     background:var(--surface2);overflow:hidden}
   .portal-card-progress i{display:block;height:100%;border-radius:999px;
-    background:linear-gradient(90deg,var(--portal-client,#6c5cff),
-      color-mix(in srgb,var(--portal-client,#6c5cff) 55%,#2563eb));
+    background:var(--portal-client,#6c5cff);
     transition:width .5s cubic-bezier(.32,.72,0,1)}
   .portal-card-preview{grid-area:preview;min-width:0;position:sticky;top:24px}
   .portal-card-preview .phone{max-width:400px;width:100%}
@@ -3304,9 +3297,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
      própria, tingida na cor do cliente, visível sem rolar. */
   .portal-card-actions{grid-area:actions;min-width:0;border-radius:20px;
     padding:16px;border:1px solid color-mix(in srgb,var(--portal-client,#6c5cff) 30%,var(--border));
-    background:linear-gradient(160deg,
-      color-mix(in srgb,var(--portal-client,#6c5cff) 10%,var(--surface)),
-      var(--surface) 62%)}
+    background:color-mix(in srgb,var(--portal-client,#6c5cff) 7%,var(--surface))}
   .portal-decision-title{display:flex;align-items:center;gap:7px;margin:0;
     font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;
     color:color-mix(in srgb,var(--portal-client,#6c5cff) 72%,var(--text))}
@@ -3319,8 +3310,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
     border-radius:16px;padding:12px 14px}
   .portal-detail-icon{flex:none;width:34px;height:34px;border-radius:11px;
     display:grid;place-items:center;color:#fff;
-    background:linear-gradient(150deg,var(--portal-client,#6c5cff),
-      color-mix(in srgb,var(--portal-client,#6c5cff) 58%,#11114e))}
+    background:var(--portal-client,#6c5cff)}
   .portal-detail small{margin:0;text-transform:uppercase;letter-spacing:.08em;
     font-size:10.5px;font-weight:800}
   .portal-detail strong{display:block;font-size:14px;line-height:1.4;
@@ -3335,9 +3325,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .portal-card-caption p{margin:0;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
   .portal-card-caption.is-empty{grid-template-columns:auto minmax(0,1fr);
     align-items:center;gap:13px;border-style:dashed;
-    background:linear-gradient(140deg,
-      color-mix(in srgb,var(--portal-client,#6c5cff) 8%,var(--surface2)),
-      var(--surface2) 65%)}
+    background:color-mix(in srgb,var(--portal-client,#6c5cff) 6%,var(--surface2))}
   .portal-empty-icon{flex:none;width:40px;height:40px;border-radius:14px;
     display:grid;place-items:center;
     color:color-mix(in srgb,var(--portal-client,#6c5cff) 75%,var(--text));
@@ -3350,19 +3338,14 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .portal-card-cta{font-weight:800}
   .portal-card-script{grid-area:script;min-width:0}
   .portal-card-comments{grid-area:comments;min-width:0}
-  /* Guia na cor do cliente: degradê + círculos decorativos discretos,
+  /* Guia sólido apenas no hex do cliente (21/12, Gabriel: sem degradê),
      estica (align-self) até a altura da arte — nada de vazio. */
   .portal-card-guide{grid-area:guide;min-width:0;align-self:stretch;
     display:grid;align-content:center;gap:14px;position:relative;overflow:hidden;
     border-radius:20px;padding:20px;color:#fff;
-    background:linear-gradient(135deg,var(--portal-client,#6c5cff),
-      color-mix(in srgb,var(--portal-client,#6c5cff) 45%,#11114e) 88%)}
+    background:var(--portal-client,#6c5cff)}
   .portal-card-guide::before,.portal-card-guide::after{content:'';
     position:absolute;border-radius:50%;pointer-events:none}
-  .portal-card-guide::before{width:230px;height:230px;right:-80px;top:-110px;
-    background:radial-gradient(circle,rgba(255,255,255,.22),transparent 68%)}
-  .portal-card-guide::after{width:170px;height:170px;left:-60px;bottom:-95px;
-    background:radial-gradient(circle,rgba(255,255,255,.16),transparent 68%)}
   .portal-card-guide h3{position:relative;z-index:1;font-size:15px;
     letter-spacing:.01em}
   .portal-guide-steps{position:relative;z-index:1;display:grid;gap:12px;

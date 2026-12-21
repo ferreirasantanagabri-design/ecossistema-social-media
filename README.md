@@ -1,3 +1,12 @@
+> **Portal sólido no hex do cliente (21/12/2026):** banner primário e
+> guia "Como decidir por aqui" com cor SÓLIDA apenas do hex estabelecido
+> do cliente, sem degradê/mistura nem círculos de brilho; abas, indicador
+> ativo, barra de progresso, painel de decisão, tiles e legenda vazia
+> também sem degradê na cor do cliente (tons chapados legíveis claro/escuro).
+> A rolagem do portal acontece só no corpo abaixo do banner — a barra de
+> rolagem vertical começa abaixo do banner primário, que fica fixo no topo
+> (mobile segue contínuo até o topo, com safe-area).
+>
 > **Logo do cliente — moldura primeiro (19/12/2026):** modelo do
 > Gabriel: a MOLDURA é a primeira camada, a principal; a foto/logo
 > fica na segunda camada, encaixada naturalmente dentro da moldura

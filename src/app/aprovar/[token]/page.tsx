@@ -227,7 +227,7 @@ export default function ApprovalPage() {
     <main className="portal"
       style={{ '--portal-client': client.color } as import('react').CSSProperties}>
       <header className="portal-head"
-        style={{ background: `linear-gradient(135deg, ${client.color}, #11114e 140%)` }}>
+        style={{ background: client.color }}>
         <div className="head-row">
           <span className={`avatar${client.logoUrl ? ' has-logo' : ''}`}>
             {client.logoUrl ? <ClientLogo src={client.logoUrl} bg={client.logoBg} /> : client.name.slice(0, 1).toUpperCase()}
