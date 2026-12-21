@@ -561,6 +561,20 @@ export default function PostPreview({
       : layout === 'linkedin' && post.format === 'Vídeo'
         ? 'ratio-43'
         : '';
+  /* Tela cheia do PORTAL sem mockup (pedido do Gabriel, 21/12): arte
+     limpa, maior possível na proporção do FORMATO (não da rede) —
+     Stories/Reels 9:16 (sem a tela 9:19,5 nem chrome), post/carrossel
+     3:4 mesmo no TikTok/Shorts (sem letterbox/rail), vídeo horizontal
+     16:9 no YouTube e 4:3 no LinkedIn. Preview normal e gestor/editor
+     seguem com o mockup fiel por rede, intocados. */
+  const cleanFullscreen = fullscreen && variant === 'portal';
+  const cleanRatioClass = photoFormat
+    ? ''
+    : layout === 'youtube'
+      ? 'wide'
+      : layout === 'linkedin' && post.format === 'Vídeo'
+        ? 'ratio-43'
+        : 'vertical';
   const isVideoPost = isVideoFormat(post.format) || media.kind === 'video' || media.kind === 'capcut'
     || media.urls.some((url) => isVideoUrl(url));
   const hasRealVideo = media.kind === 'video' || media.kind === 'capcut'
@@ -658,7 +672,7 @@ export default function PostPreview({
   }, []);
 
   useEffect(() => {
-    if (networks.length <= 1 || reducedMotion || hover) return undefined;
+    if (networks.length <= 1 || reducedMotion || hover || cleanFullscreen) return undefined;
     // Mobile: não gira rede fora da tela nem na tela cheia (cada
     // troca muda o layout e força relayout do player — engasgo).
     if (isMobile && (fullscreen || !artInView)) return undefined;
@@ -667,7 +681,7 @@ export default function PostPreview({
       setActiveIdx((idx) => (idx + 1) % networks.length);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion, isMobile, fullscreen, artInView]);
+  }, [networks.length, networksKey, activeIdx, hover, pauseUntil, reducedMotion, isMobile, fullscreen, artInView, cleanFullscreen]);
 
   // Pílula ativa sempre visível: rola só a faixa, nunca a página.
   useEffect(() => {
@@ -802,14 +816,14 @@ export default function PostPreview({
       const rect = event.currentTarget.getBoundingClientRect();
       const x = ((event.clientX - rect.left) / rect.width) * 100;
       let y = ((event.clientY - rect.top) / rect.height) * 100;
-      if (tiktokLetterbox) {
+      if (!cleanFullscreen && tiktokLetterbox) {
         // Arte 3:4 ocupa os 75% centrais da tela 9:16 (barras de 12,5%
         // em cima/embaixo): pin é coordenada da arte, toque na barra
         // preta não marca.
         y = ((y - 12.5) / 75) * 100;
         if (y < 0 || y > 100) return;
       }
-      if (isStories) {
+      if (!cleanFullscreen && isStories) {
         // Stories como o real: arte do topo da tela até a tarja preta
         // inferior (91,03% da tela 9:19,5); pin só na arte, toque na
         // tarja de baixo não marca.
@@ -842,7 +856,9 @@ export default function PostPreview({
     </div>
   );
 
-  const artSurface = (inFullscreen: boolean, reusePool = false) => (
+  const artSurface = (inFullscreen: boolean, reusePool = false) => {
+    const clean = inFullscreen && variant === 'portal';
+    return (
     <>
       {/* Moldura da arte: tela toda nas redes normais; no TikTok com arte
           3:4, faixa central de 75% da tela 9:16 (barras pretas fora). */}
@@ -956,7 +972,7 @@ export default function PostPreview({
         ) : null}
 
         {/* Overlay de player quando é vídeo sem arquivo direto (Canva/capa) */}
-        {showVideoOverlay ? (
+        {showVideoOverlay && !clean ? (
           <span className="video-overlay" aria-hidden="true">
             <span className="video-play"><Icon name="play" size={26} /></span>
             <span className="video-bar"><i style={{ width: '32%' }} /></span>
@@ -972,7 +988,7 @@ export default function PostPreview({
               onClick={(e) => { e.stopPropagation(); pauseRotation(PAUSE_INTERACTION_MS); setMuted((m) => !m); }}>
               <Icon name={muted ? 'volumeX' : 'volume'} size={16} />
             </button>
-            {!isStories && layout === 'youtube' ? (
+            {!clean && !isStories && layout === 'youtube' ? (
               <span className="video-bar wide" aria-hidden="true">
                 <i style={{ width: `${Math.round(videoProgress * 100)}%` }} />
               </span>
@@ -1022,7 +1038,7 @@ export default function PostPreview({
         ) : null}
 
         {/* Chrome de Stories fiel a cada rede (editor/gestor/portal/fullscreen) */}
-        {isStories && storiesSupported ? (
+        {!clean && isStories && storiesSupported ? (
           <div className={`stories-chrome net-chrome stories-${layout}`} key={`stories-${layout}`} aria-hidden="true">
             <div className="stories-top">
             <div className="stories-progress">
@@ -1065,13 +1081,13 @@ export default function PostPreview({
             </div>
           </div>
         ) : null}
-        {isStories && !storiesSupported ? (
+        {!clean && isStories && !storiesSupported ? (
           <span className="stories-unsupported" aria-hidden="true">
             {activeNetwork} não tem Stories — arte 9:16
           </span>
         ) : null}
 
-        {tiktokLetterbox && total > 1 ? (
+        {!clean && tiktokLetterbox && total > 1 ? (
           <div className="art-dots dark art-dots-overlay" role="tablist" aria-label="Páginas do carrossel">
             {Array.from({ length: total }, (_, i) => (
               <button key={i} type="button" role="tab" aria-selected={page === i + 1}
@@ -1084,11 +1100,11 @@ export default function PostPreview({
           </div>
         ) : null}
 
-        {showBadge ? (
+        {!clean && showBadge ? (
           <span className="art-carousel-badge">
             Carrossel • {page}/{total} página{total === 1 ? '' : 's'}
           </span>
-        ) : canExploreCanva && page > 1 ? (
+        ) : !clean && canExploreCanva && page > 1 ? (
           <span className="art-carousel-badge">Página {page}</span>
         ) : null}
 
@@ -1124,7 +1140,7 @@ export default function PostPreview({
         {/* Só os pontos DESTA página: apontamento da página 2 não
             aparece na 1, 3… (pedido do Gabriel). */}
         {allPins.filter((p) => (p.page ?? 1) === page).map((p, i) => {
-          const pinStyle = { left: `${p.x}%`, top: tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${p.y * 0.9103}%` : `${p.y}%` };
+          const pinStyle = { left: `${p.x}%`, top: clean ? `${p.y}%` : tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${p.y * 0.9103}%` : `${p.y}%` };
           const label = p.label ?? i + 1;
           return p.removable && p.id && onPinRemove ? (
             <button key={p.id} type="button" className="pin pin-draft"
@@ -1141,7 +1157,8 @@ export default function PostPreview({
           );
         })}
     </>
-  );
+    );
+  };
 
   return (
     <article className="phone" aria-label={`Preview de ${post.title} no ${activeNetwork}`}
@@ -1214,8 +1231,10 @@ export default function PostPreview({
         ) : null}
         <div
           ref={artRef}
-          className={`phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
-          style={{ ...canvaVars, background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+          className={cleanFullscreen && isMobile
+            ? `phone-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-fs mobile-fs`
+            : `phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
+          style={{ ...canvaVars, background: cleanFullscreen && isMobile ? '#000' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
@@ -1234,7 +1253,7 @@ export default function PostPreview({
           {artSurface(fullscreen && isMobile, isMobile)}
         </div>
 
-        {total > 1 && !isStories && !tiktokLetterbox ? (
+        {total > 1 && (cleanFullscreen || (!isStories && !tiktokLetterbox)) ? (
           <div className="art-dots" role="tablist" aria-label="Páginas do carrossel">
             {Array.from({ length: total }, (_, i) => (
               <button key={i} type="button" role="tab" aria-selected={page === i + 1}
@@ -1338,7 +1357,7 @@ export default function PostPreview({
               <Icon name="x" size={20} />
             </button>
           </div>
-          {total > 1 && !isStories && !tiktokLetterbox ? (
+          {total > 1 && (cleanFullscreen || (!isStories && !tiktokLetterbox)) ? (
             <div className="art-dots dark mobile-fs-dots" role="tablist" aria-label="Páginas do carrossel">
               {Array.from({ length: total }, (_, i) => (
                 <button key={i} type="button" role="tab" aria-selected={page === i + 1}
@@ -1356,7 +1375,7 @@ export default function PostPreview({
         </>, document.body) : null}
 
       {fullscreen && !isMobile ? createPortal(
-        <div ref={fullscreenRef} className={`art-fullscreen${isStories ? ' stories-fs' : ''}${fullscreenActions ? ' has-fs-actions' : ''}`} role="dialog" aria-modal="true"
+        <div ref={fullscreenRef} className={`art-fullscreen${variant === 'portal' ? ' clean-fs-wrap' : isStories ? ' stories-fs' : ''}${fullscreenActions ? ' has-fs-actions' : ''}`} role="dialog" aria-modal="true"
           aria-label={`Design em tela cheia — ${post.title}`}
           onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>
           <div className="art-fullscreen-head">
@@ -1376,8 +1395,10 @@ export default function PostPreview({
             </button>
           </div>
           <div
-            className={`phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-            style={{ ...canvaVars, background: tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            className={variant === 'portal'
+              ? `phone-art art-fullscreen-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-fs`
+              : `phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
+            style={{ ...canvaVars, background: variant === 'portal' ? '#000' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
               ? 'Design em tela cheia. Toque para marcar os pontos do ajuste; deslize para ver as páginas.'
@@ -1389,7 +1410,7 @@ export default function PostPreview({
           >
             {artSurface(true)}
           </div>
-          {total > 1 && !isStories && !tiktokLetterbox ? (
+          {total > 1 && (cleanFullscreen || (!isStories && !tiktokLetterbox)) ? (
             <div className="art-dots dark" role="tablist" aria-label="Páginas do carrossel">
               {Array.from({ length: total }, (_, i) => (
                 <button key={i} type="button" role="tab" aria-selected={page === i + 1}

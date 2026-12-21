@@ -3541,3 +3541,39 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .planning-throw{width:100%;justify-content:center}
   .planning-client-assoc .planning-client-field{flex:1 1 100%}
 }
+
+/* =====================================================================
+   TELA CHEIA DO PORTAL SEM MOCKUP (21/12, print do Gabriel)
+   Na área do cliente, abrir em tela cheia mostra a ARTE LIMPA,
+   literalmente em tela cheia (maior possível preservando a proporção
+   do formato, sem distorcer/cortar), qualquer conteúdo/rede: sem
+   chrome de Stories (progresso/avatar/responder), sem rail/legenda
+   TikTok/Shorts, sem letterbox, sem selo de carrossel. Ficam só:
+   título superior esquerdo, X superior direito, setas nos lados do
+   conteúdo, bolinhas discretas, pin de ajuste sobre a arte limpa,
+   mute do vídeo e (desktop) a barra observação + Aprovar/Ajuste.
+   Preview normal segue com mockup fiel; gestor/editor intocados
+   (classes clean-fs só nascem com variant='portal' em tela cheia).
+   ===================================================================== */
+.phone-art.clean-fs{background:#000;border-radius:0}
+.phone-art.clean-fs .art-frame{inset:0;top:0;bottom:0;height:auto}
+/* embed sem o cover dos Stories: design inteiro na moldura 9:16/3:4 */
+.phone-art.clean-fs .art-embed{left:0;width:calc(var(--canva-ss) * 100%)}
+/* setas nos lados do conteúdo, centradas na altura, alvo de 44px */
+.phone-art.clean-fs .art-arrow{top:50%;transform:translateY(-50%);
+  width:44px;height:44px;z-index:7}
+.phone-art.clean-fs .art-arrow.prev{left:8px;right:auto}
+.phone-art.clean-fs .art-arrow.next{right:8px;left:auto}
+/* mute do vídeo/CapCut no canto inferior direito da arte limpa */
+.phone-art.clean-fs .video-mute{top:auto;right:12px;bottom:14px}
+/* desktop: arte encosta na altura/largura da tela (regras
+   .art-fullscreen-art por proporção já dão min(100dvw, Xdvh)) */
+.art-fullscreen.clean-fs-wrap{background:#000}
+@media(max-width:767px){
+  /* mobile: mesmo iframe inline virando fixed (sem recarregar, sem
+     crash); proporção limpa do formato, maior que couber na tela */
+  .phone-art.mobile-fs.clean-fs{width:min(100dvw,75dvh)}
+  .phone-art.mobile-fs.clean-fs.vertical{width:min(100dvw,56.25dvh)}
+  .phone-art.mobile-fs.clean-fs.wide{width:min(100dvw,177.78dvh)}
+  .phone-art.mobile-fs.clean-fs.ratio-43{width:min(100dvw,133.33dvh)}
+}
