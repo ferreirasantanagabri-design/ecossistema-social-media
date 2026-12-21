@@ -434,15 +434,13 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .phone-checks span{background:#ececf6;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;color:#5d5d7a}
 
 /* ---------- portal público ---------- */
-.portal{height:100svh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--text);padding:0}
-.portal-head{flex:none}
-/* Corpo rolável abaixo do banner (21/12): largura total (barra na
-   borda da tela, começando onde o banner termina) e conteúdo
-   centralizado só pelo padding — nunca width+padding centralizando
-   duas vezes (isso espremia o desktop). Flex em coluna com filhos
-   flex:none: altura natural do conteúdo, rolagem de verdade (grid
-   com card overflow:hidden encolhia e travava o scroll). */
-.portal-body{flex:1;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-gutter:stable;padding-bottom:48px;padding-left:max(16px,calc((100% - 672px)/2));padding-right:max(16px,calc((100% - 672px)/2))}
+/* Portal rola como página inteira (21/12, Gabriel): o banner primário
+   NÃO fica fixo — rola junto e sai da frente conforme o cliente desce,
+   melhorando a visibilidade. Sem container de rolagem travado; barra
+   natural da página. Conteúdo centralizado só pelo padding — nunca
+   width+padding centralizando duas vezes (espremia o desktop). */
+.portal{min-height:100svh;min-height:100dvh;background:var(--bg);color:var(--text);padding:0}
+.portal-body{width:100%;padding-bottom:48px;padding-left:max(16px,calc((100% - 672px)/2));padding-right:max(16px,calc((100% - 672px)/2))}
 .portal-inner{width:min(672px,100%);margin:0 auto;padding-left:16px;padding-right:16px}
 .portal-inner.portal-body{width:100%;margin:0}
 .portal-head{margin:0;padding:26px 20px 0;color:#fff}

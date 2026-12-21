@@ -3,12 +3,13 @@
 > do cliente, sem degradê/mistura nem círculos de brilho; abas, indicador
 > ativo, barra de progresso, painel de decisão, tiles e legenda vazia
 > também sem degradê na cor do cliente (tons chapados legíveis claro/escuro).
-> A rolagem do portal acontece só no corpo abaixo do banner — a barra de
-> rolagem vertical começa abaixo do banner primário, que fica fixo no topo
-> (mobile segue contínuo até o topo, com safe-area). Correção 21/12: o
-> corpo rolável tem largura total e centraliza só pelo padding (antes
-> width+padding centralizavam duas vezes, espremendo o desktop e travando
-> a rolagem); layout desktop 1180px restaurado, rolagem provada.
+> O banner primário NÃO fica fixo (correção 21/12, Gabriel): o portal
+> rola como página inteira e o banner sai da frente conforme o cliente
+> desce, melhorando a visibilidade (mobile segue contínuo até o topo no
+> início, com safe-area, e rola junto). Sem container de rolagem
+> travado; conteúdo centralizado só pelo padding (antes width+padding
+> centralizavam duas vezes, espremendo o desktop); layout desktop
+> 1180px restaurado, rolagem provada.
 >
 > **Logo do cliente — moldura primeiro (19/12/2026):** modelo do
 > Gabriel: a MOLDURA é a primeira camada, a principal; a foto/logo
