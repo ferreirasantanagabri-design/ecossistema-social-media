@@ -34,6 +34,11 @@ import {
 } from '@/lib/documents';
 import PushSettings from '@/components/PushSettings';
 import PresetSettings from '@/components/PresetSettings';
+import MessageTemplateSettings from '@/components/MessageTemplateSettings';
+import {
+  MESSAGE_TEMPLATES_NAME, MESSAGE_TEMPLATES_TRIGGER, isMessageTemplatesAutomation,
+  parseMessageTemplates, renderTemplate, serializeMessageTemplates,
+} from '@/lib/messageTemplates';
 import {
   BUILTIN_PRESETS, DEFAULT_PRESET, PRESETS_NAME, PRESETS_TRIGGER, isPresetsAutomation,
   parseCustomPresets, parsePostPreset, presetKey, presetLabel, serializeCustomPresets,
@@ -1294,8 +1299,10 @@ export default function GestorPage() {
     [posts, focusId]);
   /* Linhas reservadas de modelo de documento vivem em automations mas
      não são automações: fora da UI, das contagens e do disparo. */
-  const realAutomations = automations.filter((a) => !isTemplateAutomation(a) && !isPresetsAutomation(a));
+  const realAutomations = automations.filter((a) => !isTemplateAutomation(a)
+    && !isPresetsAutomation(a) && !isMessageTemplatesAutomation(a));
   const customPresets = parseCustomPresets(automations);
+  const messageTemplates = parseMessageTemplates(automations);
   const docTemplates: Record<DocKind, DocumentTemplate> = {
     contrato: parseTemplate(automations.find((a) => isTemplateAutomation(a)
       && a.name.endsWith('CONTRATO__')), 'contrato'),
@@ -2362,7 +2369,8 @@ export default function GestorPage() {
     const pending = sortPosts(posts.filter((p) => p.client_id === client.id
       && p.status === 'Aguardando Aprovação'
       && (!onlyIds || onlyIds.includes(p.id))));
-    if (!pending.length) return `Olá, ${client.name}! No momento não há posts aguardando aprovação.`;
+    if (!pending.length) return renderTemplate(messageTemplates.approval,
+      { cliente: client.name, quantidade: 0 });
     const blocks = pending.map((p, i) => [
       `${i + 1}. ${p.title}`,
       `📅 ${formatDate(p.scheduled_at)} · ${networkLabel(p.network)} · ${p.format}`,
@@ -2371,7 +2379,20 @@ export default function GestorPage() {
       p.format !== 'Stories' && p.cta ? `CTA: ${p.cta}` : '',
       ...mediaTextLines(p),
     ].filter(Boolean).join('\n'));
-    return `Olá, ${client.name}! ✨\n\nEstes conteúdos estão aguardando sua aprovação:\n\n${blocks.join('\n\n')}\n\nÉ só aprovar ou pedir ajuste pelo link que vou te enviar. Obrigado!`;
+    /* Texto padrão dele manda; {{conteudos}} recebe a lista detalhada.
+       Sem a variável no texto, a lista entra no fim pra nada se perder. */
+    const rendered = renderTemplate(messageTemplates.approval, {
+      cliente: client.name, quantidade: pending.length, conteudos: blocks.join('\n\n'),
+    });
+    return /\{\{\s*conteudos\s*\}\}/i.test(messageTemplates.approval)
+      ? rendered
+      : `${rendered}\n\n${blocks.join('\n\n')}`;
+  }
+  function reminderText(client: Client, link?: string): string {
+    const waiting = posts.filter((p) => p.client_id === client.id
+      && p.status === 'Aguardando Aprovação').length;
+    return renderTemplate(messageTemplates.reminder,
+      { cliente: client.name, quantidade: waiting, link });
   }
 
   /** Card de post na linha do interno: ponto do cliente, chip rede·formato,
@@ -3697,6 +3718,10 @@ export default function GestorPage() {
                         onClick={() => copyText(approvalText(c), 'Texto de aprovação copiado!')}>
                         Copiar texto
                       </button>
+                      <button type="button" className="button ghost small"
+                        onClick={() => copyText(reminderText(c), 'Texto de cobrança copiado! É só colar no WhatsApp.')}>
+                        Cobrar
+                      </button>
                       {activeLink ? (
                         <button type="button" className="button danger small" disabled={busy} onClick={() => {
                           if (window.confirm(`Revogar o link ativo de ${c.name}? O cliente não conseguirá mais abrir.`)) {
@@ -4418,6 +4443,25 @@ export default function GestorPage() {
                   return true;
                 } catch (err) {
                   setError(err instanceof Error ? err.message : 'Não consegui salvar os presets.');
+                  return false;
+                } finally { setBusy(false); }
+              }} />
+
+            <MessageTemplateSettings templates={messageTemplates} busy={busy}
+              onSave={async (templates) => {
+                setBusy(true); setError('');
+                try {
+                  await saveAutomation({
+                    id: automations.find(isMessageTemplatesAutomation)?.id,
+                    client_id: null, name: MESSAGE_TEMPLATES_NAME,
+                    trigger_event: MESSAGE_TEMPLATES_TRIGGER,
+                    action: serializeMessageTemplates(templates), enabled: true,
+                  });
+                  await load();
+                  setMessage('Textos padrão salvos — ficam assim até você digitar outra coisa.');
+                  return true;
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Não consegui salvar os textos.');
                   return false;
                 } finally { setBusy(false); }
               }} />
@@ -5300,7 +5344,9 @@ export default function GestorPage() {
       {linkModal && (() => {
         const { client, url, selectedIds } = linkModal;
         const pending = posts.filter((p) => p.client_id === client.id && selectedIds.includes(p.id));
-        const whatsappMessage = `Olá, ${client.name}! ✨\n\n${pending.length} conteúdo(s) estão prontos para aprovação, cada um separado no link. É só abrir no celular — sem senha:\n\n${url}\n\nLá você aprova com um toque ou pede ajuste comentando na arte. Qualquer dúvida, me chama aqui!`;
+        const whatsappMessage = renderTemplate(messageTemplates.approval,
+          { cliente: client.name, quantidade: pending.length, link: url });
+        const reminderMessage = reminderText(client, url);
         return (
           <Modal wide title={`Link de Aprovação — ${client.name}`}
             subtitle="Link novo gerado — o anterior foi revogado. Vale por 30 dias."
@@ -5355,6 +5401,9 @@ export default function GestorPage() {
                 <button className="button" style={{ borderRadius: 16, padding: '14px 12px' }}
                   onClick={() => copyText(approvalText(client, selectedIds), 'Texto de aprovação copiado!')}>
                   Copiar Texto de Aprovação para WhatsApp</button>
+                <button className="button ghost" style={{ borderRadius: 16, padding: '14px 12px' }}
+                  onClick={() => copyText(reminderMessage, 'Texto de cobrança copiado! É só colar no WhatsApp.')}>
+                  Copiar texto de cobrança / lembrete</button>
                 <a className="button" href={url} target="_blank" rel="noreferrer"
                   style={{ borderRadius: 16, padding: '14px 12px', background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)' }}>
                   Abrir como cliente</a>
@@ -5369,6 +5418,8 @@ export default function GestorPage() {
                     <textarea className="copybox" readOnly value={whatsappMessage} /></label>
                   <label>Texto de aprovação (posts pendentes)
                     <textarea className="copybox" readOnly value={approvalText(client, selectedIds)} /></label>
+                  <label>Texto de cobrança / lembrete
+                    <textarea className="copybox" readOnly value={reminderMessage} /></label>
                 </div>
               </details>
             </div>

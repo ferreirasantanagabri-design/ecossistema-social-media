@@ -1,3 +1,14 @@
+> **Textos padrão editáveis (22/12/2026):** em Configurações →
+> "Textos padrão — aprovação e cobrança", Gabriel digita o texto de
+> aprovação e o de cobrança/lembrete e salva — permanece no banco
+> (linha reservada em `automations`, sem SQL novo, vale em todos os
+> aparelhos) até ele digitar outra coisa, com restaurar padrão
+> discreto. Variáveis automáticas `{{cliente}}`, `{{link}}`,
+> `{{quantidade}}` e `{{conteudos}}` (lista detalhada). Os textos
+> montam a mensagem pronta do link, o texto de aprovação detalhado e
+> os botões "Copiar texto de cobrança" (modal do link) e "Cobrar"
+> (fila de aprovação). Nada é enviado a cliente sem ação dele.
+>
 > **Push invertido (22/12/2026):** a pedido de Gabriel, a
 > notificação de aprovação/ajuste agora tem título "Kaules Studio"
 > e o nome do cliente em linha própria no corpo, antes do texto

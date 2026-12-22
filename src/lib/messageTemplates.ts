@@ -1,0 +1,77 @@
+import type { Automation } from '@/types/domain';
+
+/* Textos padrão editáveis (Gabriel, 22/12): mensagem de aprovação e
+   texto de cobrança/lembrete que ele digita em Configurações e
+   permanecem salvos no banco (linha reservada em `automations`,
+   mesmo padrão dos presets/modelos — sem SQL novo, sincroniza entre
+   aparelhos) até ele digitar outra coisa. Variáveis automáticas:
+   {{cliente}}, {{link}}, {{quantidade}} e {{conteudos}} (lista dos
+   posts pendentes, só no texto de aprovação detalhado). Linha que
+   ficar só com variável vazia (ex.: {{link}} sem link) é removida. */
+export interface MessageTemplates { approval: string; reminder: string }
+
+export const DEFAULT_APPROVAL_TEMPLATE =
+  'Olá, {{cliente}}! ✨\n\n{{quantidade}} conteúdo(s) estão prontos para aprovação, cada um separado no link. É só abrir no celular — sem senha:\n\n{{link}}\n\nLá você aprova com um toque ou pede ajuste comentando na arte. Qualquer dúvida, me chama aqui!';
+
+export const DEFAULT_REMINDER_TEMPLATE =
+  'Olá, {{cliente}}! Passando pra lembrar que {{quantidade}} conteúdo(s) estão aguardando sua aprovação. 🙏\n\nÉ só abrir o link, aprovar com um toque ou pedir ajuste comentando na arte:\n\n{{link}}\n\nQualquer dúvida, me chama aqui!';
+
+export const MESSAGE_TEMPLATES_NAME = '__ECOSSISTEMA_TEXTOS_PADRAO__';
+export const MESSAGE_TEMPLATES_TRIGGER = '__ecossistema_textos_padrao__';
+const TEMPLATES_PREFIX = '__ECOSSISTEMA_TEXTOS_PADRAO_V1__:';
+
+export function isMessageTemplatesAutomation(
+  a: Pick<Automation, 'name' | 'trigger_event'>,
+): boolean {
+  return a.name === MESSAGE_TEMPLATES_NAME && a.trigger_event === MESSAGE_TEMPLATES_TRIGGER;
+}
+
+export function parseMessageTemplates(automations: Automation[]): MessageTemplates {
+  const fallback: MessageTemplates = {
+    approval: DEFAULT_APPROVAL_TEMPLATE, reminder: DEFAULT_REMINDER_TEMPLATE,
+  };
+  const row = automations.find(isMessageTemplatesAutomation);
+  if (!row || !row.action.startsWith(TEMPLATES_PREFIX)) return fallback;
+  try {
+    const raw = JSON.parse(row.action.slice(TEMPLATES_PREFIX.length)) as Partial<MessageTemplates>;
+    return {
+      approval: typeof raw.approval === 'string' && raw.approval.trim()
+        ? raw.approval.slice(0, 4000) : fallback.approval,
+      reminder: typeof raw.reminder === 'string' && raw.reminder.trim()
+        ? raw.reminder.slice(0, 4000) : fallback.reminder,
+    };
+  } catch { return fallback; }
+}
+
+export function serializeMessageTemplates(t: MessageTemplates): string {
+  return TEMPLATES_PREFIX + JSON.stringify({
+    approval: t.approval.slice(0, 4000), reminder: t.reminder.slice(0, 4000),
+  });
+}
+
+export interface TemplateVars {
+  cliente: string; link?: string; quantidade?: number; conteudos?: string;
+}
+
+/** Substitui as variáveis; linha só com variável vazia some. */
+export function renderTemplate(template: string, vars: TemplateVars): string {
+  const values: Record<string, string> = {
+    cliente: vars.cliente,
+    link: vars.link ?? '',
+    quantidade: vars.quantidade == null ? '' : String(vars.quantidade),
+    conteudos: vars.conteudos ?? '',
+  };
+  return template
+    .split('\n')
+    .map((line) => {
+      const rendered = line.replace(/\{\{\s*(cliente|link|quantidade|conteudos)\s*\}\}/gi,
+        (_, key: string) => values[key.toLowerCase()] ?? '');
+      /* Linha que era só a variável (e ela veio vazia) não vira buraco. */
+      const onlyVar = /^\s*\{\{\s*(link|conteudos)\s*\}\}\s*$/i.test(line);
+      return onlyVar && !rendered.trim() ? null : rendered;
+    })
+    .filter((line): line is string => line !== null)
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
