@@ -1,3 +1,8 @@
+> **Cofre Criativo fora da interface (22/12/2026):** a pedido de
+> Gabriel, o Cofre saiu da sidebar desktop, da barra/Mais mobile,
+> das listas de reordenação e da home; `?view=cofre` cai no Início.
+> Dados/assets e a seção seguem preservados no código — reversível.
+>
 > **Senhas e Acessos (22/12/2026):** menu próprio (reordenável no
 > desktop, configurável na barra/Mais do mobile, respeita o Cliente em
 > foco) com os acessos das redes de cada cliente — Instagram, TikTok,

@@ -6,7 +6,6 @@ const MODULES = [
   ['users', 'CRM & Onboarding', 'Clientes, leads, onboarding, briefing e brandbook em um só lugar.'],
   ['calendar', 'Central de Planejamento', 'Calendário, kanban e lista, do roteiro à publicação.'],
   ['clipboard', 'Link Mágico', 'Cliente aprova pelo celular, sem senha, direto do WhatsApp.'],
-  ['folder', 'Cofre Criativo', 'Artes, referências, logos e prompts de IA por cliente.'],
   ['chart', 'Métricas & Relatórios', 'Dashboard mensal e resumo executivo prontos para apresentar.'],
   ['workflow', 'Motor de Automações', 'Regras Se → Então que disparam nas mudanças do fluxo.'],
 ];

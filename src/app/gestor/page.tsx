@@ -72,7 +72,9 @@ const NAV: Array<[View, string, string]> = [
   ['crm', 'kanban', 'CRM & Onboarding'],
   ['planejamento', 'calendar', 'Planejamento'], ['aprovacoes', 'clipboard', 'Aprovação'],
   ['roteiros', 'clapper', 'Roteiros'], ['senhas', 'lock', 'Senhas e Acessos'],
-  ['cofre', 'folder', 'Cofre Criativo'], ['metricas', 'chart', 'Métricas & Relatórios'],
+  /* Cofre Criativo fora da interface por enquanto (Gabriel, 2026-12-22):
+     dados e seção preservados, só some dos menus — reversível. */
+  ['metricas', 'chart', 'Métricas & Relatórios'],
   ['contratos', 'signature', 'Contratos'], ['orcamentos', 'calculator', 'Orçamentos'],
 ];
 const NAV_ORDER_KEY = 'ecossistema-nav-order-v1';
@@ -81,7 +83,7 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
    o restante fica no menu Mais. Ordem própria do mobile, independente da
    sidebar do desktop. */
 const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
-  'clientes', 'roteiros', 'senhas', 'cofre', 'metricas', 'contratos', 'orcamentos'];
+  'clientes', 'roteiros', 'senhas', 'metricas', 'contratos', 'orcamentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'captacoes', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -92,7 +94,7 @@ const DASH_LABELS: Record<string, string> = {
 const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
-  aprovacoes: 'Aprovar', cofre: 'Cofre', metricas: 'Métricas',
+  aprovacoes: 'Aprovar', metricas: 'Métricas',
   roteiros: 'Roteiros', senhas: 'Senhas', contratos: 'Contratos', orcamentos: 'Orçamentos',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
@@ -1512,10 +1514,12 @@ export default function GestorPage() {
     const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
     const params = new URLSearchParams(query);
     const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
-      'aprovacoes', 'roteiros', 'senhas', 'cofre', 'metricas', 'contratos', 'orcamentos', 'configuracoes'];
-    /* Link antigo de Automações cai em Configurações, onde ela mora agora. */
+      'aprovacoes', 'roteiros', 'senhas', 'metricas', 'contratos', 'orcamentos', 'configuracoes'];
+    /* Link antigo de Automações cai em Configurações, onde ela mora agora;
+       Cofre Criativo saiu da interface por enquanto: cai no Início. */
     const targetView = params.get('view') === 'automacoes'
-      ? 'configuracoes' : params.get('view');
+      ? 'configuracoes'
+      : params.get('view') === 'cofre' ? 'dashboard' : params.get('view');
     const clientId = params.get('client');
     const postId = params.get('post');
     const nextView = validViews.includes(targetView as View)
