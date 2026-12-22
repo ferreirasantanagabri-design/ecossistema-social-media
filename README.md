@@ -1,3 +1,14 @@
+> **Ajuste/aprovação dentro da tela cheia do portal (22/12/2026):**
+> "Solicitar Ajuste" na tela cheia (desktop) NÃO fecha nem redireciona
+> pro card — abre o modo ajuste ali mesmo: clicar na arte marca pins
+> numerados por página (recado opcional por ponto, remover pelo × ou
+> no pin), comentário geral e "Enviar ajuste" vermelho enviam da tela
+> cheia; "Voltar" retorna aos botões sem sair. "Aprovar Post" aprova
+> dali com observação opcional. Só fecha depois de concluir, com
+> confirmação na própria tela cheia; erro (ex.: observação antes do
+> SQL) aparece ali sem perder texto nem pins. Mobile segue decidindo
+> no card (sem barra tampando a arte).
+>
 > **Nitidez das logos — diagnóstico avançado (22/12/2026):** causa
 > raiz do serrilhamento não era CSS: o "SVG" da Kaules é raster
 > embutido com máscara/filtro (não vetor) e o navegador reduzindo

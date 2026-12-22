@@ -1400,7 +1400,7 @@ export default function PostPreview({
               ))}
             </div>
           ) : null}
-          {pinMode && onPin ? (
+          {pinMode && onPin && !fullscreenActions ? (
             <p className="art-fullscreen-hint">
               Toque no design para marcar os pontos do ajuste (pode marcar vários; toque num ponto para remover) — depois feche e escreva o comentário.
             </p>

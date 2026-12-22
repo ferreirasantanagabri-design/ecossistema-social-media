@@ -1233,6 +1233,39 @@ body.drag-active *{cursor:grabbing!important}
   -webkit-backdrop-filter:blur(6px)}
 .fs-observation textarea::placeholder{color:rgba(255,255,255,.72)}
 .fs-observation textarea:focus{outline:none;border-color:#fff;background:rgba(10,10,28,.88)}
+
+/* Modo ajuste DENTRO da tela cheia do portal (Gabriel, 22/12): nada
+   redireciona pro card — pins por clique, recado por ponto, comentário
+   e envio acontecem aqui. Painel de vidro escuro no canto esquerdo,
+   sem fade sobre a arte. */
+.fs-adjust-panel{flex:1 1 auto;max-width:540px;min-width:0;display:flex;
+  flex-direction:column;gap:8px;max-height:42dvh;overflow-y:auto;
+  scrollbar-width:thin;padding-right:2px}
+.fs-adjust-panel .fs-observation{max-width:none}
+.fs-adjust-hint{display:flex;align-items:center;gap:7px;margin:0;color:#fff;
+  font-size:13px;font-weight:700;line-height:1.35;
+  text-shadow:0 1px 4px rgba(0,0,0,.75)}
+.fs-pin-row{display:flex;align-items:center;gap:8px}
+.fs-pin-page{flex:none;color:rgba(255,255,255,.85);font-size:12px;font-weight:700;
+  text-shadow:0 1px 4px rgba(0,0,0,.75)}
+.fs-pin-row input{flex:1;min-width:0;box-sizing:border-box;min-height:40px;
+  border:1.5px solid rgba(255,255,255,.4);border-radius:12px;padding:9px 12px;
+  font:inherit;font-size:14px;font-weight:500;background:rgba(10,10,28,.72);
+  color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.fs-pin-row input::placeholder{color:rgba(255,255,255,.72)}
+.fs-pin-row input:focus{outline:none;border-color:#fff;background:rgba(10,10,28,.88)}
+.fs-pin-remove{flex:none;width:36px;height:36px;display:grid;place-items:center;
+  border:1.5px solid rgba(255,255,255,.45);border-radius:50%;cursor:pointer;
+  background:rgba(255,255,255,.14);color:#fff}
+.fs-error{margin:0;padding:10px 13px;border-radius:12px;font-size:13.5px;
+  font-weight:600;line-height:1.45;color:#fecdd3;
+  background:rgba(80,7,20,.82);border:1.5px solid rgba(251,113,133,.55)}
+.fs-confirmation{flex:1;display:flex;align-items:center;justify-content:center;
+  gap:12px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.75)}
+.fs-confirmation strong{font-size:19px}
+.fs-confirmation-seal{width:46px;height:46px;flex:none;display:grid;place-items:center;
+  border-radius:50%;background:rgba(22,163,74,.9);color:#fff;
+  box-shadow:0 6px 22px rgba(0,0,0,.45)}
 .fs-decision-buttons{flex:none;display:flex;gap:10px;margin-left:auto}
 .art-fullscreen-actions .button{min-height:52px;padding:12px 24px;border-radius:14px;
   font-size:15px;white-space:nowrap;box-shadow:0 6px 22px rgba(0,0,0,.45)}

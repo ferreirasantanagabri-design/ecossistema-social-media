@@ -140,11 +140,11 @@ export default function ApprovalPage() {
     };
   }, [clientLogoUrl, clientColor]);
 
-  async function act(postId: string, kind: 'approve' | 'adjust') {
+  async function act(postId: string, kind: 'approve' | 'adjust'): Promise<boolean> {
     const draftPins = pins[postId] ?? [];
     if (kind === 'adjust' && !(comments[postId] ?? '').trim()
       && !draftPins.some((pin) => pin.note?.trim())) {
-      setError('Escreva o que precisa ajustar (no comentário geral ou num dos pontos) antes de enviar.'); return;
+      setError('Escreva o que precisa ajustar (no comentário geral ou num dos pontos) antes de enviar.'); return false;
     }
     setBusy(postId); setNotice(''); setError('');
     try {
@@ -168,9 +168,11 @@ export default function ApprovalPage() {
       }
       await load();
       setDecided(null);
+      return true;
     } catch (err) {
       setDecided(null);
       setError(friendlyError(err instanceof Error ? err.message : ''));
+      return false;
     }
     finally { setBusy(''); }
   }
@@ -450,53 +452,98 @@ export default function ApprovalPage() {
                       ...pins,
                       [post.id]: (pins[post.id] ?? []).filter((pin) => pin.id !== id),
                     })}
-                    fullscreenActions={(close) => adjusting ? (<>
-                      <label className="fs-observation">
-                        <span className="sr-only">Comentário do ajuste</span>
-                        <textarea rows={2}
-                          placeholder={(pins[post.id] ?? []).length
-                            ? 'O que deve mudar nos pontos marcados?'
-                            : 'Qual ajuste você quer neste post?'}
-                          value={comments[post.id] ?? ''}
-                          onChange={(e) => setComments({ ...comments, [post.id]: e.target.value })} />
-                      </label>
+                    fullscreenActions={(close) => decided?.id === post.id ? (
+                      <div className="fs-confirmation" role="status">
+                        <span className="fs-confirmation-seal" aria-hidden="true">
+                          <Icon name={decided.kind === 'approve' ? 'check' : 'pencil'} size={22} />
+                        </span>
+                        <strong>{decided.kind === 'approve' ? 'Aprovado!' : 'Ajuste enviado!'}</strong>
+                        <span>A equipe já foi avisada no painel.</span>
+                      </div>
+                    ) : adjusting ? (<>
+                      <div className="fs-adjust-panel">
+                        <p className="fs-adjust-hint">
+                          <Icon name="pin" size={14} />
+                          {(pins[post.id] ?? []).length
+                            ? `${(pins[post.id] ?? []).length} ${(pins[post.id] ?? []).length === 1 ? 'ponto marcado' : 'pontos marcados'} — clique na arte para marcar mais, em qualquer página.`
+                            : 'Clique na arte para marcar os pontos do ajuste — pode marcar vários, em qualquer página.'}
+                        </p>
+                        {(pins[post.id] ?? []).map((pin, pinIndex) => (
+                          <div key={pin.id} className="fs-pin-row">
+                            <span className="pin-num">{savedPinCount + pinIndex + 1}</span>
+                            <span className="fs-pin-page">Página {pin.page}</span>
+                            <input type="text" value={pin.note ?? ''}
+                              placeholder="O que mudar aqui? (opcional)"
+                              aria-label={`Recado do ponto ${pinIndex + 1}, página ${pin.page}`}
+                              onChange={(e) => setPins({
+                                ...pins,
+                                [post.id]: (pins[post.id] ?? []).map((item) =>
+                                  item.id === pin.id ? { ...item, note: e.target.value } : item),
+                              })} />
+                            <button type="button" className="fs-pin-remove"
+                              aria-label={`Remover o ponto ${pinIndex + 1} da página ${pin.page}`}
+                              title="Remover este ponto"
+                              onClick={() => setPins({
+                                ...pins,
+                                [post.id]: (pins[post.id] ?? []).filter((item) => item.id !== pin.id),
+                              })}>
+                              <Icon name="x" size={15} />
+                            </button>
+                          </div>
+                        ))}
+                        <label className="fs-observation">
+                          <span className="sr-only">Comentário do ajuste</span>
+                          <textarea rows={2}
+                            placeholder={(pins[post.id] ?? []).length
+                              ? 'O que deve mudar nos pontos marcados?'
+                              : 'Qual ajuste você quer neste post?'}
+                            value={comments[post.id] ?? ''}
+                            onChange={(e) => setComments({ ...comments, [post.id]: e.target.value })} />
+                        </label>
+                        {error ? <p className="fs-error" role="alert">{error}</p> : null}
+                      </div>
                       <div className="fs-decision-buttons">
                         <button type="button" className="button red"
                           disabled={busy === post.id || (!(comments[post.id] ?? '').trim()
                             && !(pins[post.id] ?? []).some((pin) => pin.note?.trim()))}
-                          onClick={() => { close(); act(post.id, 'adjust'); }}>
+                          onClick={async () => { if (await act(post.id, 'adjust')) close(); }}>
                           <Icon name="pencil" size={16} /> {busy === post.id ? 'Enviando…'
                             : (pins[post.id] ?? []).length
                               ? `Enviar ajuste (${(pins[post.id] ?? []).length} ${(pins[post.id] ?? []).length === 1 ? 'ponto' : 'pontos'})`
                               : 'Enviar ajuste'}
                         </button>
-                        <button type="button" className="button ghost" onClick={close}>
+                        <button type="button" className="button ghost" disabled={busy === post.id}
+                          onClick={() => setAdjustOpen({ ...adjustOpen, [post.id]: false })}>
                           Voltar
                         </button>
                       </div>
                     </>) : (<>
-                      <label className="fs-observation">
-                        <span className="sr-only">Observação ou comentário (opcional)</span>
-                        <textarea rows={2}
-                          placeholder="Observação ou comentário (opcional)…"
-                          value={observations[post.id] ?? ''}
-                          onChange={(e) => setObservations({ ...observations, [post.id]: e.target.value })} />
-                      </label>
+                      <div className="fs-adjust-panel">
+                        <label className="fs-observation">
+                          <span className="sr-only">Observação ou comentário (opcional)</span>
+                          <textarea rows={2}
+                            placeholder="Observação ou comentário (opcional)…"
+                            value={observations[post.id] ?? ''}
+                            onChange={(e) => setObservations({ ...observations, [post.id]: e.target.value })} />
+                        </label>
+                        {error ? <p className="fs-error" role="alert">{error}</p> : null}
+                      </div>
                       <div className="fs-decision-buttons">
                         <button type="button" className="button green" disabled={busy === post.id}
-                          onClick={() => { close(); act(post.id, 'approve'); }}>
-                          <Icon name="check" size={18} /> Aprovar Post
+                          onClick={async () => { if (await act(post.id, 'approve')) close(); }}>
+                          <Icon name="check" size={18} /> {busy === post.id ? 'Enviando…' : 'Aprovar Post'}
                         </button>
                         <button type="button" className="button red" disabled={busy === post.id}
                           onClick={() => {
-                            /* Texto já escrito na tela cheia não se perde:
-                               vira o comentário do ajuste, pré-preenchido. */
+                            /* Sem redirecionar: o modo ajuste abre DENTRO da
+                               tela cheia (pins por clique + comentário).
+                               Texto já escrito vira o comentário, sem perder. */
                             const written = (observations[post.id] ?? '').trim();
                             if (written && !(comments[post.id] ?? '').trim()) {
                               setComments({ ...comments, [post.id]: observations[post.id] });
                             }
+                            setError('');
                             setAdjustOpen({ ...adjustOpen, [post.id]: true });
-                            close();
                           }}>
                           <Icon name="pencil" size={16} /> Solicitar Ajuste
                         </button>
