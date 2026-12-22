@@ -28,14 +28,19 @@ type Processed = {
 
 const FALLBACK: Processed = { mode: 'bg', radius: 0.34, ar: 1, cleanedSrc: null };
 const memoryCache = new Map<string, Promise<Processed>>();
-/* v4: regenera a logo limpa com a redução em etapas (22/12) — o
-   cache v3 guardava a versão amostrada em um passo só. */
-const STORAGE_KEY = 'ecossistema:logo-clean:v4';
-const OLD_STORAGE_KEY = 'ecossistema:logo-clean:v3';
+/* v5: logo transparente/circular (plain) também ganha cópia de
+   exibição em 384px reduzida em etapas (22/12) — o navegador
+   reduzindo o arquivo grande (até 1080px) direto pra 30–52px
+   serrilha traço fino; medido, a cópia 384 erra menos em DPR
+   1/2/3. Desenho intacto, sem moldura/recorte — só a resolução
+   servida muda. v4 guardava plain sem cópia (original direto). */
+const STORAGE_KEY = 'ecossistema:logo-clean:v5';
+const OLD_STORAGE_KEY = 'ecossistema:logo-clean:v4';
 
 function readStored(src: string): Processed | null {
   try {
     localStorage.removeItem(OLD_STORAGE_KEY);
+    localStorage.removeItem('ecossistema:logo-clean:v3');
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const hit = (JSON.parse(raw) as Record<string, Processed>)[src];
@@ -103,6 +108,12 @@ function process(src: string): Promise<Processed> {
       if (!ctx) throw new Error('canvas');
       const result = cleanLogoPixels(ctx.getImageData(0, 0, w, h).data, w, h);
       let cleanedSrc: string | null = null;
+      if (!result.pixels && result.mode === 'plain'
+        && Math.max(naturalW, naturalH) > 384) {
+        // Transparente/circular intacta: mesma imagem, cópia de
+        // exibição já reduzida em etapas (canvas de 384px acima).
+        cleanedSrc = canvas.toDataURL('image/png');
+      }
       if (result.pixels) {
         const out = document.createElement('canvas');
         out.width = result.width; out.height = result.height;

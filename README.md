@@ -1,3 +1,19 @@
+> **Nitidez das logos — diagnóstico avançado (22/12/2026):** causa
+> raiz do serrilhamento não era CSS: o "SVG" da Kaules é raster
+> embutido com máscara/filtro (não vetor) e o navegador reduzindo
+> 1035/1080px direto pro tamanho pequeno (136/78/38px) aliasa os
+> traços finos. Correção comprovada por medição no Chromium
+> (MAE vs referência Lanczos): variantes pré-reduzidas com Lanczos
+> via srcset na logo Kaules completa/navy (-272/-312/-408/-468) e
+> abreviada (-186) — erro cai de 2,55→1,10 (DPR1), 1,27→0,08
+> (DPR2), 0,99→0,06 (DPR3) na completa 136px; abreviada 38×62 de
+> 4,27→2,59 (DPR1) e 8,05→0,07 (DPR3). Logo do cliente
+> transparente/circular ganha cópia de exibição 384px reduzida em
+> etapas (cache v5), desenho intacto sem moldura. Ícones SVG:
+> tamanhos inteiros e stroke proporcional — serrilhamento em
+> 14–16px/DPR1 é limite óptico do pixel, sem correção sem mudar o
+> desenho. Nenhuma dimensão/posição/layout mudou.
+>
 > **Comentário para o cliente (22/12/2026):** no editor do post (todos
 > os formatos), seletor "Comentário para o cliente?" Sim/Não
 > pré-selecionado em Não, no padrão do "Possui Roteiro?". Sim abre o

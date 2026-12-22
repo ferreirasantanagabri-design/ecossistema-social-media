@@ -18,6 +18,17 @@ import { readCustomIcon } from '@/lib/customIcons';
 const FULL = '/brand/kaules-logo-v3.png'; // branca (fundo escuro)
 const NAVY = '/brand/kaules-logo-escura-v3.png'; // navy (fundo claro)
 const MINI = '/brand/kaules-logo-abreviada-v4.png'; // sidebar recolhida
+/* Variantes pré-reduzidas com Lanczos (22/12): o navegador reduzindo
+   1035px direto pro tamanho pequeno serrilha os traços finos;
+   servindo ~2x/3x do exibido via srcset, a borda fica limpa.
+   Mesma imagem/geometria — só a resolução servida muda. */
+const fullSrcSet = (base: string) =>
+  [272, 312, 408, 468].map((w) => `/brand/${base}-${w}.png ${w}w`).join(', ')
+  + `, /brand/${base}.png 1035w`;
+const FULL_SRCSET = fullSrcSet('kaules-logo-v3');
+const NAVY_SRCSET = fullSrcSet('kaules-logo-escura-v3');
+const MINI_SRCSET = '/brand/kaules-logo-abreviada-v4-186.png 186w, '
+  + '/brand/kaules-logo-abreviada-v4.png 1080w';
 
 type Variant = 'themed' | 'sidebar' | 'mobile';
 
@@ -117,7 +128,7 @@ export default function BrandLogo({ variant, collapsed = false }: {
     return (
       <span className="brand-morph" aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={FULL} alt="" draggable={false} suppressHydrationWarning
+        <img src={FULL} srcSet={FULL_SRCSET} sizes="136px" alt="" draggable={false} suppressHydrationWarning
           className="morph-img morph-full"
           style={{
             opacity: 1 - fade,
@@ -129,7 +140,7 @@ export default function BrandLogo({ variant, collapsed = false }: {
             willChange: p === 0 ? 'auto' : 'transform, opacity',
           }} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={MINI} alt="" draggable={false} suppressHydrationWarning
+        <img src={MINI} srcSet={MINI_SRCSET} sizes="62px" alt="" draggable={false} suppressHydrationWarning
           className="morph-img morph-mini"
           style={{
             opacity: fade,
@@ -148,6 +159,8 @@ export default function BrandLogo({ variant, collapsed = false }: {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
+      srcSet={custom ? undefined : theme === 'light' ? NAVY_SRCSET : FULL_SRCSET}
+      sizes={custom ? undefined : variant === 'mobile' ? '78px' : '156px'}
       alt="Kaules Marketing"
       draggable={false}
       suppressHydrationWarning
