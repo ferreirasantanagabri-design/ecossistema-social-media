@@ -9,7 +9,7 @@ import {
 import { networkIcon, networkShortLabel, parseNetworks } from '@/lib/networks';
 import Icon from './icons';
 import ClientLogo from './ClientLogo';
-import { parsePostPreset } from '@/lib/presets';
+import { DEFAULT_PRESET, parsePostPreset } from '@/lib/presets';
 
 export function formatDate(value: string | null): string {
   if (!value) return 'Sem data definida';
@@ -629,7 +629,12 @@ export default function PostPreview({
   /* Preset de dimensionamento interno (Gabriel, 22/12): a preview de
      post/carrossel usa as dimensões escolhidas no editor (padrão
      1080×1440). Interno: nenhum rótulo aparece pro cliente. */
-  const postPreset = photoFormat ? parsePostPreset(post.checklist) : null;
+  /* Cada post carrega o SEU preset (Gabriel, 22/12): moldura exata
+     daquele dimensionamento em editor/gestor/portal/tela cheia, cada
+     card independente numa rodada. Sem preset salvo vale o padrão
+     1080×1440 — nunca a proporção genérica da classe CSS. */
+  const postPreset = photoFormat
+    ? (parsePostPreset(post.checklist) ?? DEFAULT_PRESET) : null;
   const presetRatio = postPreset ? postPreset.width / postPreset.height : null;
   const canvaArtStyle: React.CSSProperties = presetRatio && cleanArt
     ? { aspectRatio: `${presetRatio}` }
@@ -728,6 +733,9 @@ export default function PostPreview({
   const artBoxFor = (clean: boolean) => {
     const frameRatio = frameRatioFor(clean);
     if (!designRatio) return { bw: 1, bh: 1 };
+    /* Design batendo com o preset (diferença de arredondamento do
+       oEmbed): arte de ponta a ponta, sem margemzinha residual. */
+    if (Math.abs(designRatio / frameRatio - 1) < 0.02) return { bw: 1, bh: 1 };
     return designRatio >= frameRatio
       ? { bw: 1, bh: frameRatio / designRatio }
       : { bw: designRatio / frameRatio, bh: 1 };
@@ -1313,7 +1321,7 @@ export default function PostPreview({
           style={{ ...canvaVars, ...artBoxVars(cleanArt), ...canvaArtStyle,
             ...(cleanFullscreen && isMobile && presetRatio
               ? { width: `min(100dvw, calc(${presetRatio} * 100dvh))` } : {}),
-            background: cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            background: cleanArt && hasRealArt ? '#14141f' : cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
@@ -1481,7 +1489,7 @@ export default function PostPreview({
             className={variant === 'portal'
               ? `phone-art art-fullscreen-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-fs`
               : `phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-            style={{ ...canvaVars, ...artBoxVars(variant === 'portal'), ...(variant === 'portal' ? canvaArtStyle : {}), ...(variant === 'portal' && presetRatio ? { width: `min(100dvw, calc(${presetRatio} * 100dvh))` } : {}), background: variant === 'portal' ? '#000' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            style={{ ...canvaVars, ...artBoxVars(true), ...(presetRatio ? { aspectRatio: `${presetRatio}`, width: `min(100dvw, calc(${presetRatio} * 100dvh))` } : {}), background: hasRealArt ? '#14141f' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
               ? 'Design em tela cheia. Toque para marcar os pontos do ajuste; deslize para ver as páginas.'

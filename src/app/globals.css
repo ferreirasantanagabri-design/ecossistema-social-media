@@ -3787,7 +3787,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .canva-pool{inset:auto;left:50%;top:50%;
   width:var(--canva-box-w,100%);height:var(--canva-box-h,100%);
   transform:translate(-50%,-50%);
-  border-radius:var(--canva-box-radius,24px);overflow:hidden}
+  border-radius:var(--canva-box-radius,24px);overflow:hidden;background:#14141f}
 .phone-art.stories .art-embed{left:0;width:calc(var(--canva-ss) * 100%)}
 .art-slide img{object-fit:contain}
 .art-video,.art-video-fill{object-fit:contain}
