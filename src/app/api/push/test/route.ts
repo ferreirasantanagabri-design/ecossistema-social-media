@@ -89,8 +89,8 @@ export async function POST(request: Request) {
   }
 
   const summary = await sendPushToSubscriptions(subscriptions, {
-    title: 'Teste de notificação',
-    body: '🔔 Push de teste do Ecossistema — está funcionando.',
+    title: 'Kaules Studio',
+    body: 'Teste de notificação\n🔔 Push de teste — está funcionando.',
     url: '/gestor?view=configuracoes',
     tag: `ecossistema-teste-${Date.now()}`,
   });

@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   // que garante um único link — personalizado sempre ganha do padrão).
   appleWebApp: {
     capable: true,
-    title: 'Ecossistema',
+    title: 'Kaules Studio',
     // 'default' (opaca), NÃO 'black-translucent': a barra translúcida
     // do iOS fica sobre o topo do web app e borrava o topo da logo.
     statusBarStyle: 'default',

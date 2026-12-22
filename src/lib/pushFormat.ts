@@ -1,19 +1,23 @@
 /**
- * Formato EXATO da notificação push de aprovação/ajuste (pedido do Gabriel):
- *  - Título: SÓ o nome do cliente (ex.: "Clínica Aurora (demo)").
- *  - Aprovação, corpo exato: "✅ Conteúdo aprovado pelo Cliente através do Link"
- *  - Ajuste, corpo exato:    "⚠️ Ajuste solicitado pelo Cliente através do Link."
- * Sem título do post, sem comentário, sem texto extra — nada pra cortar
- * na tela de bloqueio. Nome de cliente muito longo é truncado com
- * elegância (fronteira de palavra, reticências, nunca no meio de um
- * emoji/grafema).
+ * Formato da notificação push de aprovação/ajuste (decisão do Gabriel
+ * em 22/12/2026, substituindo o título só com o cliente):
+ *  - Título: "Kaules Studio" (casa com o nome do web app instalado,
+ *    pro iOS não duplicar a linha "from Kaules Studio").
+ *  - Corpo: nome do cliente em linha própria, depois o texto exato:
+ *    aprovação "✅ Conteúdo aprovado pelo Cliente através do Link",
+ *    ajuste "⚠️ Ajuste solicitado pelo Cliente através do Link."
+ * Sem título do post, sem comentário. Nome de cliente muito longo é
+ * truncado com elegância (fronteira de palavra, reticências, nunca
+ * no meio de um emoji/grafema).
  */
+
+export const PUSH_TITLE = 'Kaules Studio';
 
 export const PUSH_BODY_APPROVED = '✅ Conteúdo aprovado pelo Cliente através do Link';
 export const PUSH_BODY_ADJUSTMENT = '⚠️ Ajuste solicitado pelo Cliente através do Link.';
 
-/** Teto do título: acima disso o iOS corta o nome na notificação. */
-export const PUSH_TITLE_MAX_GRAPHEMES = 42;
+/** Teto do nome do cliente no corpo: acima disso o iOS corta a linha. */
+export const PUSH_CLIENT_MAX_GRAPHEMES = 42;
 
 function graphemes(text: string): string[] {
   const Segmenter = (Intl as unknown as {
@@ -60,15 +64,15 @@ export interface FormattedPush {
   tag: string;
 }
 
-/** Payload do disparo real: título só o cliente, corpo exato, deep link. */
+/** Payload do disparo real: título Kaules Studio, cliente + corpo exato, deep link. */
 export function buildPushPayload(event: PushEventInput): FormattedPush {
   const who = event.client_name?.replace(/\s+/g, ' ').trim() || 'Um cliente';
   const params = new URLSearchParams({ view: 'aprovacoes' });
   if (event.post_id) params.set('post', event.post_id);
   if (event.client_id) params.set('client', event.client_id);
   return {
-    title: truncateElegant(who, PUSH_TITLE_MAX_GRAPHEMES),
-    body: event.event === 'post_approved' ? PUSH_BODY_APPROVED : PUSH_BODY_ADJUSTMENT,
+    title: PUSH_TITLE,
+    body: `${truncateElegant(who, PUSH_CLIENT_MAX_GRAPHEMES)}\n${event.event === 'post_approved' ? PUSH_BODY_APPROVED : PUSH_BODY_ADJUSTMENT}`,
     url: `/gestor?${params.toString()}`,
     tag: `ecossistema-${event.activity_id}`,
   };

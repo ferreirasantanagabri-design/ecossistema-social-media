@@ -1,3 +1,11 @@
+> **Push invertido (22/12/2026):** a pedido de Gabriel, a
+> notificação de aprovação/ajuste agora tem título "Kaules Studio"
+> e o nome do cliente em linha própria no corpo, antes do texto
+> exato (✅ aprovado / ⚠️ ajuste). Manifest e apple title também
+> "Kaules Studio", pro iOS não duplicar "from Kaules Studio" —
+> app já instalado com outro nome pode precisar ser reinstalado
+> (e o push reativado) pra casar.
+>
 > **Cofre Criativo fora da interface (22/12/2026):** a pedido de
 > Gabriel, o Cofre saiu da sidebar desktop, da barra/Mais mobile,
 > das listas de reordenação e da home; `?view=cofre` cai no Início.

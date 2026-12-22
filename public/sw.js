@@ -35,7 +35,7 @@ self.addEventListener('activate', (event) => {
 
 function parsePayload(event) {
   const fallback = {
-    title: 'Ecossistema',
+    title: 'Kaules Studio',
     body: '🔔 Novidade de aprovação.',
     url: '/gestor?view=aprovacoes',
     tag: 'ecossistema-aprovacao',
