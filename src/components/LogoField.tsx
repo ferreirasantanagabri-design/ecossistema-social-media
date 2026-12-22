@@ -10,7 +10,9 @@ import { StorageSetupError, formatBytes, uploadLogo } from '@/services/storage';
 /** Logo do cliente: URL ou upload do aparelho, com fundo transparente
  *  preservado (PNG/WebP/SVG). Preview sobre xadrez para ver a
  *  transparência; no sistema a logo aparece sem moldura/tile. */
-export default function LogoField({ initialValue, initialBg }: { initialValue: string; initialBg?: string }) {
+export default function LogoField({ initialValue, initialBg, variant = 'principal' }:
+  { initialValue: string; initialBg?: string; variant?: 'principal' | 'portal' }) {
+  const portal = variant === 'portal';
   const [value, setValue] = useState(initialValue);
   /* Cor de fundo da logo: null = 100% transparente (padrão). */
   const [bg, setBg] = useState<string | null>(validLogoBg(initialBg));
@@ -148,19 +150,19 @@ export default function LogoField({ initialValue, initialBg }: { initialValue: s
 
   return (
     <div className="logo-field">
-      <span className="logo-field-label">Logo (fundo transparente)</span>
+      <span className="logo-field-label">{portal ? 'Logo da área do cliente' : 'Logo (fundo transparente)'}</span>
       <div className="logo-field-row">
         <span className="logo-preview">
           {value && !broken
-            ? <ClientLogo src={value} bg={bg} imgRef={previewImgRef}
+            ? <ClientLogo src={value} bg={portal ? null : bg} imgRef={previewImgRef}
                 title="Toque num ponto da logo pra pegar a cor dela"
                 onClick={sampleColor}
                 onError={() => setBroken(true)} onLoad={() => setBroken(false)} />
             : <span className="muted small">sem logo</span>}
         </span>
         <div className="logo-field-controls">
-          <input name="logoUrl" type="url" value={value} placeholder="Cole a URL da logo (PNG/WebP/SVG)…"
-            aria-label="URL da logo do cliente"
+          <input name={portal ? 'portalLogoUrl' : 'logoUrl'} type="url" value={value} placeholder="Cole a URL da logo (PNG/WebP/SVG)…"
+            aria-label={portal ? 'URL da logo da área do cliente' : 'URL da logo do cliente'}
             onChange={(e) => { setValue(e.target.value); setBroken(false); }} />
           <div className="row" style={{ gap: 8 }}>
             <input ref={inputRef} type="file" accept="image/png,image/webp,image/svg+xml,image/gif" hidden
@@ -180,6 +182,7 @@ export default function LogoField({ initialValue, initialBg }: { initialValue: s
               </button>
             ) : null}
           </div>
+          {!portal ? (
           <div className="logo-bg-row">
             <input type="hidden" name="logoBg" value={bg ?? 'transparent'} />
             <span className="muted small"><strong>Cor de fundo da logo:</strong></span>
@@ -197,16 +200,18 @@ export default function LogoField({ initialValue, initialBg }: { initialValue: s
               </>
             ) : null}
           </div>
-          {lightLogo && !bg ? (
+          ) : null}
+          {!portal && lightLogo && !bg ? (
             <span className="muted small" role="status">
               ⚠️ Essa logo é (quase) toda branca/clara: com fundo transparente ela some em fundo claro.
               Se quiser, ligue <strong>“Com cor”</strong> acima e escolha a cor do cliente atrás dela.
             </span>
           ) : null}
           <span className="muted small">
-            PNG, WebP ou SVG transparente aparece sem moldura no sistema. SVG vetorial é exibido como vetor original, nítido em qualquer tamanho.
-            Sem logo, ficam as iniciais coloridas.
-            {value && !broken ? ' Dica: toque num ponto da logo pra pegar a cor dela pro cliente.' : ''}
+{portal
+              ? 'É a logo que consta na área do cliente (portal de aprovação e aba do navegador), sem placa de fundo. Se deixar vazio, o portal usa a logo principal do cliente, também sem o fundo. SVG vetorial é exibido como vetor original, nítido em qualquer tamanho.'
+              : 'PNG, WebP ou SVG transparente aparece sem moldura no sistema. SVG vetorial é exibido como vetor original, nítido em qualquer tamanho. Sem logo, ficam as iniciais coloridas.'}
+            {!portal && value && !broken ? ' Dica: toque num ponto da logo pra pegar a cor dela pro cliente.' : ''}
           </span>
         </div>
       </div>

@@ -94,7 +94,9 @@ export default function ApprovalPage() {
      Aprovação" e favicon = logo cadastrada do cliente deste link
      (sem logo, padrão Kaules). Gestor/login/home intocados — ao sair
      da página, título e ícone anteriores voltam. */
-  const clientLogoUrl = bundle?.client.logoUrl ?? null;
+  /* Logo da área do cliente: a própria (portalLogoUrl) manda; vazia,
+     usa a principal — nos dois casos SEM a placa/cor de fundo. */
+  const clientLogoUrl = bundle?.client.portalLogoUrl || bundle?.client.logoUrl || null;
   const clientColor = bundle?.client.color ?? null;
   useEffect(() => {
     const previousTitle = document.title;
@@ -230,8 +232,8 @@ export default function ApprovalPage() {
       <header className="portal-head"
         style={{ background: client.color }}>
         <div className="head-row">
-          <span className={`avatar${client.logoUrl ? ' has-logo' : ''}`}>
-            {client.logoUrl ? <ClientLogo src={client.logoUrl} bg={client.logoBg} /> : client.name.slice(0, 1).toUpperCase()}
+          <span className={`avatar${clientLogoUrl ? ' has-logo' : ''}`}>
+            {clientLogoUrl ? <ClientLogo src={clientLogoUrl} bg={null} /> : client.name.slice(0, 1).toUpperCase()}
           </span>
           <div className="grow">
             <p className="micro">Portal de Aprovação · Link Mágico</p>
@@ -423,7 +425,7 @@ export default function ApprovalPage() {
                     </div>
                   </div>
                   <div className="portal-card-preview">
-                  <PostPreview post={post} clientName={client.name} handle={client.handle} avatarUrl={client.logoUrl ?? undefined} avatarBg={client.logoBg}
+                  <PostPreview post={post} clientName={client.name} handle={client.handle} avatarUrl={clientLogoUrl ?? undefined} avatarBg={null}
                     color={client.color} pinMode={adjusting} variant="portal"
                     pins={(() => {
                       const saved = postComments.flatMap((c) =>

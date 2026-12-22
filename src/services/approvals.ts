@@ -60,6 +60,7 @@ export async function getApprovalBundle(token: string): Promise<ApprovalBundle> 
       niche: client.niche ?? null, color: client.color || '#11114e',
       logoUrl: typeof client.logoUrl === 'string' && client.logoUrl ? client.logoUrl : null,
       logoBg: validLogoBg(client.logoBg),
+      portalLogoUrl: typeof client.portalLogoUrl === 'string' && client.portalLogoUrl ? client.portalLogoUrl : null,
       // Banco sem o SQL da Visualização do Cliente: portalView ausente =
       // tudo visível, exatamente como hoje.
       portalView: resolvePortalView(client.portalView),

@@ -4793,7 +4793,8 @@ export default function GestorPage() {
                     objectives: get('objectives'), audience: get('audience'), briefing: get('briefing'),
                     brandColors: get('brandColors'), brandFonts: get('brandFonts'),
                     logoUrl: get('logoUrl'),
-                    logoBg: validLogoBg(get('logoBg')) ?? undefined, references: get('references'), notesText: get('notesText'),
+                    logoBg: validLogoBg(get('logoBg')) ?? undefined,
+                    portalLogoUrl: get('portalLogoUrl') || undefined, references: get('references'), notesText: get('notesText'),
                     onboarding: meta.onboarding?.length ? meta.onboarding : DEFAULT_ONBOARDING,
                   }),
                 });
@@ -4838,6 +4839,7 @@ export default function GestorPage() {
                 <div className="row">
                   <label>Persona<input name="persona" defaultValue={client?.persona ?? ''} /></label>
                   <LogoField key={client?.id ?? 'novo'} initialValue={meta.logoUrl ?? ''} initialBg={meta.logoBg} />
+                  <LogoField key={`portal-${client?.id ?? 'novo'}`} variant="portal" initialValue={meta.portalLogoUrl ?? ''} />
                   <label>Referências<input name="references" defaultValue={meta.references ?? ''} placeholder="Perfis e links de inspiração" /></label>
                 </div>
               </div>

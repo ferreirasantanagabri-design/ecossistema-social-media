@@ -10,6 +10,9 @@ export interface ClientMeta {
   briefing?: string; brandColors?: string; brandFonts?: string; logoUrl?: string;
   /** Cor de fundo da logo (hex). Ausente/'transparent' = 100% transparente (padrão). */
   logoBg?: string;
+  /** Logo própria da área do cliente (portal). Vazia = usa a logo
+   *  principal no portal, porém SEM a cor de fundo (logoBg). */
+  portalLogoUrl?: string;
   references?: string; notesText?: string; demoKey?: string; onboarding?: OnboardingItem[];
   portalView?: Partial<PortalView>;
 }
@@ -77,7 +80,7 @@ export interface PortalCapture {
   startTime?: string | null; endTime?: string | null;
   location?: string | null; agenda?: string | null;
 }
-export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; logoBg?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[]; scripts?: PortalScript[]; captures?: PortalCapture[] }
+export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; logoBg?: string | null; portalLogoUrl?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[]; scripts?: PortalScript[]; captures?: PortalCapture[] }
 export const AUTOMATION_TRIGGERS = [
   { value: 'post_created', label: 'Um post for criado' },
   { value: 'post_status_changed', label: 'Um post mudar de etapa' },

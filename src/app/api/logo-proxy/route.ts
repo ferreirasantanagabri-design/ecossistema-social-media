@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
    contra faixas privadas/reservadas em CADA redirect (máx. 3), só
    content-type de imagem e teto de 5 MB. */
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 8000;
 

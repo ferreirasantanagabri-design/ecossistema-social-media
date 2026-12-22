@@ -16,7 +16,7 @@ export const STORAGE_SETUP_SQL = `-- Ecossistema Social Media — setup do Supab
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
-  'media', 'media', true, 5242880,
+  'media', 'media', true, 20971520,
   array['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml']
 )
 on conflict (id) do update
@@ -261,9 +261,11 @@ export async function uploadImage(
 /* Logo do cliente (transparência preservada)                          */
 /* ------------------------------------------------------------------ */
 
-/** Logo: NUNCA converte para JPEG/fundo branco. SVG sobe como está
- *  (vetor); PNG/WebP/GIF são redimensionados em canvas e codificados
- *  em WebP (mantém alpha) ou, sem suporte, PNG (mantém alpha). */
+/** Logo: sobe o arquivo ORIGINAL, byte a byte — sem comprimir, sem
+ *  redimensionar, sem converter (SVG vetorial e PNG/WebP/GIF/JPG
+ *  idênticos ao arquivo do aparelho). Teto alto de 20 MB só pra barrar
+ *  absurdo; o bucket acompanha (file_size_limit 20 MB no setup/SQL). */
+export const MAX_LOGO_BYTES = 20 * 1024 * 1024;
 export async function uploadLogo(
   file: File,
   onStage?: (stage: 'comprimindo' | 'enviando') => void,
@@ -275,34 +277,18 @@ export async function uploadLogo(
   if (!file.type.startsWith('image/') && !['svg', 'png', 'webp', 'gif', 'jpg', 'jpeg'].includes(ext)) {
     throw new Error('Envie uma imagem de logo (PNG, WebP ou SVG com fundo transparente).');
   }
-  onStage?.('comprimindo');
-  let blob: Blob; let extension: string; let mimeType: string;
-  let width = 0; let height = 0;
-  if (isSvg) {
-    if (file.size > 1024 * 1024) throw new Error('Esse SVG passa de 1 MB. Exporte uma versão menor da logo.');
-    blob = file; extension = 'svg'; mimeType = 'image/svg+xml';
-  } else {
-    const { source, width: srcW, height: srcH, close } = await loadBitmap(file);
-    try {
-      if (!srcW || !srcH) throw new Error('Não consegui ler as dimensões dessa logo.');
-      const scale = Math.min(1, 1080 / Math.max(srcW, srcH));
-      width = Math.max(1, Math.round(srcW * scale));
-      height = Math.max(1, Math.round(srcH * scale));
-      // Fundo transparente, sem preencher; redução em etapas pra
-      // borda da logo não serrilhar no arquivo gravado.
-      const canvas = drawDownscaled(source, srcW, srcH, width, height);
-      let out = await canvasToBlob(canvas, 'image/webp', 0.92);
-      if (out && out.type === 'image/webp') { mimeType = 'image/webp'; extension = 'webp'; }
-      else { out = await canvasToBlob(canvas, 'image/png', 1); mimeType = 'image/png'; extension = 'png'; }
-      if (!out) throw new Error('Não consegui preparar essa logo.');
-      blob = out;
-    } finally { close?.(); }
+  if (file.size > MAX_LOGO_BYTES) {
+    throw new Error('Essa logo passa de 20 MB. Confira se é mesmo o arquivo da logo (não um projeto inteiro) e tente de novo.');
   }
+  const mimeType = isSvg ? 'image/svg+xml'
+    : file.type && file.type.startsWith('image/') ? file.type
+      : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : `image/${ext}`;
+  const extension = isSvg ? 'svg' : (ext || mimeType.split('/')[1] || 'png');
   const owner = await ownerId();
   const path = `${owner}/assets/logo-${crypto.randomUUID()}.${extension}`;
   onStage?.('enviando');
   const sb = getSupabaseBrowser();
-  const { error } = await sb.storage.from(MEDIA_BUCKET).upload(path, blob, {
+  const { error } = await sb.storage.from(MEDIA_BUCKET).upload(path, file, {
     contentType: mimeType, cacheControl: '31536000', upsert: false,
   });
   if (error) {
@@ -313,7 +299,7 @@ export async function uploadLogo(
   const { data } = sb.storage.from(MEDIA_BUCKET).getPublicUrl(path);
   return {
     url: data.publicUrl, path,
-    originalBytes: file.size, bytes: blob.size, width, height,
+    originalBytes: file.size, bytes: file.size, width: 0, height: 0,
   };
 }
 
