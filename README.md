@@ -1,3 +1,16 @@
+> **Senhas e Acessos (22/12/2026):** menu próprio (reordenável no
+> desktop, configurável na barra/Mais do mobile, respeita o Cliente em
+> foco) com os acessos das redes de cada cliente — Instagram, TikTok,
+> LinkedIn, YouTube, Shorts, Facebook, E-mail ou Outro — login/@,
+> senha, e-mail associado e observação/2FA opcionais. Senha sempre
+> mascarada, mostrar/ocultar e copiar por item. Persistência em
+> `assets` kind 'Acesso' (RLS do gestor autenticado, cascade com o
+> cliente, sem SQL novo e sem localStorage); o bundle do portal só
+> seleciona Roteiro/Captação, então acesso nunca vai pra área do
+> cliente, documentos, push ou logs, e fica fora do Cofre. Limite
+> honesto: sem chave de criptografia no código, a proteção é o login
+> do gestor + RLS do Supabase.
+>
 > **Ajuste/aprovação dentro da tela cheia do portal (22/12/2026):**
 > "Solicitar Ajuste" na tela cheia (desktop) NÃO fecha nem redireciona
 > pro card — abre o modo ajuste ali mesmo: clicar na arte marca pins

@@ -3709,3 +3709,27 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
    (300px) e coluna do portal desktop (400px) liberam a largura toda. */
 .editor-preview .phone.clean-preview{max-width:100%;width:100%}
 .portal-card-preview .phone.clean-preview{max-width:100%;width:100%}
+
+/* ---------- Senhas e Acessos (22/12) ---------- */
+.cred-client{display:flex;align-items:center;gap:7px;margin:3px 0 0}
+.cred-avatar{width:20px;height:20px;border-radius:7px;display:inline-flex;align-items:center;
+  justify-content:center;color:#fff;font-size:9px;font-weight:800;overflow:hidden;flex:none}
+.cred-avatar.has-logo{background:transparent}
+.cred-avatar img{width:100%;height:100%;object-fit:contain;display:block}
+.cred-fields{display:grid;gap:4px;margin-top:10px}
+.cred-field{display:flex;align-items:center;gap:6px;min-width:0}
+.cred-field-label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;
+  color:var(--dim);width:118px;flex:none}
+.cred-field-value{font-weight:700;overflow-wrap:anywhere;min-width:0}
+.cred-field .icon-btn{flex:none}
+.cred-password-input{display:flex;align-items:center;gap:6px}
+.cred-password-input input{flex:1;min-width:0}
+@media (max-width:720px){
+  .cred-field-label{width:92px}
+}
+@media (max-width:720px){
+  .cred-row .grow{flex:1 1 calc(100% - 64px)}
+  .cred-row .script-actions{flex:1 1 100%;justify-content:flex-start}
+  .cred-field{flex-wrap:wrap}
+  .cred-field-value{flex:1 1 auto}
+}

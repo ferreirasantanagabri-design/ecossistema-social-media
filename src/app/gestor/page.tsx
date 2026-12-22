@@ -16,6 +16,11 @@ import ClientLogo from '@/components/ClientLogo';
 import IconSettings from '@/components/IconSettings';
 import DocumentsSection from '@/components/Documents';
 import ScriptsSection from '@/components/Scripts';
+import CredentialsSection from '@/components/Credentials';
+import {
+  CREDENTIAL_KIND, credentialTitle, isCredentialAsset, parseCredential,
+  serializeCredential, type Credential,
+} from '@/lib/credentials';
 import PlanningsSection from '@/components/Plannings';
 import {
   SCRIPT_KIND, emptyScript, isScriptAsset, isScriptFormat, newSection, parseScript, postScriptId,
@@ -60,13 +65,13 @@ import {
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
-type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'roteiros' | 'cofre' | 'metricas' | 'contratos' | 'orcamentos' | 'configuracoes';
+type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'roteiros' | 'senhas' | 'cofre' | 'metricas' | 'contratos' | 'orcamentos' | 'configuracoes';
 type PlanMode = 'calendario' | 'kanban' | 'lista' | 'destrinchados';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
   ['crm', 'kanban', 'CRM & Onboarding'],
   ['planejamento', 'calendar', 'Planejamento'], ['aprovacoes', 'clipboard', 'Aprovação'],
-  ['roteiros', 'clapper', 'Roteiros'],
+  ['roteiros', 'clapper', 'Roteiros'], ['senhas', 'lock', 'Senhas e Acessos'],
   ['cofre', 'folder', 'Cofre Criativo'], ['metricas', 'chart', 'Métricas & Relatórios'],
   ['contratos', 'signature', 'Contratos'], ['orcamentos', 'calculator', 'Orçamentos'],
 ];
@@ -76,7 +81,7 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
    o restante fica no menu Mais. Ordem própria do mobile, independente da
    sidebar do desktop. */
 const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
-  'clientes', 'roteiros', 'cofre', 'metricas', 'contratos', 'orcamentos'];
+  'clientes', 'roteiros', 'senhas', 'cofre', 'metricas', 'contratos', 'orcamentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'captacoes', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -88,7 +93,7 @@ const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
   aprovacoes: 'Aprovar', cofre: 'Cofre', metricas: 'Métricas',
-  roteiros: 'Roteiros', contratos: 'Contratos', orcamentos: 'Orçamentos',
+  roteiros: 'Roteiros', senhas: 'Senhas', contratos: 'Contratos', orcamentos: 'Orçamentos',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
 /* Cores de etapa e semânticas idênticas às do Ecossistema interno. */
@@ -1256,7 +1261,7 @@ export default function GestorPage() {
     (doc) => doc.kind === kind && (focusId === 'all' || doc.clientId === focusId));
   /* Contratos/orçamentos e roteiros moram em assets mas não são do Cofre. */
   const scopedAssets = assets.filter((a) => !isDocumentAsset(a) && !isScriptAsset(a)
-    && !isCaptureAsset(a) && !isPlanningAsset(a)
+    && !isCaptureAsset(a) && !isPlanningAsset(a) && !isCredentialAsset(a)
     && (focusId === 'all' || a.client_id === focusId));
   const allCaptures = sortCaptures(assets.map(parseCapture)
     .filter((capture): capture is Capture => Boolean(capture)));
@@ -1267,6 +1272,11 @@ export default function GestorPage() {
     .filter((script): script is VideoScript => Boolean(script));
   const scopedScripts = allScripts.filter(
     (script) => focusId === 'all' || script.clientId === focusId);
+  /* Senhas e Acessos: só gestor, fora do Cofre e do portal. */
+  const allCredentials = assets.map(parseCredential)
+    .filter((credential): credential is Credential => Boolean(credential));
+  const scopedCredentials = allCredentials.filter(
+    (credential) => focusId === 'all' || credential.clientId === focusId);
   /* Planejamentos destrinchados moram em assets, mas são área interna
      da seção Planejamento — fora do Cofre e fora do portal. */
   const allPlannings = assets.map(parsePlanning)
@@ -1502,7 +1512,7 @@ export default function GestorPage() {
     const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
     const params = new URLSearchParams(query);
     const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
-      'aprovacoes', 'roteiros', 'cofre', 'metricas', 'contratos', 'orcamentos', 'configuracoes'];
+      'aprovacoes', 'roteiros', 'senhas', 'cofre', 'metricas', 'contratos', 'orcamentos', 'configuracoes'];
     /* Link antigo de Automações cai em Configurações, onde ela mora agora. */
     const targetView = params.get('view') === 'automacoes'
       ? 'configuracoes' : params.get('view');
@@ -4069,6 +4079,33 @@ export default function GestorPage() {
             }} />
         )}
 
+        {view === 'senhas' && (
+          <CredentialsSection clients={clients} focusClient={focusClient}
+            credentials={scopedCredentials} busy={busy}
+            notify={(text) => { setMessage(text); setError(''); }}
+            fail={(text) => setError(text)}
+            onSave={async (credential) => {
+              setBusy(true); setError(''); setMessage('');
+              try {
+                await saveAsset({
+                  id: credential.id, client_id: credential.clientId, kind: CREDENTIAL_KIND,
+                  title: credentialTitle(credential),
+                  content: serializeCredential(credential), url: null,
+                });
+                await load();
+                setMessage(credential.id ? 'Acesso atualizado.' : 'Acesso criado.');
+                return true;
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Não consegui salvar o acesso.');
+                return false;
+              } finally { setBusy(false); }
+            }}
+            onDelete={(credential) => {
+              if (credential.id) remove('assets', credential.id,
+                `o acesso ${credentialTitle(credential)}`);
+            }} />
+        )}
+
         {(view === 'contratos' || view === 'orcamentos') && (() => {
           const kind: DocKind = view === 'contratos' ? 'contrato' : 'orcamento';
           return (
@@ -4666,7 +4703,7 @@ export default function GestorPage() {
         const client = deleteClientTarget;
         const cascade: Array<[string, number]> = [
           ['post(s) do planejamento', posts.filter((p) => p.client_id === client.id).length],
-          ['ativo(s) / prompt(s) do cofre', assets.filter((a) => a.client_id === client.id && !isDocumentAsset(a) && !isScriptAsset(a)).length],
+          ['ativo(s) / prompt(s) do cofre', assets.filter((a) => a.client_id === client.id && !isDocumentAsset(a) && !isScriptAsset(a) && !isCredentialAsset(a)).length],
           ['contrato(s)', allDocuments.filter((d) => d.clientId === client.id && d.kind === 'contrato').length],
           ['orçamento(s)', allDocuments.filter((d) => d.clientId === client.id && d.kind === 'orcamento').length],
           ['registro(s) de métricas', metrics.filter((m) => m.client_id === client.id).length],

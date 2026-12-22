@@ -71,6 +71,12 @@ const PATHS: Record<string, React.ReactNode> = {
   camera: (<><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="14" r="3.6" /><circle cx="18.2" cy="11" r="0.6" fill="currentColor" stroke="none" /></>),
   clapper: (<><path d="M3 10.5h18V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M3.6 6.2L20 3.4l.7 4L4.3 10.2z" /><path d="M8 5.4l2.2 3.4M13 4.6l2.2 3.4M18 3.8l2 3.2" /></>),
   receipt: (<><path d="M5 2.5h14V21l-2.3-1.6L14.4 21l-2.4-1.6L9.6 21l-2.3-1.6L5 21z" /><path d="M8.5 7.5h7M8.5 11.5h7M8.5 15.5h4" /></>),
+  /* Senhas e Acessos: cadeado do menu, chave do 'Outro', envelope do
+     e-mail e olho cortado pra ocultar a senha revelada */ 
+  lock: (<><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /><circle cx="12" cy="15.5" r="1.6" /></>),
+  key: (<><circle cx="8" cy="15.5" r="4.5" /><path d="M11.2 12.3L20 3.5M16.5 7l3 3M13.8 9.7l2.2 2.2" /></>),
+  mail: (<><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="M3.5 7l8.5 6 8.5-6" /></>),
+  eyeOff: (<><path d="M4 4l16 16" /><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-3.2 3.7M6.6 8A16.9 16.9 0 0 0 2.5 12S6 18 12 18c1.5 0 2.9-.4 4.1-1" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>),
 };
 
 export default function Icon({ name, size = 20 }: { name: string; size?: number }) {
