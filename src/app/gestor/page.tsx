@@ -21,6 +21,7 @@ import {
   SCRIPT_KIND, emptyScript, isScriptAsset, isScriptFormat, newSection, parseScript, postScriptId,
   serializeScript, withPostScript, type VideoScript,
 } from '@/lib/scripts';
+import { parseClientComment, withClientComment } from '@/lib/clientComment';
 import { saveDocument, saveDocumentTemplate } from '@/services/documents';
 import {
   isDocumentAsset, isTemplateAutomation, parseDocument, parseTemplate,
@@ -345,6 +346,8 @@ export interface PostDraft {
   mediaUrl: string; pages: number; checklist: string;
   /** Stories/vídeo: Possui Roteiro? (pré-selecionado Não) */
   hasScript: boolean; scriptId: string; newScriptTitle: string;
+  /** Comentário para o cliente? (pré-selecionado Não; texto preservado) */
+  hasClientComment: boolean; clientComment: string;
 }
 
 /* Stepper de páginas: −/+ e número central digitável direto.
@@ -413,6 +416,8 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
     hasScript: Boolean(postScriptId(post?.checklist)),
     scriptId: postScriptId(post?.checklist) ?? '',
     newScriptTitle: '',
+    hasClientComment: parseClientComment(post?.checklist)?.enabled ?? false,
+    clientComment: parseClientComment(post?.checklist)?.text ?? '',
     ...(post ? {} : initialDraft ?? {}),
   });
   const [formError, setFormError] = useState('');
@@ -455,6 +460,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
         if (!draft.title.trim()) { setFormError('Dê um título ao post.'); return; }
         if (draft.date && !draft.time) { setFormError('Escolha também a hora — ou limpe a data para deixar o post sem agendamento.'); return; }
         if (!draft.date && draft.time) { setFormError('Escolha também a data — ou limpe a hora para deixar o post sem agendamento.'); return; }
+        if (draft.hasClientComment && !draft.clientComment.trim()) { setFormError('Escreva o comentário para o cliente — ou volte o seletor para Não.'); return; }
         setFormError('');
         onSave({
           ...draft,
@@ -579,6 +585,33 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
             </>) : null}
           </div>
         ) : null}
+        <div className="form script-post-field" style={{ gap: 8 }}>
+          <span className="field-label">Comentário para o cliente?</span>
+          <div className="script-toggle" role="radiogroup" aria-label="Comentário para o cliente?">
+            <button type="button" role="radio" aria-checked={!draft.hasClientComment}
+              className={!draft.hasClientComment ? 'active' : ''}
+              onClick={() => set('hasClientComment', false)}>Não</button>
+            <button type="button" role="radio" aria-checked={draft.hasClientComment}
+              className={draft.hasClientComment ? 'active' : ''}
+              onClick={() => set('hasClientComment', true)}>Sim</button>
+          </div>
+          {draft.hasClientComment ? (<>
+            <label>Comentário acerca deste conteúdo<textarea name="clientComment" rows={3}
+              value={draft.clientComment}
+              onChange={(e) => set('clientComment', e.target.value)}
+              placeholder="Ex.: a ideia aqui é reforçar a promoção de sábado — qualquer dúvida, é só pedir ajuste." /></label>
+            <p className="muted small" style={{ margin: 0 }}>
+              Aparece no portal do cliente como “Comentário da agência”, no card
+              deste conteúdo (se a Visualização do Cliente permitir). Não é a
+              legenda: é um recado seu sobre a peça.
+            </p>
+          </>) : draft.clientComment.trim() ? (
+            <p className="muted small" style={{ margin: 0 }}>
+              O comentário escrito fica guardado e não aparece no portal
+              enquanto estiver no Não.
+            </p>
+          ) : null}
+        </div>
         <label>Checklist de produção (um item por linha)
           <textarea name="checklist" rows={3} value={draft.checklist}
             onChange={(e) => set('checklist', e.target.value)}
@@ -4219,6 +4252,8 @@ export default function GestorPage() {
                     'Nos posts de Stories/vídeo com roteiro, o cliente lê o roteiro no card.'],
                   ['captacao', 'camera', 'Dia de Captação',
                     'A próxima captação (data, hora, local e pauta) no portal e no Calendário Aprovado.'],
+                  ['comentario', 'message', 'Comentário da agência',
+                    'O comentário que você escreve no post (seletor Sim/Não) aparece no card do cliente.'],
                   ['pdf', 'printer', 'Botão Imprimir / Salvar PDF',
                     'Botão no topo e no fim do portal para o cliente imprimir ou salvar em PDF.'],
                 ];
@@ -4885,7 +4920,9 @@ export default function GestorPage() {
                     ? new Date(`${draft.date}T${draft.time}:00`).toISOString() : null,
                   caption: draft.caption.trim(), hashtags: draft.hashtags.trim(),
                   cta: draft.cta.trim(), media_url: draft.mediaUrl.trim(),
-                  checklist: withPostScript(draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean), scriptId),
+                  checklist: withClientComment(
+                    withPostScript(draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean), scriptId),
+                    { enabled: draft.hasClientComment, text: draft.clientComment }),
                 });
                 if (!post && linkedPlanning && linkedItem) {
                   /* Vínculo anti-duplicação gravado só agora, ao salvar:

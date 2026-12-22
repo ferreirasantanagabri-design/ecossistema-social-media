@@ -10,6 +10,7 @@ import { parsePostPages } from '@/lib/media';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
 import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
 import { isScriptFormat, postScriptId } from '@/lib/scripts';
+import { visibleClientComment } from '@/lib/clientComment';
 import { commentPins, stripPinMarker, type AdjustmentPin } from '@/lib/pins';
 import { captureDateLabel, captureTimeLabel, todayKey } from '@/lib/captures';
 
@@ -336,6 +337,8 @@ export default function ApprovalPage() {
                 ? postScriptId(post.checklist) : null;
               const script = scriptId
                 ? (bundle.scripts ?? []).find((sc) => sc.id === scriptId) : undefined;
+              const agencyComment = portalView.comentario
+                ? visibleClientComment(post.checklist) : null;
               const adjusting = Boolean(adjustOpen[post.id]);
               const savedPinCount = postComments
                 .reduce((sum, c) => sum + commentPins(c.body, c.pin_x, c.pin_y).length, 0);
@@ -498,6 +501,15 @@ export default function ApprovalPage() {
                       </div>
                     </>)} />
                   </div>
+                  {agencyComment ? (
+                    <div className="portal-agency-comment portal-card-agency">
+                      <div className="portal-agency-head">
+                        <Icon name="message" size={17} />
+                        <strong>Comentário da agência</strong>
+                      </div>
+                      <p>{agencyComment}</p>
+                    </div>
+                  ) : null}
                   {script ? (
                     <div className="portal-script portal-card-script">
                       <div className="portal-script-head">

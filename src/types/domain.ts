@@ -21,9 +21,12 @@ export interface PortalView {
   roteiro: boolean;
   /** Dia de Captação: próxima captação + item no Calendário Aprovado. */
   captacao: boolean;
+  /** Comentário da agência escrito no post, no card do portal. */
+  comentario: boolean;
 }
 export const DEFAULT_PORTAL_VIEW: PortalView = {
   aprovar: true, calendario: true, relatorios: true, pdf: true, roteiro: true, captacao: true,
+  comentario: true,
 };
 export function resolvePortalView(raw?: Partial<PortalView> | null): PortalView {
   const view: PortalView = {
@@ -33,6 +36,7 @@ export function resolvePortalView(raw?: Partial<PortalView> | null): PortalView 
     pdf: raw?.pdf !== false,
     roteiro: raw?.roteiro !== false,
     captacao: raw?.captacao !== false,
+    comentario: raw?.comentario !== false,
   };
   // Nunca um portal sem aba nenhuma: config corrompida volta a mostrar aprovar.
   if (!view.aprovar && !view.calendario && !view.relatorios) view.aprovar = true;

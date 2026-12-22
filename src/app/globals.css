@@ -2865,6 +2865,14 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .script-chip{display:inline-flex;align-items:center;gap:4px}
 .portal-script{border:1px solid var(--border);border-radius:18px;padding:16px;display:grid;gap:12px;
   background:var(--surface)}
+/* Comentário da agência (22/12): bloco sólido apenas no hex do cliente,
+   como o guia — sem degradê. */
+.portal-agency-comment{border-radius:18px;padding:16px;display:grid;gap:8px;
+  background:var(--portal-client,#6c5cff);color:#fff}
+.portal-agency-head{display:flex;gap:8px;align-items:center}
+.portal-agency-head strong{font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+.portal-agency-comment p{margin:0;font-size:14.5px;line-height:1.65;
+  white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 1px 2px rgba(0,0,0,.18)}
 .portal-script-head{display:flex;gap:10px;align-items:center;color:var(--accent2)}
 .portal-script-head strong{display:block;color:var(--text)}
 .portal-script-head small{color:var(--dim)}
@@ -3295,9 +3303,9 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
      cliente esticando até equilibrar com a altura da arte. */
   .approval-card{padding:24px;column-gap:30px;row-gap:16px;align-items:start;
     grid-template-columns:minmax(360px,440px) minmax(0,1fr);
-    grid-template-rows:auto auto auto auto auto auto 1fr;
+    grid-template-rows:auto auto auto auto auto auto auto 1fr;
     grid-template-areas:"preview head" "preview actions" "preview details"
-      "preview caption" "preview script" "preview comments" "preview guide"}
+      "preview caption" "preview agency" "preview script" "preview comments" "preview guide"}
   .portal-card-head{grid-area:head;min-width:0}
   .portal-card-head h2{font-size:21px!important;line-height:1.3}
   .portal-card-progress{display:block;height:6px;border-radius:999px;margin-top:14px;
@@ -3350,6 +3358,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .portal-card-caption.is-empty p{color:var(--dim);font-size:13px}
   .portal-card-tags{color:var(--blue);font-weight:600}
   .portal-card-cta{font-weight:800}
+  .portal-card-agency{grid-area:agency;min-width:0}
   .portal-card-script{grid-area:script;min-width:0}
   .portal-card-comments{grid-area:comments;min-width:0}
   /* Guia sólido apenas no hex do cliente (21/12, Gabriel: sem degradê),

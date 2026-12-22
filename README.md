@@ -1,3 +1,15 @@
+> **Comentário para o cliente (22/12/2026):** no editor do post (todos
+> os formatos), seletor "Comentário para o cliente?" Sim/Não
+> pré-selecionado em Não, no padrão do "Possui Roteiro?". Sim abre o
+> campo do comentário acerca do conteúdo, que aparece no portal como
+> bloco sólido "Comentário da agência" no card (coluna direita no
+> desktop, abaixo da arte no mobile). Não = não aparece, texto
+> preservado ao alternar. Sem SQL novo no gestor (item técnico do
+> checklist, `src/lib/clientComment.ts`); como o bundle já leva o
+> checklist, o comentário chega ao portal mesmo antes do SQL
+> cumulativo — só o check "Comentário da agência" da Visualização do
+> Cliente depende dele para valer no link.
+>
 > **Preview sempre em arte limpa (21/12/2026, decisão final do
 > Gabriel — "batido o martelo"):** removidos o alternador
 > Arte limpa/Mockup e as pílulas de redes da preview; a visualização
