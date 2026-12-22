@@ -3313,7 +3313,34 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
    No computador o portal aproveita a largura: arte à esquerda,
    informações/legenda/comentários/decisão à direita. Mobile
    intocado (regras só a partir de 900px). */
-.portal-card-caption{display:none}
+/* Legenda visível também no mobile do portal (22/12, Gabriel):
+   mesmo bloco do desktop, abaixo da arte, sem sobreposição. */
+.portal-card-caption{display:grid;gap:6px;min-width:0;
+  background:var(--surface2);border:1px solid var(--border);border-radius:18px;padding:14px 16px}
+.portal-card-caption h3{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--dim)}
+.portal-card-caption p{margin:0;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.portal-card-caption.is-empty{grid-template-columns:auto minmax(0,1fr);
+  align-items:center;gap:13px;border-style:dashed;
+  background:color-mix(in srgb,var(--portal-client,#6c5cff) 6%,var(--surface2))}
+.portal-empty-icon{flex:none;width:40px;height:40px;border-radius:14px;
+  display:grid;place-items:center;
+  color:color-mix(in srgb,var(--portal-client,#6c5cff) 75%,var(--text));
+  background:color-mix(in srgb,var(--portal-client,#6c5cff) 16%,var(--surface));
+  border:1px solid color-mix(in srgb,var(--portal-client,#6c5cff) 28%,var(--border))}
+.portal-card-caption.is-empty h3{color:var(--text);text-transform:none;
+  letter-spacing:0;font-size:14px}
+.portal-card-caption.is-empty p{color:var(--dim);font-size:13px}
+.portal-card-tags{color:var(--blue);font-weight:600}
+.portal-card-cta{font-weight:800}
+@media(max-width:899px){
+  .portal-card-head{order:0}
+  .portal-card-preview{order:1;min-width:0}
+  .portal-card-caption{order:2}
+  .portal-card-agency{order:3}
+  .portal-card-script{order:4}
+  .portal-card-comments{order:5}
+  .portal-card-actions{order:6}
+}
 .portal-card-actions{display:grid;gap:14px;min-width:0}
 /* Blocos que só existem no desktop do portal (17/12, Gabriel: a coluna
    direita estava um deserto). No mobile, nada disso aparece. */

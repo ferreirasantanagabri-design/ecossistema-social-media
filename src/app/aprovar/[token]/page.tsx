@@ -418,8 +418,8 @@ export default function ApprovalPage() {
                       <div>
                         <h3>Sem legenda neste conteúdo</h3>
                         <p>{post.format === 'Stories'
-                          ? 'Stories aparece direto na tela de quem segue, sem legenda de feed — é só conferir a arte ao lado.'
-                          : 'Nenhuma legenda, hashtag ou CTA cadastrados para este post — a decisão é pela arte ao lado.'}</p>
+                          ? 'Stories aparece direto na tela de quem segue, sem legenda de feed — é só conferir a arte.'
+                          : 'Nenhuma legenda, hashtag ou CTA cadastrados para este post — a decisão é pela arte.'}</p>
                       </div>
                     </div>
                   )}
