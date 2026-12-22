@@ -554,7 +554,7 @@ export default function ApprovalPage() {
                     <div className="portal-agency-comment portal-card-agency">
                       <div className="portal-agency-head">
                         <Icon name="message" size={17} />
-                        <strong>Comentário da agência</strong>
+                        <strong>Comentário</strong>
                       </div>
                       <p>{agencyComment}</p>
                     </div>

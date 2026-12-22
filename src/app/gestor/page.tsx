@@ -451,6 +451,29 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
       return { ...d, mediaUrl: value, pages };
     });
   }
+  // Qtd. de páginas automática do Canva (22/12, Gabriel): ao colar/
+  // trocar o link, detecta o nº de páginas do design e preenche.
+  // Ajuste manual depois não é sobrescrito — só um novo link redetecta.
+  const initialMediaUrlRef = useRef(draft.mediaUrl);
+  const [canvaAutoPages, setCanvaAutoPages] = useState<{ url: string; pages: number } | null>(null);
+  useEffect(() => {
+    const url = draft.mediaUrl.trim();
+    if (!url || url === initialMediaUrlRef.current) return;
+    if (resolvePostMedia(url, null, 1).kind !== 'canva') return;
+    const timer = setTimeout(() => {
+      fetch(`/api/resolve-canva?pages=1&url=${encodeURIComponent(url)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const pages = Number(data?.pages);
+          if (!Number.isFinite(pages) || pages < 1) return;
+          setCanvaAutoPages({ url, pages });
+          setDraft((d) => (d.mediaUrl.trim() === url
+            ? { ...d, pages: clampPages(pages) } : d));
+        })
+        .catch(() => undefined);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [draft.mediaUrl]);
   const previewScheduled = draft.date
     ? new Date(`${draft.date}T${draft.time || '00:00'}:00`).toISOString() : null;
   const previewDateLabel = draft.date && draft.time
@@ -546,7 +569,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
             {draftMedia.kind === 'capcut'
               ? 'Link do CapCut reconhecido — o vídeo roda no preview (autoplay mudo em loop, botão de som no canto) e no portal do cliente. Use Compartilhar → Copiar link ou Exportar → Compartilhar como apresentação, com visibilidade para qualquer pessoa com o link.'
               : draftMedia.kind === 'canva'
-              ? `Link do Canva reconhecido${draftMedia.canvaNeedsResolve ? ' (link curto canva.link)' : ''} — o preview usa a incorporação limpa (view?embed) com ${effectivePages} página(s)${effectivePages <= 1 ? ' — se o design tiver mais páginas, aumente a Qtd. ao lado para mostrar as bolinhas no preview e no portal' : ''}. Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.`
+              ? `Link do Canva reconhecido${draftMedia.canvaNeedsResolve ? ' (link curto canva.link)' : ''} — o preview usa a incorporação limpa (view?embed) com ${effectivePages} página(s)${canvaAutoPages && canvaAutoPages.url === draft.mediaUrl.trim() ? ` (quantidade detectada automaticamente do Canva${canvaAutoPages.pages > effectivePages ? `; o design tem ${canvaAutoPages.pages}, acima do teto de ${effectivePages} do sistema` : ''} — pode ajustar manualmente ao lado)` : effectivePages <= 1 ? ' — se o design tiver mais páginas, aumente a Qtd. ao lado para mostrar as bolinhas no preview e no portal' : ''}. Ative o compartilhamento ‘Qualquer pessoa com o link’ no Canva para visualizar aqui.`
               : draftMedia.kind === 'images' && draftMedia.urls.length > 1
                 ? `${draftMedia.urls.length} imagens detectadas — o carrossel segue essa quantidade.`
                 : draftMedia.kind === 'invalid'
@@ -608,7 +631,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
               onChange={(e) => set('clientComment', e.target.value)}
               placeholder="Ex.: a ideia aqui é reforçar a promoção de sábado — qualquer dúvida, é só pedir ajuste." /></label>
             <p className="muted small" style={{ margin: 0 }}>
-              Aparece no portal do cliente como “Comentário da agência”, no card
+              Aparece no portal do cliente como “Comentário”, no card
               deste conteúdo (se a Visualização do Cliente permitir). Não é a
               legenda: é um recado seu sobre a peça.
             </p>
@@ -4293,7 +4316,7 @@ export default function GestorPage() {
                     'Nos posts de Stories/vídeo com roteiro, o cliente lê o roteiro no card.'],
                   ['captacao', 'camera', 'Dia de Captação',
                     'A próxima captação (data, hora, local e pauta) no portal e no Calendário Aprovado.'],
-                  ['comentario', 'message', 'Comentário da agência',
+                  ['comentario', 'message', 'Comentário',
                     'O comentário que você escreve no post (seletor Sim/Não) aparece no card do cliente.'],
                   ['pdf', 'printer', 'Botão Imprimir / Salvar PDF',
                     'Botão no topo e no fim do portal para o cliente imprimir ou salvar em PDF.'],

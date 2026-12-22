@@ -199,3 +199,17 @@ export function canvaEmbedShim(fallbacks: Record<string, string>, mobile = false
   const probeJs = mobile ? '' : "Object.keys(fb).forEach(function(bad){var probe=new Image();probe.onerror=function(){arm(bad,fb[bad]);};probe.src=bad;});";
   return `<script>(function(){function send(t){try{parent.postMessage({type:t},'*')}catch(e){}}send('ecossistema-canva-alive');var done=false;function ready(){if(done)return;done=true;send('ecossistema-canva-ready')}${readyJs}var fb=${map};function restore(bad,orig){try{var imgs=document.querySelectorAll('img');for(var i=0;i<imgs.length;i++){if(imgs[i].src===bad){imgs[i].removeAttribute('srcset');imgs[i].src=orig;}}}catch(e){}try{var nodes=document.querySelectorAll('image');for(var j=0;j<nodes.length;j++){var href=nodes[j].getAttribute('href')||nodes[j].getAttribute('xlink:href');if(href===bad){nodes[j].setAttribute('href',orig);nodes[j].setAttribute('xlink:href',orig);}}}catch(e){}try{var styled=document.querySelectorAll('[style]');for(var k=0;k<styled.length;k++){var bg=styled[k].style&&styled[k].style.backgroundImage;if(bg&&bg.indexOf(bad)>=0){styled[k].style.backgroundImage=bg.split(bad).join(orig);}}}catch(e){}}function arm(bad,orig){var tries=0;function sweep(){restore(bad,orig);tries++;if(tries<12)setTimeout(sweep,800);}sweep();}${probeJs}document.addEventListener('error',function(ev){var el=ev.target;if(!el)return;var src=el.src||(el.getAttribute&&(el.getAttribute('href')||el.getAttribute('xlink:href')));if(src&&fb[src])arm(src,fb[src]);},true);})();</script>`;
 }
+
+/**
+ * Nº de páginas do design no HTML do embed: o bootstrap traz uma
+ * entrada de thumbnail por página ("page":N,"pageHash":...) — medido
+ * em design real de 18 páginas (22/12/2026). Sem entradas, null
+ * (link privado/falha: quem chama mantém o valor atual).
+ */
+export function countCanvaPages(html: string): number | null {
+  let max = 0;
+  for (const m of html.matchAll(/"page":(\d+),"pageHash":/g)) {
+    max = Math.max(max, Number(m[1]));
+  }
+  return max >= 1 ? max : null;
+}

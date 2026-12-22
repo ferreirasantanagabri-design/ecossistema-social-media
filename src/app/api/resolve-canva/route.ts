@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canvaEmbedUrl, canvaViewUrl, parseCanvaLink, type CanvaLink } from '@/lib/media';
+import { countCanvaPages } from '@/lib/canvaEmbed';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,10 +30,32 @@ function isAllowedCanvaUrl(url: URL): boolean {
     && parseCanvaLink(url.toString()) !== null;
 }
 
-function success(link: CanvaLink) {
+async function fetchPageCount(link: CanvaLink): Promise<number | null> {
   if (!link.designId) return null;
+  try {
+    const target = `https://www.canva.com/design/${link.designId}${link.token ? `/${link.token}` : ''}/view?embed`;
+    const response = await fetch(target, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+      },
+      signal: AbortSignal.timeout(10000),
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const html = await response.text();
+    if (html.length > 4_000_000) return null;
+    return countCanvaPages(html);
+  } catch { return null; }
+}
+
+async function success(link: CanvaLink, withPages = false) {
+  if (!link.designId) return null;
+  const pages = withPages ? await fetchPageCount(link) : null;
   return NextResponse.json(
     {
+      ...(pages ? { pages } : {}),
       designId: link.designId,
       token: link.token,
       embedUrl: canvaEmbedUrl(link.designId, 1, link.token).replace(/#\d+$/, ''),
@@ -42,7 +65,7 @@ function success(link: CanvaLink) {
       headers: {
         // O destino de um canva.link é estável; cache de 1h no CDN e no
         // navegador evita resolver de novo a cada preview/portal.
-        'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
+        'Cache-Control': withPages ? 'private, max-age=60' : 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
       },
     },
   );
@@ -56,7 +79,9 @@ function failure(status: number, error: string) {
 }
 
 export async function GET(request: Request) {
-  const raw = new URL(request.url).searchParams.get('url') ?? '';
+  const params = new URL(request.url).searchParams;
+  const raw = params.get('url') ?? '';
+  const withPages = params.get('pages') === '1';
   if (!raw || raw.length > 2048) return failure(400, 'CANVA_URL_INVALID');
 
   let current: URL;
@@ -71,7 +96,7 @@ export async function GET(request: Request) {
   if (!initial) return failure(400, 'CANVA_URL_INVALID');
   // Link longo já traz ID (e token): nada para buscar.
   if (!initial.needsResolve) {
-    const response = success(initial);
+    const response = await success(initial, withPages);
     return response ?? failure(400, 'CANVA_URL_INVALID');
   }
 
@@ -106,7 +131,7 @@ export async function GET(request: Request) {
       if (!isAllowedCanvaUrl(next)) return failure(502, 'CANVA_REDIRECT_NOT_ALLOWED');
       const link = parseCanvaLink(next.toString());
       if (link && !link.needsResolve) {
-        const ok = success(link);
+        const ok = await success(link, withPages);
         return ok ?? failure(502, 'CANVA_RESOLVE_FAILED');
       }
       current = next;
@@ -116,7 +141,7 @@ export async function GET(request: Request) {
     if (response.ok) {
       const link = parseCanvaLink(response.url || current.toString());
       if (link && !link.needsResolve) {
-        const ok = success(link);
+        const ok = await success(link, withPages);
         return ok ?? failure(502, 'CANVA_RESOLVE_FAILED');
       }
     }
