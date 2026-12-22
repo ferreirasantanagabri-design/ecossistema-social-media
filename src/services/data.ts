@@ -1,4 +1,5 @@
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
+import { sortPosts } from '@/lib/postOrder';
 import {
   parseClientMeta, serializeClientMeta, DEFAULT_ONBOARDING,
   type Activity, type ApprovalComment, type Asset, type Automation,
@@ -20,7 +21,10 @@ export async function loadWorkspace(): Promise<WorkspaceData> {
   const sb = getSupabaseBrowser();
   const [clients, posts, assets, metrics, automations, comments, activity] = await Promise.all([
     sb.from('clients').select('*').order('created_at', { ascending: false }),
-    sb.from('posts').select('*').order('scheduled_at', { ascending: true, nullsFirst: false }),
+    sb.from('posts').select('*')
+      .order('scheduled_at', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true }),
     sb.from('assets').select('*').order('created_at', { ascending: false }),
     sb.from('metrics').select('*').order('month', { ascending: false }),
     sb.from('automations').select('*').order('created_at', { ascending: false }),
@@ -29,7 +33,10 @@ export async function loadWorkspace(): Promise<WorkspaceData> {
   ]);
   [clients, posts, assets, metrics, automations, comments, activity].forEach((r) => fail(r.error));
   return {
-    clients: (clients.data ?? []) as Client[], posts: (posts.data ?? []) as Post[],
+    clients: (clients.data ?? []) as Client[],
+    // Ordem estável: publicação, depois primeiro salve (created_at), depois id.
+    // Editar/salvar de novo nunca reordena (updated_at fora da conta).
+    posts: sortPosts((posts.data ?? []) as Post[]),
     assets: (assets.data ?? []) as Asset[], metrics: (metrics.data ?? []) as Metric[],
     automations: (automations.data ?? []) as Automation[],
     comments: (comments.data ?? []) as ApprovalComment[],

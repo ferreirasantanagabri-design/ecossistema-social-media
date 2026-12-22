@@ -73,7 +73,7 @@ begin
         and (v_link.post_ids is null or p.id = any (v_link.post_ids))
     ), '[]'::jsonb),
     'approved', coalesce((
-      select jsonb_agg(to_jsonb(p) order by p.scheduled_at nulls last, p.created_at)
+      select jsonb_agg(to_jsonb(p) order by p.scheduled_at nulls last, p.created_at, p.id)
       from public.posts p
       where p.client_id = v_link.client_id
         and p.status in ('Aprovado','Agendado','Publicado')

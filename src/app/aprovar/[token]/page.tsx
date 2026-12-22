@@ -755,18 +755,21 @@ export default function ApprovalPage() {
 
         {activeTab === 'calendario' && (() => {
           type CalItem =
-            | { kind: 'post'; key: string; sort: string; post: (typeof approved)[number] }
-            | { kind: 'capture'; key: string; sort: string; capture: (typeof captures)[number] };
+            | { kind: 'post'; key: string; sort: string; tie: string; post: (typeof approved)[number] }
+            | { kind: 'capture'; key: string; sort: string; tie: string; capture: (typeof captures)[number] };
           const items: CalItem[] = [
             ...approved.map((post): CalItem => ({
               kind: 'post', key: `post-${post.id}`,
-              sort: post.scheduled_at ?? '9999', post,
+              sort: post.scheduled_at ?? '9999',
+              // Empate de data: primeiro salve primeiro; id fecha a estabilidade.
+              tie: `${post.created_at ?? ''}|${post.id}`, post,
             })),
             ...captures.map((capture): CalItem => ({
               kind: 'capture', key: `capture-${capture.id}`,
-              sort: `${capture.date}T${capture.startTime || '12:00'}:00`, capture,
+              sort: `${capture.date}T${capture.startTime || '12:00'}:00`,
+              tie: capture.id, capture,
             })),
-          ].sort((a, b) => a.sort.localeCompare(b.sort));
+          ].sort((a, b) => a.sort.localeCompare(b.sort) || a.tie.localeCompare(b.tie));
           if (items.length === 0) return (
             <div className="empty reveal">
               <span className="big"><Icon name="calendar" size={36} /></span>

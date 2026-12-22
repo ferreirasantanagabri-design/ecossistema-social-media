@@ -43,6 +43,7 @@ import { syncPushSubscriptionSilently } from '@/lib/push';
 import { managerDeviceHeartbeat } from '@/lib/devices';
 import { PUSH_BODY_ADJUSTMENT, PUSH_BODY_APPROVED, truncateElegant } from '@/lib/pushFormat';
 import { commentPins, stripPinMarker } from '@/lib/pins';
+import { comparePosts, sortPosts } from '@/lib/postOrder';
 import {
   PLANNING_KIND, isPlanningAsset, itemBrief, parsePlanning, planningTitle,
   postFormatFor, serializePlanning, type PlanningDoc, type PlanningItem,
@@ -1285,8 +1286,12 @@ export default function GestorPage() {
   const focusClient = focusId === 'all' ? null : clients.find((c) => c.id === focusId) ?? null;
   const activeClients = clients.filter((c) => c.stage === 'Ativo');
   const scopedClients = focusClient ? [focusClient] : clients;
+  /* Ordem de exibição estável em toda a visualização de controle:
+     publicação, depois primeiro salve (created_at), depois id. Editar e
+     salvar de novo não muda a posição de ninguém (regra 22/12). */
   const scopedPosts = useMemo(
-    () => posts.filter((p) => focusId === 'all' || p.client_id === focusId), [posts, focusId]);
+    () => sortPosts(posts.filter((p) => focusId === 'all' || p.client_id === focusId)),
+    [posts, focusId]);
   /* Linhas reservadas de modelo de documento vivem em automations mas
      não são automações: fora da UI, das contagens e do disparo. */
   const realAutomations = automations.filter((a) => !isTemplateAutomation(a) && !isPresetsAutomation(a));
@@ -1336,7 +1341,7 @@ export default function GestorPage() {
   const clientById = useCallback((id: string) => clients.find((c) => c.id === id), [clients]);
   const pendingPosts = scopedPosts.filter((p) => p.status === 'Aguardando Aprovação');
   const adjustmentPosts = scopedPosts.filter((p) => p.status === 'Em Revisão (Ajuste Solicitado)');
-  const approvalQueue = [...pendingPosts, ...adjustmentPosts];
+  const approvalQueue = sortPosts([...pendingPosts, ...adjustmentPosts]);
   const selectedApproval = approvalQueue.find((p) => p.id === selectedApprovalId) ?? approvalQueue[0] ?? null;
   const hasDemo = clients.some((c) => parseClientMeta(c.notes).demoKey);
   const latePosts = scopedPosts.filter(isLate);
@@ -2307,8 +2312,7 @@ export default function GestorPage() {
     return posts
       .filter((post) => post.client_id === client.id
         && (post.status === 'Aguardando Aprovação' || post.status === 'Revisão Interna'))
-      .sort((a, b) => (a.scheduled_at ?? '9999').localeCompare(b.scheduled_at ?? '9999')
-        || a.created_at.localeCompare(b.created_at));
+      .sort(comparePosts);
   }
   function openLinkModal(client: Client, preselected?: string[]) {
     const eligible = linkEligiblePosts(client);
@@ -2355,9 +2359,9 @@ export default function GestorPage() {
     setLinkPickerOpen(true);
   }
   function approvalText(client: Client, onlyIds?: string[]): string {
-    const pending = posts.filter((p) => p.client_id === client.id
+    const pending = sortPosts(posts.filter((p) => p.client_id === client.id
       && p.status === 'Aguardando Aprovação'
-      && (!onlyIds || onlyIds.includes(p.id)));
+      && (!onlyIds || onlyIds.includes(p.id))));
     if (!pending.length) return `Olá, ${client.name}! No momento não há posts aguardando aprovação.`;
     const blocks = pending.map((p, i) => [
       `${i + 1}. ${p.title}`,
@@ -2479,7 +2483,7 @@ export default function GestorPage() {
   }), { reach: 0, engagement: 0, followers: 0, clicks: 0, leads: 0 });
   const upcoming = scopedPosts
     .filter((p) => p.scheduled_at && new Date(p.scheduled_at) >= new Date() && p.status !== 'Publicado')
-    .sort((a, b) => String(a.scheduled_at).localeCompare(String(b.scheduled_at)))
+    .sort(comparePosts)
     .slice(0, 6);
   const approvalCount = pendingPosts.length + adjustmentPosts.length;
   const crmCounts = CLIENT_STAGES.map((stage) => ({

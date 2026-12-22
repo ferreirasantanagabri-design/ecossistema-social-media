@@ -1,6 +1,7 @@
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { resolvePortalView, validLogoBg, type ApprovalBundle } from '@/types/domain';
 import { commentBodyWithPins, type AdjustmentPin } from '@/lib/pins';
+import { sortPosts } from '@/lib/postOrder';
 
 function randomToken(): string {
   const bytes = new Uint8Array(32);
@@ -65,8 +66,10 @@ export async function getApprovalBundle(token: string): Promise<ApprovalBundle> 
       // tudo visível, exatamente como hoje.
       portalView: resolvePortalView(client.portalView),
     },
-    pending: Array.isArray(raw.pending) ? raw.pending : [],
-    approved: Array.isArray(raw.approved) ? raw.approved : [],
+    // Para Aprovar / Calendário Aprovado: data de publicação e, no empate,
+    // ordem do primeiro salve — editar nunca reordena pro cliente.
+    pending: sortPosts(Array.isArray(raw.pending) ? raw.pending : []),
+    approved: sortPosts(Array.isArray(raw.approved) ? raw.approved : []),
     metrics: Array.isArray(raw.metrics) ? raw.metrics : [],
     comments: Array.isArray(raw.comments) ? raw.comments : [],
     scripts: Array.isArray(raw.scripts) ? raw.scripts : [],

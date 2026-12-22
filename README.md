@@ -1056,3 +1056,11 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
 - Arte sempre inteira (22/12): preview/tela cheia/portal/gestor/editor usam contain na proporção real do design Canva dentro do preset/formato; imagem/vídeo direto em contain; sem corte em nenhuma borda.
 
 - Velocidade das artes (22/12): portal consulta a cor do cliente uma vez só no servidor (cache por requisição); preconnect com embed do Canva/Supabase; embed com cache em memória (10 min) + CDN 30 min/SWR; dimensões do design em cache de 1 dia e proporção/link curto guardados na sessão do navegador; card longe da tela não monta pool de iframes (desktop e mobile), páginas pré-carregadas em lazy. Arte inteira, qualidade e um iframe mobile intactos.
+
+- Ordem pelo primeiro salve (22/12): conteúdos ordenam por data de
+  publicação e, no empate (mesmo dia/hora ou sem data), pelo momento da
+  criação (created_at) e id — editar/salvar de novo nunca reordena, nem
+  na visualização de controle (lista, fila de aprovação, Planejamento
+  lista/semana/mês, Kanban) nem no portal (Para Aprovar e Calendário
+  Aprovado). Comparador único em src/lib/postOrder.ts; consulta do gestor
+  e bundle SQL com o mesmo desempate.
