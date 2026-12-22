@@ -33,6 +33,12 @@ import {
   type BusinessDocument, type DocKind, type DocumentTemplate,
 } from '@/lib/documents';
 import PushSettings from '@/components/PushSettings';
+import PresetSettings from '@/components/PresetSettings';
+import {
+  BUILTIN_PRESETS, DEFAULT_PRESET, PRESETS_NAME, PRESETS_TRIGGER, isPresetsAutomation,
+  parseCustomPresets, parsePostPreset, presetKey, presetLabel, serializeCustomPresets,
+  withPostPreset, type SizePreset,
+} from '@/lib/presets';
 import { syncPushSubscriptionSilently } from '@/lib/push';
 import { managerDeviceHeartbeat } from '@/lib/devices';
 import { PUSH_BODY_ADJUSTMENT, PUSH_BODY_APPROVED, truncateElegant } from '@/lib/pushFormat';
@@ -355,6 +361,8 @@ export interface PostDraft {
   hasScript: boolean; scriptId: string; newScriptTitle: string;
   /** Comentário para o cliente? (pré-selecionado Não; texto preservado) */
   hasClientComment: boolean; clientComment: string;
+  /** Preset interno de dimensionamento (chave LxA; padrão 1080x1440) */
+  preset: string;
 }
 
 /* Stepper de páginas: −/+ e número central digitável direto.
@@ -398,12 +406,12 @@ function PagesStepper({ value, onChange }: { value: number; onChange: (pages: nu
   );
 }
 
-function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scripts, busy, onClose, onDelete, onSave }: {
+function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scripts, presets, busy, onClose, onDelete, onSave }: {
   post?: Post; initialDate?: string;
   /** Pré-preenchimento de post novo (ex.: item destrinchado jogado como post). */
   initialDraft?: Partial<PostDraft>;
   clients: Client[]; focusClient: Client | null;
-  scripts: VideoScript[]; busy: boolean;
+  scripts: VideoScript[]; presets: SizePreset[]; busy: boolean;
   onClose: () => void; onDelete?: () => void; onSave: (draft: PostDraft) => void;
 }) {
   const initialLocal = post ? toLocalInput(post.scheduled_at) : initialDate ?? '';
@@ -425,6 +433,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
     newScriptTitle: '',
     hasClientComment: parseClientComment(post?.checklist)?.enabled ?? false,
     clientComment: parseClientComment(post?.checklist)?.text ?? '',
+    preset: (() => { const p = parsePostPreset(post?.checklist); return p ? presetKey(p) : presetKey(DEFAULT_PRESET); })(),
     ...(post ? {} : initialDraft ?? {}),
   });
   const [formError, setFormError] = useState('');
@@ -495,10 +504,10 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
         onSave({
           ...draft,
           pages: effectivePages,
-          checklist: withPostPages(
+          checklist: withPostPreset(withPostPages(
             draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
             effectivePages,
-          ).join('\n'),
+          ), draft.preset).join('\n'),
         });
       }}>
         <label>Título *<input name="title" required value={draft.title}
@@ -576,6 +585,17 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
                   ? 'Não reconheci esse link. Use um link do Canva, do CapCut, imagem/vídeo direto (.jpg, .png, .webp, .mp4) ou várias URLs separadas por vírgula/linha.'
                   : 'Feed e Carrossel em 1080×1440 (3:4); Reels/Stories em 9:16. Sem arte, o preview mostra o cartão simulado.'}
           </p>
+          {(draft.format === 'Post' || draft.format === 'Carrossel' || draft.format === 'Mini-carrossel') ? (
+            <label>Dimensionamento (preset interno)
+              <SelectControl ariaLabel="Preset de dimensionamento" value={draft.preset}
+                onChange={(v) => set('preset', v)}
+                options={[...BUILTIN_PRESETS, ...presets].map((p) => ({
+                  value: presetKey(p), label: presetLabel(p),
+                  hint: p.id === DEFAULT_PRESET.id ? 'Padrão' : undefined,
+                }))} />
+              <small className="muted">Interno: não aparece para o cliente. Novos presets em Configurações.</small>
+            </label>
+          ) : null}
           <ImageUpload folder="posts" disabled={busy}
             onUploaded={(url) => setDraft((d) => ({ ...d, mediaUrl: url, pages: 1 }))} />
           {draft.mediaUrl ? (
@@ -670,10 +690,10 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
             hashtags: draft.format === 'Stories' ? '' : draft.hashtags.trim() || '#socialmedia',
             cta: draft.format === 'Stories' ? '' : draft.cta.trim() || 'Chame no WhatsApp',
             media_url: draft.mediaUrl.trim() || null,
-            checklist: withPostPages(
+            checklist: withPostPreset(withPostPages(
               draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
               effectivePages,
-            ),
+            ), draft.preset),
             created_at: post?.created_at ?? '', updated_at: post?.updated_at ?? '',
           }}
           variant="editor"
@@ -1269,7 +1289,8 @@ export default function GestorPage() {
     () => posts.filter((p) => focusId === 'all' || p.client_id === focusId), [posts, focusId]);
   /* Linhas reservadas de modelo de documento vivem em automations mas
      não são automações: fora da UI, das contagens e do disparo. */
-  const realAutomations = automations.filter((a) => !isTemplateAutomation(a));
+  const realAutomations = automations.filter((a) => !isTemplateAutomation(a) && !isPresetsAutomation(a));
+  const customPresets = parseCustomPresets(automations);
   const docTemplates: Record<DocKind, DocumentTemplate> = {
     contrato: parseTemplate(automations.find((a) => isTemplateAutomation(a)
       && a.name.endsWith('CONTRATO__')), 'contrato'),
@@ -4378,6 +4399,25 @@ export default function GestorPage() {
               })()}
             </article>
 
+            <PresetSettings custom={customPresets} busy={busy}
+              onSave={async (presets) => {
+                setBusy(true); setError('');
+                try {
+                  await saveAutomation({
+                    id: automations.find(isPresetsAutomation)?.id,
+                    client_id: null, name: PRESETS_NAME,
+                    trigger_event: PRESETS_TRIGGER,
+                    action: serializeCustomPresets(presets), enabled: true,
+                  });
+                  await load();
+                  setMessage('Presets de dimensionamento salvos.');
+                  return true;
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Não consegui salvar os presets.');
+                  return false;
+                } finally { setBusy(false); }
+              }} />
+
             <PushSettings ownerId={ownerIdState}
               onSessionRevoked={() => { void handleSessionRevoked(); }}
               onMessage={(text) => { setMessage(text); setError(''); }} />
@@ -4942,7 +4982,7 @@ export default function GestorPage() {
                 : `novo-${postModal.date ?? ''}`)}
             post={postModal.post} initialDate={postModal.date}
             initialDraft={postModal.draft}
-            clients={clients} focusClient={focusClient} scripts={allScripts} busy={busy}
+            clients={clients} focusClient={focusClient} scripts={allScripts} presets={customPresets} busy={busy}
             onClose={() => setPostModal(null)}
             onDelete={postModal.post ? () => {
               const target = postModal.post!;
