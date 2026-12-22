@@ -3771,3 +3771,23 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
    elegantes mantidas, 100% da largura, sem barra preta/letterbox.
    A transição de aspect-ratio já existente suaviza a adaptação. */
 .phone.clean-preview .phone-art{border-radius:24px}
+
+/* =====================================================================
+   REGRA GERAL (22/12, Gabriel): nunca pode faltar nada que aparece
+   no Canva normal — todo preview/tela cheia/portal/gestor/editor,
+   qualquer formato/preset/página. A arte entra INTEIRA (contain):
+   caixa na proporção real do design dentro da moldura do preset/
+   formato (vars --canva-box-* vindas do PostPreview), centralizada,
+   bordas arredondadas elegantes, margem discreta do fundo da
+   moldura quando a proporção difere — corte em nenhuma borda.
+   O recorte da toolbar (iframe mais alto, arte centrada no player)
+   acontece DENTRO da caixa, sem comer arte. Imagem/vídeo direto
+   também contain (cover cortava). Stories sem o cover lateral.
+   ===================================================================== */
+.canva-pool{inset:auto;left:50%;top:50%;
+  width:var(--canva-box-w,100%);height:var(--canva-box-h,100%);
+  transform:translate(-50%,-50%);
+  border-radius:var(--canva-box-radius,24px);overflow:hidden}
+.phone-art.stories .art-embed{left:0;width:calc(var(--canva-ss) * 100%)}
+.art-slide img{object-fit:contain}
+.art-video,.art-video-fill{object-fit:contain}

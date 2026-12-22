@@ -1052,3 +1052,5 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
 "Com cor" — padrão transparente intacto, nada forçado.
 
 - Preview na proporção real da arte Canva (22/12): com link, as dimensões das páginas são detectadas no servidor (oEmbed oficial) e o preview/tela cheia limpa usam o dimensionamento do design, bordas arredondadas mantidas, sem letterbox.
+
+- Arte sempre inteira (22/12): preview/tela cheia/portal/gestor/editor usam contain na proporção real do design Canva dentro do preset/formato; imagem/vídeo direto em contain; sem corte em nenhuma borda.

@@ -60,6 +60,28 @@ function resolveCanvaShortLink(shortUrl: string): Promise<string> {
   canvaResolveCache.set(shortUrl, promise);
   return promise;
 }
+/* Proporção REAL da página do design (oEmbed via nossa rota):
+   REGRA do Gabriel (22/12): nunca pode faltar nada que aparece no
+   Canva normal. Com a proporção real, a arte entra INTEIRA
+   (contain) dentro do preset/formato — se difere, sobra margem
+   discreta, nunca corte. */
+const canvaSizeCache = new Map<string, Promise<number | null>>();
+function fetchCanvaDesignRatio(id: string, token: string | null): Promise<number | null> {
+  const key = `${id}/${token ?? ''}`;
+  const cached = canvaSizeCache.get(key);
+  if (cached) return cached;
+  const view = `https://www.canva.com/design/${id}${token ? `/${token}` : ''}/view`;
+  const promise = fetch(`/api/resolve-canva?meta=1&url=${encodeURIComponent(view)}`)
+    .then(async (r) => {
+      if (!r.ok) return null;
+      const d = await r.json() as { width?: unknown; height?: unknown };
+      const w = Number(d.width); const h = Number(d.height);
+      return w > 0 && h > 0 ? w / h : null;
+    })
+    .catch(() => null);
+  canvaSizeCache.set(key, promise);
+  return promise;
+}
 type CapCutResolution =
   | { status: 'loading' }
   | { status: 'ready'; videoUrl: string; posterUrl: string | null }
@@ -659,6 +681,53 @@ export default function PostPreview({
           })()
         : null;
 
+  /* Arte Canva INTEIRA sempre (regra do Gabriel): caixa contain da
+     proporção real do design dentro da moldura (preset/formato).
+     Design mais alto que a moldura -> caixa mais estreita; mais
+     largo -> caixa mais baixa; margem discreta do fundo, sem corte
+     em nenhuma borda, em editor/gestor/portal/tela cheia. */
+  const [designRatio, setDesignRatio] = useState<number | null>(null);
+  const canvaDesignKey = canvaDesign ? `${canvaDesign.id}/${canvaDesign.token ?? ''}` : null;
+  useEffect(() => {
+    if (!canvaDesign) { setDesignRatio(null); return undefined; }
+    let alive = true;
+    fetchCanvaDesignRatio(canvaDesign.id, canvaDesign.token)
+      .then((ratio) => { if (alive) setDesignRatio(ratio); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvaDesignKey]);
+  const ratioValue = (cls: string) => cls === 'vertical' ? 9 / 16 : cls === 'wide' ? 16 / 9 : cls === 'ratio-43' ? 4 / 3 : 3 / 4;
+  const frameRatioFor = (clean: boolean) => {
+    if (!clean && isStories) return 9 / 16;
+    if (!clean && tiktokLetterbox) return 3 / 4;
+    if (presetRatio) return presetRatio;
+    return ratioValue(clean ? cleanRatioClass : ratioClass);
+  };
+  const artBoxFor = (clean: boolean) => {
+    const frameRatio = frameRatioFor(clean);
+    if (!designRatio) return { bw: 1, bh: 1 };
+    return designRatio >= frameRatio
+      ? { bw: 1, bh: frameRatio / designRatio }
+      : { bw: designRatio / frameRatio, bh: 1 };
+  };
+  const artRectFor = (clean: boolean) => {
+    const { bw, bh } = artBoxFor(clean);
+    const fy = !clean && tiktokLetterbox ? 0.125 : 0;
+    const fh = !clean && tiktokLetterbox ? 0.75 : !clean && isStories ? 0.9103 : 1;
+    return {
+      x: (1 - bw) / 2, y: fy + ((1 - bh) / 2) * fh,
+      w: bw, h: bh * fh, bw, bh,
+    };
+  };
+  const artBoxVars = (clean: boolean) => {
+    const { bw, bh } = artBoxFor(clean);
+    return {
+      '--canva-box-w': `${bw * 100}%`,
+      '--canva-box-h': `${bh * 100}%`,
+      '--canva-box-radius': bw >= 0.999 && bh >= 0.999 ? '24px' : '16px',
+    } as React.CSSProperties;
+  };
+
   // Trocar de post/arte/formato volta para a primeira página.
   useEffect(() => { setPage(1); setBroken({}); setDragX(0); setVideoProgress(0); },
     [post.id, post.media_url, post.format]);
@@ -815,22 +884,12 @@ export default function PostPreview({
     if (pinMode && onPin && !g.moved && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
       pauseRotation(PAUSE_INTERACTION_MS);
       const rect = event.currentTarget.getBoundingClientRect();
-      const x = ((event.clientX - rect.left) / rect.width) * 100;
-      let y = ((event.clientY - rect.top) / rect.height) * 100;
-      if (!cleanArt && tiktokLetterbox) {
-        // Arte 3:4 ocupa os 75% centrais da tela 9:16 (barras de 12,5%
-        // em cima/embaixo): pin é coordenada da arte, toque na barra
-        // preta não marca.
-        y = ((y - 12.5) / 75) * 100;
-        if (y < 0 || y > 100) return;
-      }
-      if (!cleanArt && isStories) {
-        // Stories como o real: arte do topo da tela até a tarja preta
-        // inferior (91,03% da tela 9:19,5); pin só na arte, toque na
-        // tarja de baixo não marca.
-        y = (y / 91.03) * 100;
-        if (y < 0 || y > 100) return;
-      }
+      // Pin é coordenada da ARTE VISÍVEL (caixa contain): toque na
+      // margem discreta, barra do TikTok ou tarja dos Stories não marca.
+      const art = artRectFor(cleanArt);
+      const x = (((event.clientX - rect.left) / rect.width) - art.x) / art.w * 100;
+      const y = (((event.clientY - rect.top) / rect.height) - art.y) / art.h * 100;
+      if (x < 0 || x > 100 || y < 0 || y > 100) return;
       onPin({ x: Math.round(x), y: Math.round(y), page });
     }
   }
@@ -1141,7 +1200,11 @@ export default function PostPreview({
         {/* Só os pontos DESTA página: apontamento da página 2 não
             aparece na 1, 3… (pedido do Gabriel). */}
         {allPins.filter((p) => (p.page ?? 1) === page).map((p, i) => {
-          const pinStyle = { left: `${p.x}%`, top: clean || cleanInline ? `${p.y}%` : tiktokLetterbox ? `${12.5 + p.y * 0.75}%` : isStories ? `${p.y * 0.9103}%` : `${p.y}%` };
+          const art = artRectFor(clean);
+          const pinStyle = {
+            left: `${(art.x + (p.x / 100) * art.w) * 100}%`,
+            top: `${(art.y + (p.y / 100) * art.h) * 100}%`,
+          };
           const label = p.label ?? i + 1;
           return p.removable && p.id && onPinRemove ? (
             <button key={p.id} type="button" className="pin pin-draft"
@@ -1224,7 +1287,7 @@ export default function PostPreview({
             : cleanInline
               ? `phone-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-preview-art`
               : `phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
-          style={{ ...canvaVars, ...canvaArtStyle,
+          style={{ ...canvaVars, ...artBoxVars(cleanArt), ...canvaArtStyle,
             ...(cleanFullscreen && isMobile && presetRatio
               ? { width: `min(100dvw, calc(${presetRatio} * 100dvh))` } : {}),
             background: cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
@@ -1395,7 +1458,7 @@ export default function PostPreview({
             className={variant === 'portal'
               ? `phone-art art-fullscreen-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-fs`
               : `phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-            style={{ ...canvaVars, ...(variant === 'portal' ? canvaArtStyle : {}), ...(variant === 'portal' && presetRatio ? { width: `min(100dvw, calc(${presetRatio} * 100dvh))` } : {}), background: variant === 'portal' ? '#000' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            style={{ ...canvaVars, ...artBoxVars(variant === 'portal'), ...(variant === 'portal' ? canvaArtStyle : {}), ...(variant === 'portal' && presetRatio ? { width: `min(100dvw, calc(${presetRatio} * 100dvh))` } : {}), background: variant === 'portal' ? '#000' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
               ? 'Design em tela cheia. Toque para marcar os pontos do ajuste; deslize para ver as páginas.'
