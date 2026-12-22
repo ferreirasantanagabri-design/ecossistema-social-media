@@ -119,15 +119,13 @@ export default function ApprovalPage() {
       themeMeta?.remove();
       document.head.appendChild(portalThemeMeta);
     }
+    /* Fundo do topo: NÃO pintar degradê via JS — o Safari novo amostra
+       o background-color sólido do html (entregue pelo servidor no
+       layout do portal) e o degradê em html/body repintava a cada
+       frame, gerando ghosting/duplicação ao rolar sob o banner. */
     const root = document.documentElement;
-    const previousRootBg = root.style.background;
-    const previousBodyBg = document.body.style.background;
-    if (clientColor) {
-      const pageBg = getComputedStyle(root).getPropertyValue('--bg').trim() || '#0b0b1e';
-      const topBg = `linear-gradient(to bottom, ${clientColor} 0, ${clientColor} 340px, ${pageBg} 340px)`;
-      root.style.background = topBg;
-      document.body.style.background = topBg;
-    }
+    const previousRootBg = root.style.backgroundColor;
+    if (clientColor) root.style.backgroundColor = clientColor;
     const favicon = document.getElementById('app-favicon') as HTMLLinkElement | null;
     const previousIcon = favicon
       ? { href: favicon.href, type: favicon.type, sizes: favicon.sizes.value }
@@ -162,8 +160,7 @@ export default function ApprovalPage() {
           document.head.appendChild(restored);
         }
       }
-      root.style.background = previousRootBg;
-      document.body.style.background = previousBodyBg;
+      root.style.backgroundColor = previousRootBg;
       if (favicon && previousIcon) {
         favicon.type = previousIcon.type;
         if (previousIcon.sizes) favicon.sizes.value = previousIcon.sizes;

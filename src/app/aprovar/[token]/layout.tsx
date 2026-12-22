@@ -7,7 +7,9 @@ import { getSupabaseServer } from '@/lib/supabase/server';
    JS depois que o bundle chega é tarde demais e a faixa escura fica
    (foi o que aconteceu na rodada anterior). O servidor consulta só a
    cor (mesmo RPC público do bundle; nada além dela entra no HTML) e
-   entrega theme-color + fundo do topo na cor sólida do cliente:
+   entrega theme-color + fundo SÓLIDO do html na cor do cliente (Safari novo
+   ignora theme-color e amostra o background-color do topo; degradê
+   não é amostrado e ainda repinta a cada frame de rolagem):
    banner encostando no topo real, sensação de tela infinita só em
    cima. Gestor/login/home intocados. */
 async function clientColor(token: string): Promise<string | null> {
@@ -44,7 +46,7 @@ export default async function ApprovalLayout(
   return (
     <>
       {color ? (
-        <style>{`html,body{background:linear-gradient(to bottom,${color} 0,${color} 340px,var(--bg,#0b0b1e) 340px)!important}`}</style>
+        <style>{`html{background-color:${color}!important}body{background-color:var(--bg,#0b0b1e)!important}`}</style>
       ) : null}
       {children}
     </>
