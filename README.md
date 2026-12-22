@@ -936,3 +936,16 @@ maiores; carrossel 3:4 compacta; vídeo 16:9/4:3 = versão compacta
 discreta nos cantos). Observação virou vidro escuro elegante e
 discreto. Solicitar Ajuste voltou a ser VERMELHO na tela cheia (ela
 é portal no body, fora do .portal, e o vermelho não alcançava).
+
+## Auditoria de nitidez/renderização (22/12)
+Sem mudar design, posição ou dimensão de nada. Causa raiz medida:
+redução de imagem em canvas em UM passo (logo enviada, ícone
+personalizado, logo do cliente limpa) gravava serrilhamento no
+arquivo — agora redução em metades com smoothing alto
+(`src/lib/downscale.ts`, erro médio contra referência Lanczos caiu
+pela metade em 384/512px); cache da logo limpa v4 regenera.
+Antialiasing de fonte no body (Safari). Ícones PWA regerados em
+RGBA/Lanczos (eram paletizados), mesma geometria. Ícones SVG já
+eram vetor limpo (viewBox 24, sem shape-rendering problemático);
+logos Kaules seguem PNG alta resolução (SVG original tem
+filter/mask e o Safari borra). Preview arte limpa intocada.

@@ -1,3 +1,5 @@
+import { drawDownscaled } from '@/lib/downscale';
+
 /* Ícones personalizados do Ecossistema (Configurações → Identidade / Ícones).
  *
  * Dois ícones independentes, salvos NESTE navegador/aparelho
@@ -184,12 +186,11 @@ async function rasterToSystemIcon(img: HTMLImageElement): Promise<string> {
   const naturalH = img.naturalHeight || 512;
   for (const maxSide of [512, 256]) {
     const scale = Math.min(1, maxSide / Math.max(naturalW, naturalH));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(naturalW * scale));
-    canvas.height = Math.max(1, Math.round(naturalH * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Seu navegador não deixou preparar a imagem.');
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const canvas = drawDownscaled(
+      img, naturalW, naturalH,
+      Math.max(1, Math.round(naturalW * scale)),
+      Math.max(1, Math.round(naturalH * scale)),
+    );
     const dataUrl = canvasDataUrl(canvas, true);
     if (dataUrl.length <= MAX_STORED_CHARS) return dataUrl;
   }
@@ -212,7 +213,15 @@ async function rasterToWebAppIcon(img: HTMLImageElement): Promise<string> {
   const scale = Math.max(size / naturalW, size / naturalH);
   const w = naturalW * scale;
   const h = naturalH * scale;
-  ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+  // Cover em etapas: primeiro reduz a fonte (sem serrilhar), depois
+  // encaixa no quadrado — mesmo enquadramento de sempre.
+  const reduced = drawDownscaled(
+    img, naturalW, naturalH,
+    Math.max(size, Math.round(w)), Math.max(size, Math.round(h)),
+  );
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(reduced, (size - w) / 2, (size - h) / 2, w, h);
   const png = canvas.toDataURL('image/png');
   if (png.length <= MAX_STORED_CHARS) return png;
   return canvas.toDataURL('image/jpeg', 0.9);

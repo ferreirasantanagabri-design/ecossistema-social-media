@@ -1,6 +1,7 @@
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import type { Post } from '@/types/domain';
 import { splitMediaUrls } from '@/lib/media';
+import { drawDownscaled } from '@/lib/downscale';
 
 /** Bucket das artes enviadas pelo gestor. Leitura pública (o portal do
  *  cliente exibe a arte sem login); escrita/remoção só do dono, na
@@ -170,14 +171,10 @@ export async function compressImage(file: File): Promise<CompressedImage> {
     for (let scale = initialScale; ; scale *= 0.92) {
       const width = Math.max(1, Math.round(srcW * scale));
       const height = Math.max(1, Math.round(srcH * scale));
-      const canvas = document.createElement('canvas');
-      canvas.width = width; canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Seu navegador não permitiu comprimir a imagem.');
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
       // Proporção exata da arte: escala uniforme, sem esticar.
-      ctx.drawImage(source, 0, 0, width, height);
+      // Redução em etapas (metades + smoothing alto): um passo só de
+      // fonte grande serrilha logo/texto fino da arte.
+      const canvas = drawDownscaled(source, srcW, srcH, width, height);
 
       for (const quality of qualities) {
         let blob = await canvasToBlob(canvas, 'image/webp', quality);
@@ -287,12 +284,9 @@ export async function uploadLogo(
       const scale = Math.min(1, 1080 / Math.max(srcW, srcH));
       width = Math.max(1, Math.round(srcW * scale));
       height = Math.max(1, Math.round(srcH * scale));
-      const canvas = document.createElement('canvas');
-      canvas.width = width; canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Seu navegador não permitiu preparar a logo.');
-      ctx.clearRect(0, 0, width, height); // fundo transparente, sem preencher
-      ctx.drawImage(source, 0, 0, width, height);
+      // Fundo transparente, sem preencher; redução em etapas pra
+      // borda da logo não serrilhar no arquivo gravado.
+      const canvas = drawDownscaled(source, srcW, srcH, width, height);
       let out = await canvasToBlob(canvas, 'image/webp', 0.92);
       if (out && out.type === 'image/webp') { mimeType = 'image/webp'; extension = 'webp'; }
       else { out = await canvasToBlob(canvas, 'image/png', 1); mimeType = 'image/png'; extension = 'png'; }

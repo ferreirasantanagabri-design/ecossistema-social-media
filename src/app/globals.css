@@ -20,7 +20,13 @@
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;background:var(--bg);color:var(--text)}
 body{margin:0;background:var(--bg);color:var(--text);overflow-x:clip;
-  font-family:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
+  font-family:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;
+  /* antialiasing de fonte (auditoria de nitidez 22/12): sem isto o
+     Safari renderiza o texto com franja subpixel, principalmente
+     texto pequeno sobre fundo escuro. Não muda fonte, tamanho,
+     peso nem espaçamento — só a suavização da borda do glifo. */
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility}
 a{color:inherit}
 button,input,select,textarea{font:inherit}
 button{cursor:pointer}

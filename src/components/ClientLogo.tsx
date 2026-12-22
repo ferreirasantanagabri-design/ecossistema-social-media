@@ -9,13 +9,14 @@
    existe mais na imagem, então nenhum CSS precisa escondê-la.
    Leitura dos pixels: direto quando o CORS permite; senão pela rota
    same-origin /api/logo-proxy (anti-SSRF). Resultado cacheado por
-   URL (memória + localStorage v3; o cache v2 antigo é apagado).
+   URL (memória + localStorage v4; caches antigos são apagados).
    Transparente/circular (Big): original intacta, sem moldura.
    Falha total de leitura: moldura de raio generoso, sem linha de
    container (border/outline/shadow zerados no CSS). */
 
 import { useEffect, useState, type CSSProperties, type RefObject } from 'react';
 import { cleanLogoPixels } from '@/lib/logoClean';
+import { drawDownscaled } from '@/lib/downscale';
 
 type Processed = {
   mode: 'plain' | 'bg';
@@ -27,8 +28,10 @@ type Processed = {
 
 const FALLBACK: Processed = { mode: 'bg', radius: 0.34, ar: 1, cleanedSrc: null };
 const memoryCache = new Map<string, Promise<Processed>>();
-const STORAGE_KEY = 'ecossistema:logo-clean:v3';
-const OLD_STORAGE_KEY = 'ecossistema:logo-shape:v2';
+/* v4: regenera a logo limpa com a redução em etapas (22/12) — o
+   cache v3 guardava a versão amostrada em um passo só. */
+const STORAGE_KEY = 'ecossistema:logo-clean:v4';
+const OLD_STORAGE_KEY = 'ecossistema:logo-clean:v3';
 
 function readStored(src: string): Processed | null {
   try {
@@ -93,11 +96,11 @@ function process(src: string): Promise<Processed> {
       const scaleDown = Math.min(1, 384 / Math.max(naturalW, naturalH));
       const w = Math.max(8, Math.round(naturalW * scaleDown));
       const h = Math.max(8, Math.round(naturalH * scaleDown));
-      const canvas = document.createElement('canvas');
-      canvas.width = w; canvas.height = h;
+      // Redução em etapas: a logo limpa que vai pra tela nasce daqui,
+      // um passo só de fonte grande serrilharia a borda dela.
+      const canvas = drawDownscaled(img, naturalW, naturalH, w, h);
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) throw new Error('canvas');
-      ctx.drawImage(img, 0, 0, w, h);
       const result = cleanLogoPixels(ctx.getImageData(0, 0, w, h).data, w, h);
       let cleanedSrc: string | null = null;
       if (result.pixels) {
