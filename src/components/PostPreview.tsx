@@ -733,6 +733,16 @@ export default function PostPreview({
   const artBoxFor = (clean: boolean) => {
     const frameRatio = frameRatioFor(clean);
     if (!designRatio) return { bw: 1, bh: 1 };
+    /* Moldura abraça a arte (Gabriel, 22/12 — prints com margens
+       verdes laterais e pretas topo/base): na arte limpa a moldura
+       assume a proporção REAL do design e a caixa é 100%×100% —
+       zero margem visível, bordas arredondadas encostadas na arte.
+       O preset é a proporção-alvo/limite escolhida na edição, nunca
+       letterbox: se o design difere dele, a moldura acompanha a
+       arte inteira em vez de encolher a caixa dentro do preset
+       (era o encolhimento que expunha o degradê do cliente nas
+       laterais e o letterbox preto do player no topo/base). */
+    if (clean) return { bw: 1, bh: 1 };
     /* Design batendo com o preset (diferença de arredondamento do
        oEmbed): arte de ponta a ponta, sem margemzinha residual. */
     if (Math.abs(designRatio / frameRatio - 1) < 0.02) return { bw: 1, bh: 1 };
@@ -757,6 +767,13 @@ export default function PostPreview({
       '--canva-box-radius': bw >= 0.999 && bh >= 0.999 ? '24px' : '16px',
     } as React.CSSProperties;
   };
+  /* Proporção que abraça a arte: design real quando detectado,
+     senão o preset do post. Vale inline, placeholder mobile e
+     tela cheia — a moldura nunca sobra em volta da arte. */
+  const hugRatio = designRatio ?? presetRatio;
+  const hugStyle: React.CSSProperties = hugRatio && cleanArt
+    ? { aspectRatio: `${hugRatio}` }
+    : canvaArtStyle;
 
   // Trocar de post/arte/formato volta para a primeira página.
   useEffect(() => { setPage(1); setBroken({}); setDragX(0); setVideoProgress(0); },
@@ -953,7 +970,7 @@ export default function PostPreview({
       {/* Moldura da arte: tela toda nas redes normais; no TikTok com arte
           3:4, faixa central de 75% da tela 9:16 (barras pretas fora). */}
       <div className={`art-frame${hasRealArt ? ' has-art' : ''}`}
-        style={{ background: `linear-gradient(150deg, ${color}, #11114e 130%)` }}>
+        style={{ background: hasRealArt ? '#14141f' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}>
         {media.kind === 'canva' && canvaDesign ? (
           <CanvaPool key={inFullscreen && !reusePool ? 'fs' : 'pv'}
             designId={canvaDesign.id} token={canvaDesign.token}
@@ -1309,7 +1326,7 @@ export default function PostPreview({
         ) : null}
 
         {fullscreen && isMobile ? (
-          <div className={`phone-art ${cleanInline ? cleanRatioClass : ratioClass} mobile-fs-placeholder`} style={canvaArtStyle} aria-hidden="true" />
+          <div className={`phone-art ${cleanInline ? cleanRatioClass : ratioClass} mobile-fs-placeholder`} style={hugStyle} aria-hidden="true" />
         ) : null}
         <div
           ref={artRef}
@@ -1318,9 +1335,9 @@ export default function PostPreview({
             : cleanInline
               ? `phone-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-preview-art`
               : `phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
-          style={{ ...canvaVars, ...artBoxVars(cleanArt), ...canvaArtStyle,
-            ...(cleanFullscreen && isMobile && presetRatio
-              ? { width: `min(100dvw, calc(${presetRatio} * 100dvh))` } : {}),
+          style={{ ...canvaVars, ...artBoxVars(cleanArt), ...hugStyle,
+            ...(cleanFullscreen && isMobile && hugRatio
+              ? { width: `min(100dvw, calc(${hugRatio} * 100dvh))` } : {}),
             background: cleanArt && hasRealArt ? '#14141f' : cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
@@ -1463,8 +1480,8 @@ export default function PostPreview({
 
       {fullscreen && !isMobile ? createPortal(
         <div ref={fullscreenRef} className={`art-fullscreen${variant === 'portal' ? ` clean-fs-wrap fs-ratio-${cleanRatioClass || 'feed'}` : isStories ? ' stories-fs' : ''}${fullscreenActions ? ' has-fs-actions' : ''}`}
-          style={variant === 'portal' && presetRatio
-            ? { '--fs-art-w': `min(100dvw, calc(${presetRatio} * 100dvh))` } as React.CSSProperties
+          style={variant === 'portal' && hugRatio
+            ? { '--fs-art-w': `min(100dvw, calc(${hugRatio} * 100dvh))` } as React.CSSProperties
             : undefined}
           role="dialog" aria-modal="true"
           aria-label={`Design em tela cheia — ${post.title}`}
@@ -1489,7 +1506,7 @@ export default function PostPreview({
             className={variant === 'portal'
               ? `phone-art art-fullscreen-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-fs`
               : `phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-            style={{ ...canvaVars, ...artBoxVars(true), ...(presetRatio ? { aspectRatio: `${presetRatio}`, width: `min(100dvw, calc(${presetRatio} * 100dvh))` } : {}), background: hasRealArt ? '#14141f' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            style={{ ...canvaVars, ...artBoxVars(true), ...(hugRatio ? { aspectRatio: `${hugRatio}`, width: `min(100dvw, calc(${hugRatio} * 100dvh))` } : {}), background: hasRealArt ? '#14141f' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
               ? 'Design em tela cheia. Toque para marcar os pontos do ajuste; deslize para ver as páginas.'
