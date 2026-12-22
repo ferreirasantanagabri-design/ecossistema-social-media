@@ -1078,3 +1078,6 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   exatamente como o conteúdo consta, arte inteira encostando, cantos
   retos (caixa do Canva, imagem/vídeo direto e CapCut inclusos).
   Preview inline mantém as bordas arredondadas elegantes.
+- Mobile tela cheia tudo preto ao redor (22/12): gestor e portal,
+  fundo/viewport/barra do navegador preto puro, só a arte constando
+  (inteira, cantos retos, preset verdade); desktop intocado.

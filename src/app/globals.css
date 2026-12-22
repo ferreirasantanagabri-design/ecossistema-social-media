@@ -3812,3 +3812,26 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .art-fullscreen .art-slide img,.phone-art.mobile-fs .art-slide img,
 .art-fullscreen .art-video,.phone-art.mobile-fs .art-video,
 .art-fullscreen .art-embed,.phone-art.mobile-fs .art-embed{border-radius:0}
+
+/* =====================================================================
+   MOBILE TELA CHEIA: TUDO PRETO AO REDOR (22/12, Gabriel)
+   Gestor e portal, só mobile (desktop intocado): fundo/backdrop/
+   viewport preto puro, sem cor do cliente/degradê/navy vazando —
+   só a arte constando, inteira, cantos retos, preset verdade.
+   Título/X/setas/dots discretos sobre o preto. Um iframe mobile
+   anti-crash intacto (mesmo elemento inline virando fixed).
+   ===================================================================== */
+@media(max-width:767px){
+  html:has(.phone-art.mobile-fs),body:has(.phone-art.mobile-fs){
+    background:#000!important}
+  .phone-art.mobile-fs{background:#000!important;
+    box-shadow:0 0 0 100vmax #000}
+  .phone-art.mobile-fs .canva-pool,
+  .phone-art.mobile-fs .art-frame,
+  .phone-art.mobile-fs .art-slide,
+  .phone-art.mobile-fs .art-skeleton{background:#000}
+  .phone-art.mobile-fs .art-skeleton-label{
+    background:rgba(0,0,0,.72);color:rgba(255,255,255,.92)}
+  .mobile-fs-head,.mobile-fs-dots,.mobile-fs-hint{background:transparent}
+  .mobile-fs-head strong,.mobile-fs-head small{color:#fff}
+}

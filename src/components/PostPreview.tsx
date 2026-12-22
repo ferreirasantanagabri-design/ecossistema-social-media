@@ -525,6 +525,40 @@ export default function PostPreview({
      zero — era o "Carregando arte…" de ~10s + reload no iPhone.
      Desktop mantém o overlay/pool próprios, intocado. */
   const [isMobile, setIsMobile] = useState(false);
+  /* Mobile tela cheia (Gabriel, 22/12): TUDO preto ao redor da arte —
+     inclusive a barra do navegador. O portal nasce na cor do cliente
+     (html/theme-color) e o gestor no navy; ao abrir a tela cheia no
+     celular, html/body e theme-color viram preto puro e restauram
+     ao fechar. Desktop intocado. */
+  useEffect(() => {
+    if (!fullscreen || !isMobile) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlBg = html.style.backgroundColor;
+    const prevBodyBg = body.style.backgroundColor;
+    html.style.backgroundColor = '#000';
+    body.style.backgroundColor = '#000';
+    const prevMeta = document.querySelector('meta[name="theme-color"]');
+    const prevContent = prevMeta?.getAttribute('content') ?? null;
+    let meta = prevMeta as HTMLMetaElement | null;
+    if (meta) {
+      const fresh = document.createElement('meta');
+      fresh.name = 'theme-color';
+      fresh.content = '#000000';
+      meta.replaceWith(fresh);
+      meta = fresh;
+    }
+    return () => {
+      html.style.backgroundColor = prevHtmlBg;
+      body.style.backgroundColor = prevBodyBg;
+      if (meta && prevContent !== null) {
+        const restored = document.createElement('meta');
+        restored.name = 'theme-color';
+        restored.content = prevContent;
+        meta.replaceWith(restored);
+      }
+    };
+  }, [fullscreen, isMobile]);
   const [artInView, setArtInView] = useState(true);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 767px)');
@@ -1346,7 +1380,7 @@ export default function PostPreview({
           style={{ ...canvaVars, ...artBoxVars(cleanArt, fullscreen && isMobile), ...hugStyle,
             ...(cleanFullscreen && isMobile && hugRatio
               ? { width: `min(100dvw, calc(${hugRatio} * 100dvh))` } : {}),
-            background: cleanArt && hasRealArt ? '#14141f' : cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            background: fullscreen && isMobile ? '#000' : cleanArt && hasRealArt ? '#14141f' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
