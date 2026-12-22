@@ -1064,3 +1064,12 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   lista/semana/mês, Kanban) nem no portal (Para Aprovar e Calendário
   Aprovado). Comparador único em src/lib/postOrder.ts; consulta do gestor
   e bundle SQL com o mesmo desempate.
+
+- Confia no preset (22/12): o preset de dimensionamento estabelecido
+  no post é a verdade absoluta da moldura/proporção (sem preset salvo,
+  o padrão 1080×1440). A detecção de dimensões do Canva devolveu 0,75
+  pra design 1080×1350 e encolhia a arte com faixas pretas topo/base;
+  agora ela nem é consultada em post com preset — só fallback em
+  formato sem preset (Stories/Reels/vídeo). Arte inteira encostando
+  nas bordas arredondadas do preset, margem zero, em editor, gestor,
+  portal e tela cheia.
