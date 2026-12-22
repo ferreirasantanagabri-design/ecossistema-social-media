@@ -991,3 +991,17 @@ a abreviada ganhou variantes 62/124. SVG de cliente segue vetor
 original. Nenhuma posição/dimensão/layout mudou. O texto circular
 minúsculo em 34px segue no limite óptico do pixel — parte do
 serrilhado é o desenho, parte era o pipeline.
+
+## Logo SVG vetorial — qualidade no talo (22/12)
+Gabriel trouxe a West Garden recriada como vetor de verdade (1 path,
+sem image/filter/mask/texto vivo). Auditoria do caminho inteiro:
+upload sobe o SVG byte a byte com content-type image/svg+xml
+(agora também quando o sistema entrega o arquivo sem MIME, pela
+extensão); ClientLogo exibe o vetor original em todo lugar (Cliente
+em foco, portal, seletores, CRM/Clientes, avatar mockup/Stories,
+documentos) e favicon do portal aponta pro próprio SVG. Correções:
+SVG com fundo opaco não vira mais PNG "limpo" rasterizado, e URL de
+SVG sem extensão .svg é detectada pelo content-type (cache v7
+invalida cópias raster antigas). Cadastro avisa discretamente quando
+a logo é (quase) toda branca/clara com fundo transparente, sugerindo
+"Com cor" — padrão transparente intacto, nada forçado.

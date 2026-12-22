@@ -43,12 +43,17 @@ const memoryCache = new Map<string, Promise<Processed>>();
    perto do tamanho físico erra menos (MAE 5,47 contra 6,08 em
    34px). Agora nascem variantes 68/96/136/192/384 reduzidas em
    etapas e o srcset escolhe pelo tamanho medido x DPR. */
-const STORAGE_KEY = 'ecossistema:logo-clean:v6';
-const OLD_STORAGE_KEY = 'ecossistema:logo-clean:v5';
+/* v7: SVG é vetor sagrado (22/12, West Garden vetorial) — nunca
+   vira PNG limpo/variante raster, nem com fundo opaco, nem quando
+   a URL não tem extensão .svg (detecta pelo content-type). O v6
+   podia guardar cópia rasterizada de SVG sem extensão. */
+const STORAGE_KEY = 'ecossistema:logo-clean:v7';
+const OLD_STORAGE_KEY = 'ecossistema:logo-clean:v6';
 
 function readStored(src: string): Processed | null {
   try {
     localStorage.removeItem(OLD_STORAGE_KEY);
+    localStorage.removeItem('ecossistema:logo-clean:v5');
     localStorage.removeItem('ecossistema:logo-clean:v4');
     localStorage.removeItem('ecossistema:logo-clean:v3');
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -100,6 +105,20 @@ async function readableImage(src: string): Promise<HTMLImageElement> {
   }
 }
 
+/** SVG de verdade renderiza como vetor original em todo tamanho —
+ *  nunca passa por canvas/variante raster. Detecta pela extensão,
+ *  data URI ou, URL sem extensão conhecida, pelo content-type. */
+async function isSvgSource(src: string): Promise<boolean> {
+  if (/^data:image\/svg/i.test(src)) return true;
+  if (/\.svg(\?|#|$)/i.test(src)) return true;
+  if (/^(data:|blob:)/.test(src)) return false;
+  if (/\.(png|jpe?g|webp|gif|avif|bmp|ico)(\?|#|$)/i.test(src)) return false;
+  try {
+    const head = await fetch(src, { method: 'HEAD' });
+    return (head.headers.get('content-type') ?? '').includes('image/svg');
+  } catch { return false; }
+}
+
 function process(src: string): Promise<Processed> {
   const cached = memoryCache.get(src);
   if (cached) return cached;
@@ -121,9 +140,9 @@ function process(src: string): Promise<Processed> {
       const result = cleanLogoPixels(ctx.getImageData(0, 0, w, h).data, w, h);
       let cleanedSrc: string | null = null;
       let variants: { w: number; src: string }[] | undefined;
-      const isSvg = /\.svg(\?|#|$)/i.test(src) || src.startsWith('data:image/svg');
+      const isSvg = await isSvgSource(src);
       let finalCanvas: HTMLCanvasElement | null = null;
-      if (result.pixels) {
+      if (result.pixels && !isSvg) {
         const out = document.createElement('canvas');
         out.width = result.width; out.height = result.height;
         const outCtx = out.getContext('2d');

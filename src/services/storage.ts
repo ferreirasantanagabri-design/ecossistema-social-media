@@ -268,13 +268,17 @@ export async function uploadLogo(
   file: File,
   onStage?: (stage: 'comprimindo' | 'enviando') => void,
 ): Promise<UploadedImage> {
-  if (!file.type.startsWith('image/')) {
+  /* Alguns sistemas entregam SVG sem MIME (type vazio): a extensão
+     decide — vetor nunca cai no caminho raster por falta de type. */
+  const ext = (file.name.split('.').pop() ?? '').toLowerCase();
+  const isSvg = file.type === 'image/svg+xml' || ext === 'svg';
+  if (!file.type.startsWith('image/') && !['svg', 'png', 'webp', 'gif', 'jpg', 'jpeg'].includes(ext)) {
     throw new Error('Envie uma imagem de logo (PNG, WebP ou SVG com fundo transparente).');
   }
   onStage?.('comprimindo');
   let blob: Blob; let extension: string; let mimeType: string;
   let width = 0; let height = 0;
-  if (file.type === 'image/svg+xml') {
+  if (isSvg) {
     if (file.size > 1024 * 1024) throw new Error('Esse SVG passa de 1 MB. Exporte uma versão menor da logo.');
     blob = file; extension = 'svg'; mimeType = 'image/svg+xml';
   } else {

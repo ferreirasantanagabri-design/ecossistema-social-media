@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from '@/components/icons';
 import ClientLogo from '@/components/ClientLogo';
 import { ColorControl } from '@/components/controls';
@@ -20,6 +20,52 @@ export default function LogoField({ initialValue, initialBg }: { initialValue: s
   const [error, setError] = useState('');
   const [needsSetup, setNeedsSetup] = useState(false);
   const [broken, setBroken] = useState(false);
+  /* Logo (quase) toda branca/clara com fundo transparente some em
+     fundo claro: aviso discreto sugerindo cor de fundo — sem mudar
+     o padrão transparente nem forçar nada. */
+  const [lightLogo, setLightLogo] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setLightLogo(false);
+    if (!value) return;
+    (async () => {
+      try {
+        let src = value;
+        if (!/^(data:|blob:)/.test(value)) {
+          try {
+            const probe = await fetch(value, { method: 'HEAD' });
+            if (!probe.ok) throw new Error('head');
+          } catch { src = `/api/logo-proxy?url=${encodeURIComponent(value)}`; }
+        }
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          if (!/^(data:|blob:)/.test(src)) el.crossOrigin = 'anonymous';
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = src;
+        });
+        const w = 96;
+        const h = Math.max(1, Math.round(w * ((img.naturalHeight || w) / (img.naturalWidth || w))));
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let opaque = 0; let light = 0; let transparent = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 40) { transparent += 1; continue; }
+          if (data[i + 3] > 200) {
+            opaque += 1;
+            const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+            if (lum > 205) light += 1;
+          }
+        }
+        if (alive && opaque > 0 && light / opaque > 0.85 && transparent > 0) setLightLogo(true);
+      } catch { /* aviso é acessório */ }
+    })();
+    return () => { alive = false; };
+  }, [value]);
   const inputRef = useRef<HTMLInputElement>(null);
   const previewImgRef = useRef<HTMLImageElement>(null);
   const busy = stage !== '';
@@ -151,8 +197,14 @@ export default function LogoField({ initialValue, initialBg }: { initialValue: s
               </>
             ) : null}
           </div>
+          {lightLogo && !bg ? (
+            <span className="muted small" role="status">
+              ⚠️ Essa logo é (quase) toda branca/clara: com fundo transparente ela some em fundo claro.
+              Se quiser, ligue <strong>“Com cor”</strong> acima e escolha a cor do cliente atrás dela.
+            </span>
+          ) : null}
           <span className="muted small">
-            PNG, WebP ou SVG transparente aparece sem moldura no sistema.
+            PNG, WebP ou SVG transparente aparece sem moldura no sistema. SVG vetorial é exibido como vetor original, nítido em qualquer tamanho.
             Sem logo, ficam as iniciais coloridas.
             {value && !broken ? ' Dica: toque num ponto da logo pra pegar a cor dela pro cliente.' : ''}
           </span>
