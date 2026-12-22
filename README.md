@@ -1,3 +1,12 @@
+> **Preview cabendo na tela sem scroll (22/12/2026, vídeo do
+> Gabriel):** no desktop a arte limpa tem altura máxima cabendo na
+> viewport e a largura deriva da proporção do formato — Stories/
+> Reels 9:16 estreito e inteiro visível, feed/carrossel 3:4, vídeo
+> 16:9/4:3 largo — centralizada, sem distorcer/cortar. Tetos por
+> contexto: fila de aprovação (desconta topo + Abrir post + bolinhas
+> + ações), editor/modal e portal desktop (sticky). Mobile
+> intocado: 100% da largura, um iframe só.
+>
 > **Nitidez das logos — diagnóstico avançado (22/12/2026):** causa
 > raiz do serrilhamento não era CSS: o "SVG" da Kaules é raster
 > embutido com máscara/filtro (não vetor) e o navegador reduzindo
