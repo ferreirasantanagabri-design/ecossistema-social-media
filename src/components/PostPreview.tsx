@@ -59,6 +59,31 @@ function resolveCanvaShortLink(shortUrl: string): Promise<string> {
   canvaResolveCache.set(shortUrl, promise);
   return promise;
 }
+/* Proporção real das páginas do design Canva (Gabriel, 22/12): o
+   preview se adapta ao dimensionamento da arte — design 1:1, 4:5,
+   9:16 ou qualquer outro entra inteiro, sem barra preta/letterbox,
+   mantendo as bordas arredondadas. Dimensões vêm da rota
+   /api/resolve-canva?meta=1 (oEmbed oficial no servidor), cacheadas
+   por link nesta página. Sem link/sem detecção: proporção do
+   formato, como antes. */
+const canvaRatioCache = new Map<string, Promise<number | null>>();
+function fetchCanvaRatio(url: string): Promise<number | null> {
+  const cached = canvaRatioCache.get(url);
+  if (cached) return cached;
+  const promise = fetch(`/api/resolve-canva?meta=1&url=${encodeURIComponent(url)}`)
+    .then(async (response) => {
+      if (!response.ok) return null;
+      const data = await response.json() as { width?: unknown; height?: unknown };
+      const width = Number(data.width);
+      const height = Number(data.height);
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width < 50 || height < 50) return null;
+      const ratio = width / height;
+      return ratio >= 0.2 && ratio <= 5 ? ratio : null;
+    })
+    .catch(() => null);
+  canvaRatioCache.set(url, promise);
+  return promise;
+}
 type CapCutResolution =
   | { status: 'loading' }
   | { status: 'ready'; videoUrl: string; posterUrl: string | null }
@@ -520,6 +545,7 @@ export default function PostPreview({
     '--canva-scale': 1 / canvaSs,
   } as React.CSSProperties;
   const [canvaResolution, setCanvaResolution] = useState<CanvaResolution>({ status: 'loading' });
+  const [canvaRatio, setCanvaRatio] = useState<number | null>(null);
   const [canvaFailed, setCanvaFailed] = useState(false);
   const onCanvaStatus = useCallback((status: 'ready' | 'failed') => {
     setCanvaFailed(status === 'failed');
@@ -581,6 +607,9 @@ export default function PostPreview({
       : layout === 'linkedin' && post.format === 'Vídeo'
         ? 'ratio-43'
         : 'vertical';
+  const canvaArtStyle: React.CSSProperties = canvaRatio && cleanArt
+    ? { aspectRatio: `${canvaRatio}` }
+    : {};
   const isVideoPost = isVideoFormat(post.format) || media.kind === 'video' || media.kind === 'capcut'
     || media.urls.some((url) => isVideoUrl(url));
   const hasRealVideo = media.kind === 'video' || media.kind === 'capcut'
@@ -621,6 +650,25 @@ export default function PostPreview({
     }, 350);
     return () => { alive = false; window.clearTimeout(timer); };
   }, [canvaShortUrl]);
+
+  // Proporção real da arte Canva: detecta uma vez por link e o
+  // preview inteiro (editor/gestor/portal) passa a usar o
+  // dimensionamento das páginas do design. Troca de link redetecta;
+  // páginas de tamanhos diferentes usam a proporção do design
+  // (predominante), sem salto seco ao navegar — a transição de
+  // aspect-ratio do CSS suaviza a chegada da proporção.
+  const canvaRatioUrl = media.kind === 'canva' ? media.canvaUrl : null;
+  useEffect(() => {
+    setCanvaRatio(null);
+    if (!canvaRatioUrl) return undefined;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      fetchCanvaRatio(canvaRatioUrl).then((ratio) => {
+        if (alive && ratio) setCanvaRatio(ratio);
+      });
+    }, 250);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [canvaRatioUrl]);
 
   // CapCut: resolve o arquivo de vídeo no servidor e toca nativo
   // (autoplay mudo em loop + botão de som), nível Canva sem iframe.
@@ -1205,7 +1253,7 @@ export default function PostPreview({
         ) : null}
 
         {fullscreen && isMobile ? (
-          <div className={`phone-art ${cleanInline ? cleanRatioClass : ratioClass} mobile-fs-placeholder`} aria-hidden="true" />
+          <div className={`phone-art ${cleanInline ? cleanRatioClass : ratioClass} mobile-fs-placeholder`} style={canvaArtStyle} aria-hidden="true" />
         ) : null}
         <div
           ref={artRef}
@@ -1214,7 +1262,10 @@ export default function PostPreview({
             : cleanInline
               ? `phone-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-preview-art`
               : `phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
-          style={{ ...canvaVars, background: cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+          style={{ ...canvaVars, ...canvaArtStyle,
+            ...(cleanFullscreen && isMobile && canvaRatio
+              ? { width: `min(100dvw, calc(${canvaRatio} * 100dvh))` } : {}),
+            background: cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
           role="group"
           tabIndex={maxPage > 1 ? 0 : undefined}
           aria-label={pinMode && onPin
@@ -1355,7 +1406,11 @@ export default function PostPreview({
         </>, document.body) : null}
 
       {fullscreen && !isMobile ? createPortal(
-        <div ref={fullscreenRef} className={`art-fullscreen${variant === 'portal' ? ` clean-fs-wrap fs-ratio-${cleanRatioClass || 'feed'}` : isStories ? ' stories-fs' : ''}${fullscreenActions ? ' has-fs-actions' : ''}`} role="dialog" aria-modal="true"
+        <div ref={fullscreenRef} className={`art-fullscreen${variant === 'portal' ? ` clean-fs-wrap fs-ratio-${cleanRatioClass || 'feed'}` : isStories ? ' stories-fs' : ''}${fullscreenActions ? ' has-fs-actions' : ''}`}
+          style={variant === 'portal' && canvaRatio
+            ? { '--fs-art-w': `min(100dvw, calc(${canvaRatio} * 100dvh))` } as React.CSSProperties
+            : undefined}
+          role="dialog" aria-modal="true"
           aria-label={`Design em tela cheia — ${post.title}`}
           onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>
           <div className="art-fullscreen-head">
@@ -1378,7 +1433,7 @@ export default function PostPreview({
             className={variant === 'portal'
               ? `phone-art art-fullscreen-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-fs`
               : `phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-            style={{ ...canvaVars, background: variant === 'portal' ? '#000' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            style={{ ...canvaVars, ...(variant === 'portal' ? canvaArtStyle : {}), ...(variant === 'portal' && canvaRatio ? { width: `min(100dvw, calc(${canvaRatio} * 100dvh))` } : {}), background: variant === 'portal' ? '#000' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
               ? 'Design em tela cheia. Toque para marcar os pontos do ajuste; deslize para ver as páginas.'

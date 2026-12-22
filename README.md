@@ -1050,3 +1050,5 @@ SVG sem extensão .svg é detectada pelo content-type (cache v7
 invalida cópias raster antigas). Cadastro avisa discretamente quando
 a logo é (quase) toda branca/clara com fundo transparente, sugerindo
 "Com cor" — padrão transparente intacto, nada forçado.
+
+- Preview na proporção real da arte Canva (22/12): com link, as dimensões das páginas são detectadas no servidor (oEmbed oficial) e o preview/tela cheia limpa usam o dimensionamento do design, bordas arredondadas mantidas, sem letterbox.

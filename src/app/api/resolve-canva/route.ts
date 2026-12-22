@@ -50,12 +50,45 @@ async function fetchPageCount(link: CanvaLink): Promise<number | null> {
   } catch { return null; }
 }
 
-async function success(link: CanvaLink, withPages = false) {
+/**
+ * Dimensões reais da página do design (proporção da arte) pelo oEmbed
+ * oficial do Canva — devolve width/height do design (ex.: 1080×1080,
+ * 1080×1350, 1080×1920). É o que faz o preview se adaptar ao
+ * dimensionamento da arte em vez de forçar a proporção do formato.
+ */
+async function fetchDesignSize(link: CanvaLink): Promise<{ width: number; height: number } | null> {
   if (!link.designId) return null;
-  const pages = withPages ? await fetchPageCount(link) : null;
+  try {
+    const view = canvaViewUrl(link.designId, link.token);
+    const response = await fetch(
+      `https://www.canva.com/_oembed?url=${encodeURIComponent(view)}`,
+      {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+        cache: 'no-store',
+      },
+    );
+    if (!response.ok) return null;
+    const data = await response.json() as { width?: unknown; height?: unknown };
+    const width = Number(data.width);
+    const height = Number(data.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
+    const ratio = width / height;
+    if (width < 50 || height < 50 || ratio < 0.2 || ratio > 5) return null;
+    return { width: Math.round(width), height: Math.round(height) };
+  } catch { return null; }
+}
+
+async function success(link: CanvaLink, withPages = false, withMeta = false) {
+  if (!link.designId) return null;
+  const [pages, size] = await Promise.all([
+    withPages ? fetchPageCount(link) : Promise.resolve(null),
+    withMeta || withPages ? fetchDesignSize(link) : Promise.resolve(null),
+  ]);
   return NextResponse.json(
     {
       ...(pages ? { pages } : {}),
+      ...(size ? { width: size.width, height: size.height } : {}),
       designId: link.designId,
       token: link.token,
       embedUrl: canvaEmbedUrl(link.designId, 1, link.token).replace(/#\d+$/, ''),
@@ -82,6 +115,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const raw = params.get('url') ?? '';
   const withPages = params.get('pages') === '1';
+  const withMeta = params.get('meta') === '1';
   if (!raw || raw.length > 2048) return failure(400, 'CANVA_URL_INVALID');
 
   let current: URL;
@@ -96,7 +130,7 @@ export async function GET(request: Request) {
   if (!initial) return failure(400, 'CANVA_URL_INVALID');
   // Link longo já traz ID (e token): nada para buscar.
   if (!initial.needsResolve) {
-    const response = await success(initial, withPages);
+    const response = await success(initial, withPages, withMeta);
     return response ?? failure(400, 'CANVA_URL_INVALID');
   }
 
@@ -131,7 +165,7 @@ export async function GET(request: Request) {
       if (!isAllowedCanvaUrl(next)) return failure(502, 'CANVA_REDIRECT_NOT_ALLOWED');
       const link = parseCanvaLink(next.toString());
       if (link && !link.needsResolve) {
-        const ok = await success(link, withPages);
+        const ok = await success(link, withPages, withMeta);
         return ok ?? failure(502, 'CANVA_RESOLVE_FAILED');
       }
       current = next;
@@ -141,7 +175,7 @@ export async function GET(request: Request) {
     if (response.ok) {
       const link = parseCanvaLink(response.url || current.toString());
       if (link && !link.needsResolve) {
-        const ok = await success(link, withPages);
+        const ok = await success(link, withPages, withMeta);
         return ok ?? failure(502, 'CANVA_RESOLVE_FAILED');
       }
     }
