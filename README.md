@@ -977,3 +977,17 @@ RGBA/Lanczos (eram paletizados), mesma geometria. Ícones SVG já
 eram vetor limpo (viewBox 24, sem shape-rendering problemático);
 logos Kaules seguem PNG alta resolução (SVG original tem
 filter/mask e o Safari borra). Preview arte limpa intocada.
+
+## Nitidez desktop das logos — variantes por tamanho (22/12)
+Prints desktop do Gabriel (Cliente em foco 34px, portal 48px,
+Kaules abreviada 38x62, escala ~150%): servir a cópia de 384px da
+logo do cliente pra exibir em 34/48px fazia o navegador reduzir
+8-11x de uma vez e serrilhar traço fino/texto circular (medido em
+Chromium DPR 1: MAE 6,08 com 384px contra 5,47 com variante 68px
+em 34px; Kaules abreviada 5,92 com 186px contra 4,85 com 62px).
+Agora a logo do cliente nasce com variantes 68/96/136/192/384
+reduzidas em etapas e srcset pelo tamanho medido x DPR (cache v6);
+a abreviada ganhou variantes 62/124. SVG de cliente segue vetor
+original. Nenhuma posição/dimensão/layout mudou. O texto circular
+minúsculo em 34px segue no limite óptico do pixel — parte do
+serrilhado é o desenho, parte era o pipeline.

@@ -14,7 +14,7 @@
    Falha total de leitura: moldura de raio generoso, sem linha de
    container (border/outline/shadow zerados no CSS). */
 
-import { useEffect, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { cleanLogoPixels } from '@/lib/logoClean';
 import { drawDownscaled } from '@/lib/downscale';
 
@@ -24,6 +24,8 @@ type Processed = {
   ar: number;
   /** data URL da imagem limpa; null = usar o src original */
   cleanedSrc: string | null;
+  /** variantes por largura p/ srcset (redução em etapas) */
+  variants?: { w: number; src: string }[];
 };
 
 const FALLBACK: Processed = { mode: 'bg', radius: 0.34, ar: 1, cleanedSrc: null };
@@ -34,12 +36,20 @@ const memoryCache = new Map<string, Promise<Processed>>();
    serrilha traço fino; medido, a cópia 384 erra menos em DPR
    1/2/3. Desenho intacto, sem moldura/recorte — só a resolução
    servida muda. v4 guardava plain sem cópia (original direto). */
-const STORAGE_KEY = 'ecossistema:logo-clean:v5';
-const OLD_STORAGE_KEY = 'ecossistema:logo-clean:v4';
+/* v6: variantes por tamanho de exibição (22/12, desktop). Servir a
+   cópia de 384px pra exibir em 34px (Cliente em foco) ou 48px
+   (portal) faz o navegador reduzir 8-11x de uma vez e serrilhar
+   traço fino/texto circular — medido em Chromium DPR 1, a variante
+   perto do tamanho físico erra menos (MAE 5,47 contra 6,08 em
+   34px). Agora nascem variantes 68/96/136/192/384 reduzidas em
+   etapas e o srcset escolhe pelo tamanho medido x DPR. */
+const STORAGE_KEY = 'ecossistema:logo-clean:v6';
+const OLD_STORAGE_KEY = 'ecossistema:logo-clean:v5';
 
 function readStored(src: string): Processed | null {
   try {
     localStorage.removeItem(OLD_STORAGE_KEY);
+    localStorage.removeItem('ecossistema:logo-clean:v4');
     localStorage.removeItem('ecossistema:logo-clean:v3');
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
@@ -50,7 +60,9 @@ function readStored(src: string): Processed | null {
 
 function store(src: string, value: Processed) {
   try {
-    if (value.cleanedSrc && value.cleanedSrc.length > 220_000) return;
+    const total = (value.cleanedSrc?.length ?? 0)
+      + (value.variants ?? []).reduce((sum, v) => sum + v.src.length, 0);
+    if (total > 300_000) return;
     const raw = localStorage.getItem(STORAGE_KEY);
     const map = (raw ? JSON.parse(raw) : {}) as Record<string, Processed>;
     map[src] = value;
@@ -108,12 +120,9 @@ function process(src: string): Promise<Processed> {
       if (!ctx) throw new Error('canvas');
       const result = cleanLogoPixels(ctx.getImageData(0, 0, w, h).data, w, h);
       let cleanedSrc: string | null = null;
-      if (!result.pixels && result.mode === 'plain'
-        && Math.max(naturalW, naturalH) > 384) {
-        // Transparente/circular intacta: mesma imagem, cópia de
-        // exibição já reduzida em etapas (canvas de 384px acima).
-        cleanedSrc = canvas.toDataURL('image/png');
-      }
+      let variants: { w: number; src: string }[] | undefined;
+      const isSvg = /\.svg(\?|#|$)/i.test(src) || src.startsWith('data:image/svg');
+      let finalCanvas: HTMLCanvasElement | null = null;
       if (result.pixels) {
         const out = document.createElement('canvas');
         out.width = result.width; out.height = result.height;
@@ -123,10 +132,29 @@ function process(src: string): Promise<Processed> {
           new ImageData(result.pixels as Uint8ClampedArray<ArrayBuffer>, result.width, result.height),
           0, 0,
         );
-        cleanedSrc = out.toDataURL('image/png');
+        finalCanvas = out;
+      } else if (result.mode === 'plain' && !isSvg) {
+        // Transparente/circular intacta: mesma imagem, cópia de
+        // exibição já reduzida em etapas (canvas de até 384px).
+        // SVG fica vetor original — já é nítido em qualquer tamanho.
+        finalCanvas = canvas;
+      }
+      if (finalCanvas) {
+        cleanedSrc = finalCanvas.toDataURL('image/png');
+        const fw = finalCanvas.width;
+        const fh = finalCanvas.height;
+        const widths = [68, 96, 136, 192, 384].filter((vw) => vw < fw);
+        if (widths.length) {
+          variants = widths.map((vw) => ({
+            w: vw,
+            src: drawDownscaled(finalCanvas, fw, fh, vw, Math.max(1, Math.round(fh * vw / fw)))
+              .toDataURL('image/png'),
+          }));
+          variants.push({ w: fw, src: cleanedSrc });
+        }
       }
       const value: Processed = {
-        mode: result.mode, radius: result.radius, ar: result.ar, cleanedSrc,
+        mode: result.mode, radius: result.radius, ar: result.ar, cleanedSrc, variants,
       };
       store(src, value);
       return value;
@@ -149,12 +177,26 @@ export default function ClientLogo({ src, bg, imgRef, onClick, onError, onLoad, 
   title?: string;
 }) {
   const [processed, setProcessed] = useState<Processed | null>(() => readStored(src));
+  const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const [displayW, setDisplayW] = useState(48);
   useEffect(() => {
     let alive = true;
     setProcessed(readStored(src));
     process(src).then((found) => { if (alive) setProcessed(found); });
     return () => { alive = false; };
   }, [src]);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const w = Math.round(el.clientWidth);
+      if (w > 0) setDisplayW((prev) => (prev === w ? prev : w));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   /* Enquanto processa: original intacta (nada distorce). */
   const mode = processed?.mode ?? 'plain';
@@ -165,10 +207,13 @@ export default function ClientLogo({ src, bg, imgRef, onClick, onError, onLoad, 
     ...(bgColor ? { '--logo-bg': bgColor } : {}),
   } as CSSProperties;
   return (
-    <span className={`client-logo logo-${mode}${bgColor ? ' logo-has-bg' : ''}`} style={style} data-logo-mode={mode}>
+    <span ref={wrapRef} className={`client-logo logo-${mode}${bgColor ? ' logo-has-bg' : ''}`} style={style} data-logo-mode={mode}>
       <span className="client-logo-frame">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img ref={imgRef} src={processed?.cleanedSrc ?? src} alt="" title={title}
+        <img ref={imgRef} src={processed?.cleanedSrc ?? src}
+          srcSet={processed?.variants?.map((v) => `${v.src} ${v.w}w`).join(', ')}
+          sizes={processed?.variants ? `${displayW}px` : undefined}
+          alt="" title={title}
           onClick={onClick} onError={onError} onLoad={onLoad} />
       </span>
     </span>

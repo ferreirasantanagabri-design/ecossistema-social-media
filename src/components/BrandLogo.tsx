@@ -27,7 +27,13 @@ const fullSrcSet = (base: string) =>
   + `, /brand/${base}.png 1035w`;
 const FULL_SRCSET = fullSrcSet('kaules-logo-v3');
 const NAVY_SRCSET = fullSrcSet('kaules-logo-escura-v3');
-const MINI_SRCSET = '/brand/kaules-logo-abreviada-v4-186.png 186w, '
+/* Abreviada exibida em 38x62 com cover: a largura efetiva da imagem
+   é 62px CSS (62/1080 de escala). Sem variante 62/124, o desktop
+   DPR 1 reduzia 186->62 de uma vez e serrilhava (medido 22/12:
+   MAE 5,92 com 186 contra 4,85 com a variante exata 62). */
+const MINI_SRCSET = '/brand/kaules-logo-abreviada-v4-62.png 62w, '
+  + '/brand/kaules-logo-abreviada-v4-124.png 124w, '
+  + '/brand/kaules-logo-abreviada-v4-186.png 186w, '
   + '/brand/kaules-logo-abreviada-v4.png 1080w';
 
 type Variant = 'themed' | 'sidebar' | 'mobile';
