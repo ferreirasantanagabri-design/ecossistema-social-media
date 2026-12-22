@@ -690,7 +690,11 @@ img,video,svg{max-width:100%}
   .bottom-nav button{min-height:52px}
   .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
   .portal{padding:0}
-  .portal-head{margin:0;padding:22px 16px 0}
+  /* topo infinito (Gabriel, 22/12): banner encosta no topo real,
+     somando a safe-area no respiro — a cor contínua acima dele vem
+     do theme-color recriado + fundo de html/body na cor do cliente
+     (page.tsx do portal). Banner continua solto, rola junto. */
+  .portal-head{margin:0;padding:calc(22px + env(safe-area-inset-top)) 16px 0}
   .portal-body{padding-left:max(12px,calc((100% - 672px)/2));padding-right:max(12px,calc((100% - 672px)/2));padding-bottom:calc(48px + env(safe-area-inset-bottom))}
   .portal-tabs button{font-size:13px;padding:12px 4px;min-height:48px}
   .decision-row .button{min-height:56px}

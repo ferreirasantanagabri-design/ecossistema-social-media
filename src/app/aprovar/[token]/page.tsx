@@ -102,10 +102,32 @@ export default function ApprovalPage() {
     const previousTitle = document.title;
     document.title = 'Portal de Aprovação';
     /* Safari/mobile: a barra do topo acompanha a cor do cliente do
-       link (banner contínuo até o topo, sem recorte de outra cor). */
+       link (banner contínuo até o topo, sem recorte de outra cor).
+       O Safari ignora trocar o content do meta que já nasceu com a
+       página — recriar o elemento é o que faz a barra repintar. E o
+       fundo de html/body atrás do topo (overscroll/safe-area) vai na
+       cor do cliente só no portal, em degradê chapado que termina
+       atrás do banner: sensação de tela infinita só no topo, sem
+       banner fixo e sem pintar o fim da página. */
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     const previousTheme = themeMeta?.getAttribute('content') ?? null;
-    if (themeMeta && clientColor) themeMeta.setAttribute('content', clientColor);
+    let portalThemeMeta: HTMLMetaElement | null = null;
+    if (clientColor) {
+      portalThemeMeta = document.createElement('meta');
+      portalThemeMeta.name = 'theme-color';
+      portalThemeMeta.content = clientColor;
+      themeMeta?.remove();
+      document.head.appendChild(portalThemeMeta);
+    }
+    const root = document.documentElement;
+    const previousRootBg = root.style.background;
+    const previousBodyBg = document.body.style.background;
+    if (clientColor) {
+      const pageBg = getComputedStyle(root).getPropertyValue('--bg').trim() || '#0b0b1e';
+      const topBg = `linear-gradient(to bottom, ${clientColor} 0, ${clientColor} 340px, ${pageBg} 340px)`;
+      root.style.background = topBg;
+      document.body.style.background = topBg;
+    }
     const favicon = document.getElementById('app-favicon') as HTMLLinkElement | null;
     const previousIcon = favicon
       ? { href: favicon.href, type: favicon.type, sizes: favicon.sizes.value }
@@ -130,7 +152,18 @@ export default function ApprovalPage() {
     }
     return () => {
       document.title = previousTitle;
-      if (themeMeta && previousTheme) themeMeta.setAttribute('content', previousTheme);
+      if (portalThemeMeta) {
+        portalThemeMeta.remove();
+        if (themeMeta) document.head.appendChild(themeMeta);
+        else if (previousTheme) {
+          const restored = document.createElement('meta');
+          restored.name = 'theme-color';
+          restored.content = previousTheme;
+          document.head.appendChild(restored);
+        }
+      }
+      root.style.background = previousRootBg;
+      document.body.style.background = previousBodyBg;
       if (favicon && previousIcon) {
         favicon.type = previousIcon.type;
         if (previousIcon.sizes) favicon.sizes.value = previousIcon.sizes;
