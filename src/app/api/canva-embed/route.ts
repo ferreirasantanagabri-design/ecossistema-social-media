@@ -38,6 +38,13 @@ const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 const MAX_BODY = 4_000_000;
 const TIMEOUT_MS = 10_000;
 
+/* Cache em memória da instância (10 min): em CDN miss, o segundo
+   cliente/card com o mesmo design não paga de novo a busca do HTML
+   + validação das fotos. URLs assinadas vivem horas; 10 min é
+   seguro e o Cache-Control abaixo continua mandando no CDN. */
+const embedCache = new Map<string, { html: string; at: number }>();
+const EMBED_CACHE_MS = 10 * 60 * 1000;
+
 function failure(status: number, error: string) {
   return NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
@@ -50,6 +57,12 @@ export async function GET(request: Request) {
   // Sem o parâmetro (desktop), a resposta é a de antes.
   const mobile = params.get('m') === '1';
   if (!ID_RE.test(id) || (token && !ID_RE.test(token))) return failure(400, 'CANVA_EMBED_INVALID');
+
+  const cacheKey = `${id}/${token}/${mobile ? 'm' : 'd'}`;
+  const hit = embedCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < EMBED_CACHE_MS) {
+    return new NextResponse(hit.html, { headers: embedHeaders(mobile) });
+  }
 
   const target = `https://www.canva.com/design/${id}${token ? `/${token}` : ''}/view?embed`;
   let response: Response;
@@ -94,7 +107,7 @@ export async function GET(request: Request) {
     try {
       const check = await fetch(url, {
         headers: { Range: 'bytes=0-1023' },
-        signal: AbortSignal.timeout(mobile ? 1800 : 2500),
+        signal: AbortSignal.timeout(mobile ? 1200 : 1800),
         cache: 'no-store',
       });
       const type = check.headers.get('content-type') ?? '';
@@ -115,14 +128,20 @@ export async function GET(request: Request) {
     ? html.slice(0, bodyClose) + shim + html.slice(bodyClose)
     : html + shim;
 
-  return new NextResponse(html, {
-    headers: {
+  embedCache.set(cacheKey, { html, at: Date.now() });
+  if (embedCache.size > 60) {
+    const oldest = embedCache.keys().next().value;
+    if (oldest) embedCache.delete(oldest);
+  }
+  return new NextResponse(html, { headers: embedHeaders(mobile) });
+}
+
+function embedHeaders(mobile: boolean): Record<string, string> {
+  return {
       'Content-Type': 'text/html; charset=utf-8',
-      // URLs assinadas das fotos expiram em poucas horas; cache curto
-      // acelera troca de página/fullscreen sem servir link vencido.
-      'Cache-Control': mobile
-        ? 'public, max-age=900, s-maxage=900, stale-while-revalidate=1800'
-        : 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800',
+      // URLs assinadas das fotos expiram em poucas horas; 30 min de
+      // cache + SWR acelera portal/troca de página sem link vencido.
+      'Cache-Control': 'public, max-age=1800, s-maxage=1800, stale-while-revalidate=3600',
       // Só o nosso site (e dev local) pode embutir esta rota.
       'Content-Security-Policy': [
         "default-src https: data: blob: 'unsafe-inline' 'unsafe-eval'",
@@ -135,6 +154,5 @@ export async function GET(request: Request) {
       ].join('; '),
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-    },
-  });
+  };
 }

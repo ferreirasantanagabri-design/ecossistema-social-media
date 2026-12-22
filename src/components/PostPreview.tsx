@@ -42,6 +42,14 @@ const canvaResolveCache = new Map<string, Promise<string>>();
 function resolveCanvaShortLink(shortUrl: string): Promise<string> {
   const cached = canvaResolveCache.get(shortUrl);
   if (cached) return cached;
+  try {
+    const saved = sessionStorage.getItem(`canva-short:${shortUrl}`);
+    if (saved && /^https:\/\/www\.canva\.com\/design\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)?\/view\?embed$/.test(saved)) {
+      const ready = Promise.resolve(saved);
+      canvaResolveCache.set(shortUrl, ready);
+      return ready;
+    }
+  } catch { /* sem storage: resolve normal */ }
   const promise = fetch(`/api/resolve-canva?url=${encodeURIComponent(shortUrl)}`)
     .then(async (response) => {
       if (!response.ok) throw new Error('resolve failed');
@@ -51,6 +59,7 @@ function resolveCanvaShortLink(shortUrl: string): Promise<string> {
       if (!/^https:\/\/www\.canva\.com\/design\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)?\/view\?embed$/.test(embedUrl)) {
         throw new Error('embed inválido');
       }
+      try { sessionStorage.setItem(`canva-short:${shortUrl}`, embedUrl); } catch { /* ok */ }
       return embedUrl;
     })
     .catch((error) => {
@@ -70,13 +79,23 @@ function fetchCanvaDesignRatio(id: string, token: string | null): Promise<number
   const key = `${id}/${token ?? ''}`;
   const cached = canvaSizeCache.get(key);
   if (cached) return cached;
+  try {
+    const saved = Number(sessionStorage.getItem(`canva-ratio:${key}`));
+    if (saved > 0.2 && saved < 5) {
+      const ready = Promise.resolve(saved);
+      canvaSizeCache.set(key, ready);
+      return ready;
+    }
+  } catch { /* sem storage: busca normal */ }
   const view = `https://www.canva.com/design/${id}${token ? `/${token}` : ''}/view`;
   const promise = fetch(`/api/resolve-canva?meta=1&url=${encodeURIComponent(view)}`)
     .then(async (r) => {
       if (!r.ok) return null;
       const d = await r.json() as { width?: unknown; height?: unknown };
       const w = Number(d.width); const h = Number(d.height);
-      return w > 0 && h > 0 ? w / h : null;
+      const ratio = w > 0 && h > 0 ? w / h : null;
+      if (ratio) { try { sessionStorage.setItem(`canva-ratio:${key}`, String(ratio)); } catch { /* ok */ } }
+      return ratio;
     })
     .catch(() => null);
   canvaSizeCache.set(key, promise);
@@ -205,7 +224,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
       const visibleNow = entries.some((e) => e.isIntersecting);
       setInView(visibleNow);
       if (visibleNow) setEverInView(true);
-    }, { rootMargin: window.matchMedia('(max-width: 767px)').matches ? '80px' : '240px' });
+    }, { rootMargin: window.matchMedia('(max-width: 767px)').matches ? '120px' : '800px' });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -356,7 +375,10 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
 
   // Desktop: keep-alive, página montada nunca desmonta. Mobile:
   // iframe único (abaixo); card que nunca entrou na tela não monta.
-  const gated = !mobileKnown || (mobile && !everInView);
+  /* Desktop também: card longe da tela não monta pool de iframes
+     competindo com a primeira arte (portal com vários posts).
+     rootMargin de 800px pré-carrega antes de chegar na tela. */
+  const gated = !mobileKnown || !everInView;
   const mounted = gated ? [] : [...mountedPages]
     .filter((p) => p >= 1 && p <= maxPage)
     .sort((a, b) => a - b);
@@ -436,7 +458,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
               className="art-embed"
               src={src}
               title={isVisible ? `Arte do Canva — página ${p}` : undefined}
-              loading="eager"
+              loading={isVisible ? 'eager' : 'lazy'}
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
               sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
@@ -989,6 +1011,7 @@ export default function PostPreview({
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={url} alt={`${post.title} — página ${i + 1} de ${total}`}
+                    loading={i === page - 1 ? 'eager' : 'lazy'} decoding="async"
                     draggable={false}
                     onError={() => setBroken((b) => ({ ...b, [i]: true }))} />
                 )}

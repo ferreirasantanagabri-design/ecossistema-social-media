@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata, Viewport } from 'next';
 import { getSupabaseServer } from '@/lib/supabase/server';
 
@@ -12,7 +13,10 @@ import { getSupabaseServer } from '@/lib/supabase/server';
    não é amostrado e ainda repinta a cada frame de rolagem):
    banner encostando no topo real, sensação de tela infinita só em
    cima. Gestor/login/home intocados. */
-async function clientColor(token: string): Promise<string | null> {
+/* cache(): generateViewport e o layout compartilham UMA consulta
+   por requisição — antes eram duas idas ao Supabase em série
+   segurando o HTML do portal (cliente esperando tela em branco). */
+const clientColor = cache(async (token: string): Promise<string | null> => {
   try {
     const { data, error } = await getSupabaseServer()
       .rpc('get_approval_bundle', { p_token: decodeURIComponent(token) });
@@ -22,7 +26,7 @@ async function clientColor(token: string): Promise<string | null> {
   } catch {
     return null;
   }
-}
+});
 
 export async function generateViewport(
   { params }: { params: Promise<{ token: string }> },

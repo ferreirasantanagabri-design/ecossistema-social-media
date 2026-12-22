@@ -100,6 +100,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="mobile-web-app-capable" content="yes" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <script dangerouslySetInnerHTML={{ __html: iconsScript }} />
+        {/* Portal/preview: conexão pronta com embed do Canva e
+            Supabase antes do JS pedir — corta DNS+TLS do caminho
+            crítico da primeira arte do cliente. */}
+        <link rel="preconnect" href="https://ecossistema-social-media-embed.vercel.app" />
+        <link rel="preconnect" href="https://static.canva.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://www.canva.com" />
+        {process.env.NEXT_PUBLIC_SUPABASE_URL ? (
+          <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} crossOrigin="anonymous" />
+        ) : null}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link

@@ -98,7 +98,13 @@ async function success(link: CanvaLink, withPages = false, withMeta = false) {
       headers: {
         // O destino de um canva.link é estável; cache de 1h no CDN e no
         // navegador evita resolver de novo a cada preview/portal.
-        'Cache-Control': withPages ? 'private, max-age=60' : 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
+        // Dimensões do design praticamente não mudam: meta pode
+        // viver 1 dia no CDN. Páginas (editor) seguem frescas (60s).
+        'Cache-Control': withPages
+          ? 'private, max-age=60'
+          : withMeta
+            ? 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'
+            : 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
       },
     },
   );
