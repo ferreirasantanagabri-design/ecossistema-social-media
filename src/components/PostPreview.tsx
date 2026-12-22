@@ -1152,7 +1152,7 @@ export default function PostPreview({
   };
 
   return (
-    <article className={`phone${cleanInline ? ` clean-preview clean-ratio-${cleanRatioClass || 'feed'}` : ''}`} aria-label={`Preview de ${post.title} no ${activeNetwork}`}
+    <article className={`phone${cleanInline ? ' clean-preview' : ''}`} aria-label={`Preview de ${post.title} no ${activeNetwork}`}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => { setHover(false); pauseRotation(2000); }}
       onTouchStart={() => pauseRotation(PAUSE_INTERACTION_MS)}>
