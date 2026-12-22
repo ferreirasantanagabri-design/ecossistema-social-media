@@ -760,12 +760,17 @@ export default function PostPreview({
       w: bw, h: bh * fh, bw, bh,
     };
   };
-  const artBoxVars = (clean: boolean) => {
+  const artBoxVars = (clean: boolean, inFullscreen = false) => {
     const { bw, bh } = artBoxFor(clean);
     return {
       '--canva-box-w': `${bw * 100}%`,
       '--canva-box-h': `${bh * 100}%`,
-      '--canva-box-radius': bw >= 0.999 && bh >= 0.999 ? '24px' : '16px',
+      /* Tela cheia SEM extremidades arredondadas (Gabriel, 22/12):
+         interno e cliente, qualquer conteúdo/formato/preset — a
+         tela cheia demonstra exatamente como o conteúdo consta.
+         Preview inline mantém as bordas arredondadas elegantes. */
+      '--canva-box-radius': inFullscreen ? '0px'
+        : bw >= 0.999 && bh >= 0.999 ? '24px' : '16px',
     } as React.CSSProperties;
   };
   /* CONFIA NO PRESET (Gabriel, 22/12): a moldura é EXATAMENTE o
@@ -1338,7 +1343,7 @@ export default function PostPreview({
             : cleanInline
               ? `phone-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-preview-art`
               : `phone-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}${fullscreen && isMobile ? ' mobile-fs' : ''}`}
-          style={{ ...canvaVars, ...artBoxVars(cleanArt), ...hugStyle,
+          style={{ ...canvaVars, ...artBoxVars(cleanArt, fullscreen && isMobile), ...hugStyle,
             ...(cleanFullscreen && isMobile && hugRatio
               ? { width: `min(100dvw, calc(${hugRatio} * 100dvh))` } : {}),
             background: cleanArt && hasRealArt ? '#14141f' : cleanFullscreen && isMobile ? '#000' : !cleanInline && (tiktokLetterbox || isStories) ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
@@ -1509,7 +1514,7 @@ export default function PostPreview({
             className={variant === 'portal'
               ? `phone-art art-fullscreen-art ${cleanRatioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} clean-fs`
               : `phone-art art-fullscreen-art ${ratioClass}${pinMode ? ' pin-mode' : ''}${hasRealArt ? ' has-art' : ''} layout-${layout}${isStories ? ' stories' : ''}${tiktokLetterbox ? ' tiktok-letterbox' : ''}`}
-            style={{ ...canvaVars, ...artBoxVars(true), ...(hugRatio ? { aspectRatio: `${hugRatio}`, width: `min(100dvw, calc(${hugRatio} * 100dvh))` } : {}), background: hasRealArt ? '#14141f' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
+            style={{ ...canvaVars, ...artBoxVars(true, true), ...(hugRatio ? { aspectRatio: `${hugRatio}`, width: `min(100dvw, calc(${hugRatio} * 100dvh))` } : {}), background: hasRealArt ? '#14141f' : tiktokLetterbox || isStories ? '#000' : `linear-gradient(150deg, ${color}, #11114e 130%)` }}
             role="group" tabIndex={0}
             aria-label={pinMode && onPin
               ? 'Design em tela cheia. Toque para marcar os pontos do ajuste; deslize para ver as páginas.'

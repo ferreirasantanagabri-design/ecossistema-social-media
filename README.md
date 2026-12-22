@@ -1073,3 +1073,8 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   formato sem preset (Stories/Reels/vídeo). Arte inteira encostando
   nas bordas arredondadas do preset, margem zero, em editor, gestor,
   portal e tela cheia.
+- Tela cheia sem extremidades arredondadas (22/12): interno e cliente,
+  independente de conteúdo/formato/preset — a tela cheia demonstra
+  exatamente como o conteúdo consta, arte inteira encostando, cantos
+  retos (caixa do Canva, imagem/vídeo direto e CapCut inclusos).
+  Preview inline mantém as bordas arredondadas elegantes.

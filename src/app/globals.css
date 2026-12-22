@@ -3791,3 +3791,24 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .phone-art.stories .art-embed{left:0;width:calc(var(--canva-ss) * 100%)}
 .art-slide img{object-fit:contain}
 .art-video,.art-video-fill{object-fit:contain}
+
+/* =====================================================================
+   TELA CHEIA SEM EXTREMIDADES ARREDONDADAS (22/12, Gabriel): interno
+   e cliente, independente de conteúdo/formato/preset — a tela cheia
+   demonstra exatamente como o conteúdo consta, arte inteira
+   encostando, sem margem/faixa. Preview inline mantém as bordas
+   arredondadas elegantes (regras .clean-preview intocadas).
+   Cobre desktop (.art-fullscreen), mobile (mesmo elemento inline
+   virando .mobile-fs) e portal limpo (.clean-fs), incluindo a caixa
+   do Canva (.canva-pool), imagem/vídeo direto e CapCut.
+   ===================================================================== */
+.art-fullscreen .phone-art,.art-fullscreen-art,
+.phone-art.mobile-fs,.phone-art.clean-fs{border-radius:0}
+.art-fullscreen .canva-pool,.phone-art.mobile-fs .canva-pool,
+.phone-art.clean-fs .canva-pool{border-radius:0}
+.art-fullscreen .art-frame,.phone-art.mobile-fs .art-frame,
+.phone-art.clean-fs .art-frame,
+.art-fullscreen .art-slide,.phone-art.mobile-fs .art-slide,
+.art-fullscreen .art-slide img,.phone-art.mobile-fs .art-slide img,
+.art-fullscreen .art-video,.phone-art.mobile-fs .art-video,
+.art-fullscreen .art-embed,.phone-art.mobile-fs .art-embed{border-radius:0}
