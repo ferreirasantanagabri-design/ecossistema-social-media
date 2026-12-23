@@ -83,8 +83,10 @@ type PlanMode = 'calendario' | 'kanban' | 'lista' | 'destrinchados';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
   ['crm', 'kanban', 'CRM & Onboarding'],
-  ['planejamento', 'calendar', 'Planejamento'], ['aprovacoes', 'clipboard', 'Aprovação'],
-  ['postagens', 'send', 'Postagens'],
+  ['planejamento', 'calendar', 'Planejamento'],
+  /* Postagens e Aprovação unificados (Gabriel, 23/12): menu único
+     Posts, Aprovação como subárea interna (segmented). */
+  ['postagens', 'send', 'Posts'],
   ['roteiros', 'clapper', 'Roteiros'],
   /* Senhas e Acessos virou subárea dentro de Clientes (Gabriel, 23/12). */
   /* Cofre Criativo fora da interface por enquanto (Gabriel, 2026-12-22):
@@ -99,8 +101,8 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
 /* Barra inferior do celular: os 4 primeiros são os principais (+ Mais fixo),
    o restante fica no menu Mais. Ordem própria do mobile, independente da
    sidebar do desktop. */
-const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
-  'postagens', 'clientes', 'roteiros', 'metricas', 'documentos'];
+const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'postagens',
+  'clientes', 'roteiros', 'metricas', 'documentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'captacoes', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -114,12 +116,12 @@ const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
    sem duplicar e sem quebrar o resto da ordem. */
 function migrateSavedNavOrder(saved: unknown, defaults: View[]): View[] {
   if (!Array.isArray(saved)) return [];
-  const mapped = saved.map((v) => (v === 'contratos' || v === 'orcamentos' ? 'documentos' : v));
+  const mapped = saved.map((v) => (v === 'contratos' || v === 'orcamentos' ? 'documentos' : v === 'aprovacoes' ? 'postagens' : v));
   return [...new Set(mapped)].filter((v): v is View => defaults.includes(v as View));
 }
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
-  aprovacoes: 'Aprovar', postagens: 'Postar', metricas: 'Métricas',
+  postagens: 'Posts', metricas: 'Métricas',
   roteiros: 'Roteiros', documentos: 'Docs',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
@@ -1606,7 +1608,7 @@ export default function GestorPage() {
     const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
     const params = new URLSearchParams(query);
     const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
-      'aprovacoes', 'roteiros', 'metricas', 'documentos', 'configuracoes'];
+      'aprovacoes', 'postagens', 'roteiros', 'metricas', 'documentos', 'configuracoes'];
     /* Link antigo de Automações cai em Configurações, onde ela mora agora;
        Cofre Criativo saiu da interface por enquanto: cai no Início. */
     /* Rotas antigas de Contratos/Orçamentos caem na subseção certa do
@@ -2623,14 +2625,14 @@ export default function GestorPage() {
           ) : null}
           {orderedNav.map(([value, icon, label], index) => (
             <button key={value} data-nav-value={value}
-              className={`${view === value ? 'active' : ''}${navDrag?.value === value ? ' nav-dragging' : ''}${navDrag && navDrag.insert === index ? ' nav-insert-before' : ''}${navDrag && navDrag.insert === orderedNav.length && index === orderedNav.length - 1 ? ' nav-insert-after' : ''}`}
+              className={`${view === value || (value === 'postagens' && view === 'aprovacoes') ? 'active' : ''}${navDrag?.value === value ? ' nav-dragging' : ''}${navDrag && navDrag.insert === index ? ' nav-insert-before' : ''}${navDrag && navDrag.insert === orderedNav.length && index === orderedNav.length - 1 ? ' nav-insert-after' : ''}`}
               title={collapsed ? `${label} — arraste para reordenar` : 'Arraste para reordenar o menu'}
               aria-label={label}
               onPointerDown={(e) => navPointerDown(e, value)}
               onKeyDown={(e) => navKeyDown(e, value)}
               onClick={() => { if (Date.now() >= suppressClickRef.current) setView(value); }}>
               <Icon name={icon} size={20} /><span className="nav-label">{label}</span>
-              {value === 'aprovacoes' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
+              {value === 'postagens' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
               <span className="nav-grip" aria-hidden="true">⠿</span>
             </button>
           ))}
@@ -3885,6 +3887,11 @@ export default function GestorPage() {
                   <Icon name="link" size={16} /> Gerar Link de Aprovação{focusClient ? ' (WhatsApp)' : ''}</button>
               </div>
             </div>
+            <div style={{ marginBottom: 16 }}>
+              <Segmented value={view} onChange={(v) => setView(v)} ariaLabel="Área de posts"
+                options={[['postagens', 'send', 'Postagens'],
+                  ['aprovacoes', 'clipboard', `Aprovação${approvalCount ? ` (${approvalCount})` : ''}`]]} />
+            </div>
             {!focusClient && clients.length > 0 ? (
               <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                 <strong style={{ fontSize: 14 }}>Enviar aprovação:</strong>
@@ -4089,6 +4096,11 @@ export default function GestorPage() {
                   <p>{focusClient ? `Conteúdos aprovados de ${focusClient.name}` : 'Conteúdos aprovados de todos os clientes'} —
                     prontos pra agendar, legendar e publicar de fato. Copiou, colou, pum.</p></div>
               </div>
+              <div style={{ marginBottom: 16 }}>
+                  <Segmented value={view} onChange={(v) => setView(v)} ariaLabel="Área de posts"
+                  options={[['postagens', 'send', 'Postagens'],
+                    ['aprovacoes', 'clipboard', `Aprovação${approvalCount ? ` (${approvalCount})` : ''}`]]} />
+                </div>
               <div className="row postagens-tools">
                 <Segmented value={postagensFilter} onChange={setPostagensFilter}
                   ariaLabel="Filtrar postagens por status"
@@ -4565,7 +4577,7 @@ export default function GestorPage() {
                       <span className="mobile-nav-pos">{index + 1}</span>
                       <Icon name={icon} size={20} />
                       <span className="grow">{label}</span>
-                      {value === 'aprovacoes' && approvalCount > 0
+                      {value === 'postagens' && approvalCount > 0
                         ? <span className="count">{approvalCount}</span> : null}
                       <span className="mobile-nav-grip" aria-hidden="true"
                         onPointerDown={(e) => mobileNavGripDown(e, value)}>⠿</span>
@@ -4586,7 +4598,7 @@ export default function GestorPage() {
                       className={`mobile-nav-row${mobileDrag?.value === value ? ' dragging' : ''}${mobileDrag && mobileDrag.insert === index ? ' insert-before' : ''}${mobileDrag && mobileDrag.insert === mobileNavItems.length && index === mobileNavItems.length - 1 ? ' insert-after' : ''}`}>
                       <Icon name={icon} size={20} />
                       <span className="grow">{label}</span>
-                      {value === 'aprovacoes' && approvalCount > 0
+                      {value === 'postagens' && approvalCount > 0
                         ? <span className="count">{approvalCount}</span> : null}
                       <span className="mobile-nav-grip" aria-hidden="true"
                         onPointerDown={(e) => mobileNavGripDown(e, value)}>⠿</span>
@@ -5001,12 +5013,12 @@ export default function GestorPage() {
             style={{ ...bottomIndicator.style, opacity: bottomIndicator.visible ? 1 : 0 }} />
         ) : null}
         {mobileNavItems.slice(0, 4).map(([value, icon, label]) => (
-          <button key={value} className={view === value ? 'active' : ''} onClick={() => setView(value)}>
+          <button key={value} className={view === value || (value === 'postagens' && view === 'aprovacoes') ? 'active' : ''} onClick={() => setView(value)}>
             <Icon name={icon} size={21} />{NAV_SHORT[value] ?? label}
-            {value === 'aprovacoes' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
+            {value === 'postagens' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
           </button>
         ))}
-        <button className={[...mobileNavOrder.slice(4), 'configuracoes'].includes(view) ? 'active' : ''}
+        <button className={[...mobileNavOrder.slice(4), 'configuracoes'].includes(view === 'aprovacoes' ? 'postagens' : view) ? 'active' : ''}
           onClick={() => setMoreOpen(true)}>
           <Icon name="more" size={21} />Mais
         </button>
