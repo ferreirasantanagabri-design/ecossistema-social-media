@@ -124,6 +124,66 @@ function extractEmbeddedRaster(svgText: string): { src: string; type: string; by
    conectada às bordas e apara — fundo cadastrado aparece atrás,
    igual ao card. Vetor de verdade não passa por aqui. Falha =
    logo original, nunca quebra a prévia. */
+/* Cantos opacos neutros conectados à borda (Big, 23/12 11:47: logo
+   circular extraída do SVG é um QUADRADO de cantos PRETOS opacos;
+   o fundo vivo #c7090c foi pintado e logado, mas a logo cobria o
+   tile inteiro e o print saiu com cantos pretos puros). Flood fill
+   da borda só por pixel parecido com a cor do canto e neutro —
+   para no anel colorido/claro da logo, desenho interno intacto. */
+function removeCornerFlood(source: Uint8ClampedArray, width: number, height: number) {
+  const data = new Uint8ClampedArray(source);
+  const px = (x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    return [data[i], data[i + 1], data[i + 2], data[i + 3]] as const;
+  };
+  const corners = [[2, 2], [width - 3, 2], [2, height - 3], [width - 3, height - 3]]
+    .map(([x, y]) => px(x, y));
+  if (corners.some((c) => c[3] <= 200)) return null; // já transparente
+  const corner = [0, 1, 2].map((k) => corners.reduce((s, c) => s + c[k], 0) / 4);
+  if (Math.max(...corner) - Math.min(...corner) > 50) return null; // canto colorido = design
+  const removable = (x: number, y: number) => {
+    const [r, g, b, a] = px(x, y);
+    if (a <= 200) return true;
+    if (Math.max(r, g, b) - Math.min(r, g, b) > 60) return false;
+    return Math.hypot(r - corner[0], g - corner[1], b - corner[2]) < 80;
+  };
+  const seen = new Uint8Array(width * height);
+  const queue: number[] = [];
+  const seed = (x: number, y: number) => {
+    const i = y * width + x;
+    if (!seen[i] && removable(x, y)) { seen[i] = 1; queue.push(i); }
+  };
+  for (let x = 0; x < width; x += 1) { seed(x, 0); seed(x, height - 1); }
+  for (let y = 0; y < height; y += 1) { seed(0, y); seed(width - 1, y); }
+  let removed = 0;
+  while (queue.length) {
+    const i = queue.pop() as number;
+    const x = i % width; const y = (i / width) | 0;
+    if (data[i * 4 + 3] > 200) removed += 1;
+    data[i * 4 + 3] = 0;
+    if (x > 0) seed(x - 1, y);
+    if (x < width - 1) seed(x + 1, y);
+    if (y > 0) seed(x, y - 1);
+    if (y < height - 1) seed(x, y + 1);
+  }
+  if (!removed || removed > width * height * 0.55) return null;
+  let minX = width; let maxX = -1; let minY = height; let maxY = -1;
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+    if (data[(y * width + x) * 4 + 3] > 10) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+  }
+  const cropW = maxX - minX + 1; const cropH = maxY - minY + 1;
+  if (cropW < width * 0.45 || cropH < height * 0.45) return null;
+  const out = new Uint8ClampedArray(cropW * cropH * 4);
+  for (let y = 0; y < cropH; y += 1) {
+    const from = ((minY + y) * width + minX) * 4;
+    out.set(data.subarray(from, from + cropW * 4), y * cropW * 4);
+  }
+  return { pixels: out, width: cropW, height: cropH, removed };
+}
+
 async function cleanRasterLogo(
   buffer: Buffer,
 ): Promise<{ src: string; natural: { w: number; h: number }; bytes: number } | null> {
@@ -136,14 +196,17 @@ async function cleanRasterLogo(
     const cleaned = cleanLogoPixels(
       new Uint8ClampedArray(data), info.width, info.height,
     );
-    if (!cleaned.pixels) return null;
-    const png = await sharp(Buffer.from(cleaned.pixels), {
-      raw: { width: cleaned.width, height: cleaned.height, channels: 4 },
+    const result = cleaned.pixels
+      ? { pixels: cleaned.pixels, width: cleaned.width, height: cleaned.height, removed: cleaned.removed }
+      : removeCornerFlood(new Uint8ClampedArray(data), info.width, info.height);
+    if (!result) return null;
+    const png = await sharp(Buffer.from(result.pixels), {
+      raw: { width: result.width, height: result.height, channels: 4 },
     }).png().toBuffer();
-    console.info(`[og-aprovar] logo limpa no pixel: ${cleaned.removed} px de borda removidos`);
+    console.info(`[og-aprovar] logo limpa no pixel: ${result.removed} px de borda removidos`);
     return {
       src: `data:image/png;base64,${png.toString('base64')}`,
-      natural: { w: cleaned.width, h: cleaned.height },
+      natural: { w: result.width, h: result.height },
       bytes: png.byteLength,
     };
   } catch (error) {
@@ -294,20 +357,61 @@ export async function GET(
   );
 
   const startedAt = Date.now();
-  let png: ArrayBuffer | null = null;
+  let png: Buffer | null = null;
   let usedCanvas = OG_SIZES[0];
+  /* Composição no sharp, não no satori: fundo sólido + logo
+     redimensionada com respiro e centrada, pixel a pixel. Em
+     23/12 11:46 o log provou fundo #c7090c usado, mas a logo
+     quadrada opaca cobriu o tile e os cantos saíram pretos no
+     WhatsApp — aqui o respiro é garantido pela composição. */
+  const composeSharp = async (canvas: number): Promise<Buffer | null> => {
+    if (!logo) return null;
+    try {
+      const box = Math.round(canvas * boxRatio);
+      const logoBuffer = Buffer.from(logo.src.split(',')[1] ?? '', 'base64');
+      const resized = await sharp(logoBuffer, { density: 300 })
+        .resize({ width: box, height: box, fit: 'inside', withoutEnlargement: false })
+        .png().toBuffer({ resolveWithObject: true });
+      return await sharp({
+        create: { width: canvas, height: canvas, channels: 4, background },
+      }).composite([{
+        input: resized.data,
+        left: Math.round((canvas - resized.info.width) / 2),
+        top: Math.round((canvas - resized.info.height) / 2),
+      }]).flatten({ background }).png().toBuffer();
+    } catch (error) {
+      console.error(`[og-aprovar] composição sharp falhou: ${error instanceof Error ? error.message : 'erro'}`);
+      return null;
+    }
+  };
   for (const canvas of OG_SIZES) {
     usedCanvas = canvas;
-    const raw = await render(canvas).arrayBuffer();
-    /* Flatten opaco no fundo: canto transparente vira preto/branco
-       no WhatsApp conforme o tema — tile é cheio, igual ao card. */
-    const flat = await sharp(Buffer.from(raw))
-      .flatten({ background }).png().toBuffer();
-    png = flat.buffer.slice(flat.byteOffset, flat.byteOffset + flat.byteLength);
-    if (png.byteLength <= MAX_OG_BYTES) break;
+    const composed = await composeSharp(canvas);
+    if (composed) {
+      png = composed;
+    } else {
+      const raw = await render(canvas).arrayBuffer();
+      /* Flatten opaco no fundo: canto transparente vira preto/branco
+         no WhatsApp conforme o tema — tile é cheio, igual ao card. */
+      const flat = await sharp(Buffer.from(raw))
+        .flatten({ background }).png().toBuffer();
+      png = flat;
+    }
+    if (png && png.byteLength <= MAX_OG_BYTES) break;
   }
-  console.info(`[og-aprovar] PNG final ${png?.byteLength ?? 0} bytes canvas ${usedCanvas} render ${Date.now() - startedAt}ms logo ${logo?.natural ? `${logo.natural.w}x${logo.natural.h}` : 'sem-dimensao'}`);
-  return new Response(png, {
+  /* Pixel do canto da imagem REAL servida, logado: prova concreta
+     de que o fundo chegou na borda (não só foi calculado). */
+  let cornerPixel = 'n/a';
+  if (png) {
+    try {
+      const { data } = await sharp(png)
+        .extract({ left: 2, top: 2, width: 1, height: 1 })
+        .raw().toBuffer({ resolveWithObject: true });
+      cornerPixel = `#${[data[0], data[1], data[2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    } catch { /* log apenas */ }
+  }
+  console.info(`[og-aprovar] PNG final ${png?.byteLength ?? 0} bytes canvas ${usedCanvas} render ${Date.now() - startedAt}ms logo ${logo?.natural ? `${logo.natural.w}x${logo.natural.h}` : 'sem-dimensao'} canto=${cornerPixel}`);
+  return new Response(png ? new Uint8Array(png) : null, {
     headers: {
       'Content-Type': 'image/png',
       // Prévia genérica (identidade/logo indisponível) NÃO cacheia:
