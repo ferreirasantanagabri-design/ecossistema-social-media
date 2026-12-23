@@ -4003,7 +4003,10 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .sidebar.collapsed .nav-grip{display:none}
   .sidebar.collapsed .nav-indicator{width:44px;max-width:44px}
   .sidebar.collapsed .nav button::before{left:0;width:44px;height:44px}
-  .sidebar.collapsed .nav .count{position:absolute;top:-5px;right:-8px;
+  /* Badge recolhido no canto superior direito do quadradinho, fora
+     do desenho do ícone (Gabriel, 23/12): top/right negativos sobem
+     o badge pra quina; ícone centrado (11..33px) não encosta. */
+  .sidebar.collapsed .nav .count{position:absolute;top:-9px;right:-11px;
     min-width:18px;height:18px;padding:0 4px;font-size:10px;z-index:2;
     border:2px solid #11114e;box-sizing:border-box}
   .sidebar.collapsed .side-foot{margin-inline:auto}
