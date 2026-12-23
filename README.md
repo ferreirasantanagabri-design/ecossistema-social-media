@@ -1160,3 +1160,5 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   link que não resolve nunca chega ao modal pra ser copiado. O
   WhatsApp cacheia a prévia por URL: link novo nasce com a logo, link
   já compartilhado pode manter a prévia antiga.
+
+- 23/12/2026: menus da sidebar sem corte à direita; badge da subárea Aprovação rosa igual ao sino; CRM e Onboarding como subseções de Clientes; versículo do dia (NAA automático ou banco manual) no hero da Início, configurável em Configurações.

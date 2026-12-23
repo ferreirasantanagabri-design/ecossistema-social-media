@@ -36,6 +36,11 @@ import {
 import PushSettings from '@/components/PushSettings';
 import PresetSettings from '@/components/PresetSettings';
 import MessageTemplateSettings from '@/components/MessageTemplateSettings';
+import VerseSettings from '@/components/VerseSettings';
+import {
+  VERSES_NAME, VERSES_TRIGGER, isVersesAutomation, parseVerseSettings,
+  serializeVerseSettings, verseOfTheDay,
+} from '@/lib/verses';
 import {
   MESSAGE_TEMPLATES_NAME, MESSAGE_TEMPLATES_TRIGGER, isMessageTemplatesAutomation,
   parseMessageTemplates, renderTemplate, resolveTemplates, serializeMessageTemplates,
@@ -78,11 +83,11 @@ import {
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
-type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'postagens' | 'roteiros' | 'senhas' | 'cofre' | 'metricas' | 'documentos' | 'configuracoes';
+type View = 'dashboard' | 'clientes' | 'crm' | 'onboarding' | 'planejamento' | 'aprovacoes' | 'postagens' | 'roteiros' | 'senhas' | 'cofre' | 'metricas' | 'documentos' | 'configuracoes';
 type PlanMode = 'calendario' | 'kanban' | 'lista' | 'destrinchados';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
-  ['crm', 'kanban', 'CRM & Onboarding'],
+  /* CRM e Onboarding viraram subseções dentro de Clientes (Gabriel, 23/12). */
   ['planejamento', 'calendar', 'Planejamento'],
   /* Postagens e Aprovação unificados (Gabriel, 23/12): menu único
      Posts e Aprovação, Aprovação como subárea interna (segmented). */
@@ -101,8 +106,8 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
 /* Barra inferior do celular: os 4 primeiros são os principais (+ Mais fixo),
    o restante fica no menu Mais. Ordem própria do mobile, independente da
    sidebar do desktop. */
-const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'postagens',
-  'clientes', 'roteiros', 'metricas', 'documentos'];
+const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'clientes', 'planejamento', 'postagens',
+  'roteiros', 'metricas', 'documentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'captacoes', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -116,11 +121,11 @@ const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
    sem duplicar e sem quebrar o resto da ordem. */
 function migrateSavedNavOrder(saved: unknown, defaults: View[]): View[] {
   if (!Array.isArray(saved)) return [];
-  const mapped = saved.map((v) => (v === 'contratos' || v === 'orcamentos' ? 'documentos' : v === 'aprovacoes' ? 'postagens' : v));
+  const mapped = saved.map((v) => (v === 'contratos' || v === 'orcamentos' ? 'documentos' : v === 'aprovacoes' ? 'postagens' : v === 'crm' || v === 'onboarding' || v === 'senhas' ? 'clientes' : v));
   return [...new Set(mapped)].filter((v): v is View => defaults.includes(v as View));
 }
 const NAV_SHORT: Partial<Record<View, string>> = {
-  dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
+  dashboard: 'Início', clientes: 'Clientes', planejamento: 'Planejar',
   postagens: 'Posts', metricas: 'Métricas',
   roteiros: 'Roteiros', documentos: 'Docs',
 };
@@ -984,7 +989,7 @@ export default function GestorPage() {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   /* Subseção interna de Contratos e Orçamentos. */
   const [docKind, setDocKind] = useState<DocKind>('contrato');
-  const [clientTab, setClientTab] = useState<'cadastro' | 'senhas'>('cadastro');
+  const [clientTab, setClientTab] = useState<'cadastro' | 'senhas' | 'crm' | 'onboarding'>('cadastro');
   const [postagensFilter, setPostagensFilter] = useState<'Todos' | 'Aprovado' | 'Agendado' | 'Publicado'>('Todos');
   const [postagensSearch, setPostagensSearch] = useState('');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
@@ -1339,9 +1344,11 @@ export default function GestorPage() {
   /* Linhas reservadas de modelo de documento vivem em automations mas
      não são automações: fora da UI, das contagens e do disparo. */
   const realAutomations = automations.filter((a) => !isTemplateAutomation(a)
-    && !isPresetsAutomation(a) && !isMessageTemplatesAutomation(a));
+    && !isPresetsAutomation(a) && !isMessageTemplatesAutomation(a) && !isVersesAutomation(a));
   const customPresets = parseCustomPresets(automations);
   const messageTemplates = parseMessageTemplates(automations);
+  const verseSettings = parseVerseSettings(automations);
+  const dailyVerse = verseOfTheDay(verseSettings);
   const docTemplates: Record<DocKind, DocumentTemplate> = {
     contrato: parseTemplate(automations.find((a) => isTemplateAutomation(a)
       && a.name.endsWith('CONTRATO__')), 'contrato'),
@@ -1486,7 +1493,13 @@ export default function GestorPage() {
     setMessage('Layout padrão da Início restaurado.');
   }
   /* Navegação a partir dos dados da Início, com destaque no destino. */
-  function openCrmStage(stage: string) { setCrmHighlight(stage); setView('crm'); }
+  function openCrmStage(stage: string) { setCrmHighlight(stage); setClientTab('crm'); setView('crm'); }
+  /* CRM/Onboarding moram dentro de Clientes: a subárea troca a view
+     interna, mas o menu aceso continua sendo Clientes. */
+  function openClientArea(tab: 'cadastro' | 'senhas' | 'crm' | 'onboarding') {
+    setClientTab(tab);
+    setView(tab === 'crm' ? 'crm' : tab === 'onboarding' ? 'onboarding' : 'clientes');
+  }
   function openKanbanStatus(status: string) {
     setKanbanHighlight(status); setPlanMode('kanban'); setView('planejamento');
   }
@@ -1608,7 +1621,7 @@ export default function GestorPage() {
   function applyPushTarget(search: string, source?: WorkspaceData) {
     const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
     const params = new URLSearchParams(query);
-    const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
+    const validViews: View[] = ['dashboard', 'clientes', 'crm', 'onboarding', 'planejamento',
       'aprovacoes', 'postagens', 'roteiros', 'metricas', 'documentos', 'configuracoes'];
     /* Link antigo de Automações cai em Configurações, onde ela mora agora;
        Cofre Criativo saiu da interface por enquanto: cai no Início. */
@@ -1616,6 +1629,8 @@ export default function GestorPage() {
        menu unificado; view=documentos&doc=orcamento também. */
     const rawView = params.get('view');
     if (rawView === 'senhas') setClientTab('senhas');
+    if (rawView === 'crm') setClientTab('crm');
+    if (rawView === 'onboarding') setClientTab('onboarding');
     if (rawView === 'contratos') setDocKind('contrato');
     else if (rawView === 'orcamentos' || params.get('doc') === 'orcamento') setDocKind('orcamento');
     else if (params.get('doc') === 'contrato') setDocKind('contrato');
@@ -2626,7 +2641,7 @@ export default function GestorPage() {
           ) : null}
           {orderedNav.map(([value, icon, label], index) => (
             <button key={value} data-nav-value={value}
-              className={`${view === value || (value === 'postagens' && view === 'aprovacoes') ? 'active' : ''}${navDrag?.value === value ? ' nav-dragging' : ''}${navDrag && navDrag.insert === index ? ' nav-insert-before' : ''}${navDrag && navDrag.insert === orderedNav.length && index === orderedNav.length - 1 ? ' nav-insert-after' : ''}`}
+              className={`${view === value || (value === 'postagens' && view === 'aprovacoes') || (value === 'clientes' && (view === 'crm' || view === 'onboarding')) ? 'active' : ''}${navDrag?.value === value ? ' nav-dragging' : ''}${navDrag && navDrag.insert === index ? ' nav-insert-before' : ''}${navDrag && navDrag.insert === orderedNav.length && index === orderedNav.length - 1 ? ' nav-insert-after' : ''}`}
               title={collapsed ? `${label} — arraste para reordenar` : 'Arraste para reordenar o menu'}
               aria-label={label}
               onPointerDown={(e) => navPointerDown(e, value)}
@@ -2821,7 +2836,7 @@ export default function GestorPage() {
                   <button type="button" onClick={() => setView('metricas')}>
                     <strong><AnimatedNumber value={publishedCount} /></strong> publicados
                   </button>
-                  <button type="button" onClick={() => setView('crm')}>
+                  <button type="button" onClick={() => openClientArea('crm')}>
                     <strong>{onboardingPct}%</strong> onboarding
                   </button>
                 </div>
@@ -2842,6 +2857,14 @@ export default function GestorPage() {
                     const created = await importDemoData(clients);
                     return created ? `${created} cliente(s) fictícios de demonstração importados.` : 'A demonstração já estava importada.';
                   })}>Carregar demonstração</button>
+                ) : null}
+                {dailyVerse ? (
+                  <blockquote className="hero-verse">
+                    <p>“{dailyVerse.text}”</p>
+                    {dailyVerse.reference ? (
+                      <footer>{dailyVerse.reference}{verseSettings.mode === 'auto' ? ' · NAA' : ''}</footer>
+                    ) : null}
+                  </blockquote>
                 ) : null}
               </div>
             </div>
@@ -2918,11 +2941,11 @@ export default function GestorPage() {
                 </DashBlock>
               ) : null}
 
-              <DashBlock {...dashBlockProps('funil', () => setView('crm'))}>
+              <DashBlock {...dashBlockProps('funil', () => openClientArea('crm'))}>
                 <article className="card home-graph">
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
                     <h2>Funil de clientes · {focusClient ? focusClient.name : 'todos os clientes'}</h2>
-                    <button type="button" className="link-action violet" onClick={() => setView('crm')}>
+                    <button type="button" className="link-action violet" onClick={() => openClientArea('crm')}>
                       Abrir CRM →
                     </button>
                   </div>
@@ -3235,9 +3258,11 @@ export default function GestorPage() {
                 <Icon name="plus" size={17} /> Novo cliente</button>
             </div>
             <div style={{ marginBottom: 16 }}>
-              <Segmented value={clientTab} onChange={setClientTab} ariaLabel="Área de clientes"
+              <Segmented value={clientTab} onChange={openClientArea} ariaLabel="Área de clientes"
                 options={[['cadastro', 'users', 'Cadastro'],
-                  ['senhas', 'lock', 'Senhas e Acessos']]} />
+                  ['senhas', 'lock', 'Senhas e Acessos'],
+                  ['crm', 'kanban', 'CRM'],
+                  ['onboarding', 'clipboard', 'Onboarding']]} />
             </div>
             {clientTab === 'senhas' ? (
               <CredentialsSection clients={clients} focusClient={focusClient}
@@ -3274,7 +3299,7 @@ export default function GestorPage() {
                 <strong style={{ color: 'var(--green)' }}><AnimatedNumber value={activeClients.length} /></strong>
                 <span>ativos (no seletor)</span>
               </button>
-              <button type="button" className="registry-stat" onClick={() => setView('crm')}>
+              <button type="button" className="registry-stat" onClick={() => openClientArea('crm')}>
                 <strong style={{ color: 'var(--amber)' }}><AnimatedNumber value={clients.length - activeClients.length} /></strong>
                 <span>em outras etapas · CRM</span>
               </button>
@@ -3362,7 +3387,7 @@ export default function GestorPage() {
                       <div className="row">
                         <button type="button" className="button ghost small" onClick={() => setClientModal({ client })}>
                           <Icon name="pencil" size={14} /> Editar</button>
-                        <button type="button" className="button ghost small" onClick={() => setView('crm')}>
+                        <button type="button" className="button ghost small" onClick={() => openClientArea('crm')}>
                           <Icon name="kanban" size={14} /> Ver no CRM</button>
                         <button type="button" className="button danger small" onClick={() => askDeleteClient(client)}>
                           <Icon name="trash" size={14} /> Excluir</button>
@@ -3380,10 +3405,17 @@ export default function GestorPage() {
         {view === 'crm' && (
           <section className="reveal" key="crm">
             <div className="section-head">
-              <div><h1>CRM &amp; Onboarding</h1>
-                <p>Arraste os clientes entre as etapas pela alça ⠿ ou pressionando e segurando — ou mude a etapa editando o cliente.</p></div>
+              <div><h1>Clientes</h1>
+                <p>CRM: arraste os clientes entre as etapas pela alça ⠿ ou pressionando e segurando — ou mude a etapa editando o cliente.</p></div>
               <button className="button" onClick={() => setClientModal({})}>
                 <Icon name="plus" size={17} /> Novo cliente / lead</button>
+            </div>
+            <div style={{ marginBottom: 16 }}>
+              <Segmented value={clientTab} onChange={openClientArea} ariaLabel="Área de clientes"
+                options={[['cadastro', 'users', 'Cadastro'],
+                  ['senhas', 'lock', 'Senhas e Acessos'],
+                  ['crm', 'kanban', 'CRM'],
+                  ['onboarding', 'clipboard', 'Onboarding']]} />
             </div>
             {scopedClients.length === 0
               ? <Empty title="Nenhum cliente por aqui"
@@ -3478,6 +3510,68 @@ export default function GestorPage() {
                           );
                         })}
                     </section>
+                  );
+                })}
+              </div>}
+          </section>
+        )}
+        {view === 'onboarding' && (
+          <section className="reveal" key="onboarding">
+            <div className="section-head">
+              <div><h1>Clientes</h1>
+                <p>Onboarding: checklist e progresso de cada cliente{focusClient ? ` — foco em ${focusClient.name}` : ''}.</p></div>
+              <button className="button" onClick={() => setClientModal({})}>
+                <Icon name="plus" size={17} /> Novo cliente / lead</button>
+            </div>
+            <div style={{ marginBottom: 16 }}>
+              <Segmented value={clientTab} onChange={openClientArea} ariaLabel="Área de clientes"
+                options={[['cadastro', 'users', 'Cadastro'],
+                  ['senhas', 'lock', 'Senhas e Acessos'],
+                  ['crm', 'kanban', 'CRM'],
+                  ['onboarding', 'clipboard', 'Onboarding']]} />
+            </div>
+            {scopedClients.length === 0
+              ? <Empty title="Nenhum cliente por aqui"
+                  text="Cadastre o primeiro cliente ou lead para começar o onboarding."
+                  action={<button className="button" style={{ marginTop: 16 }} onClick={() => setClientModal({})}>Novo cliente</button>} />
+              : <div className="grid" style={{ gap: 14 }}>
+                {scopedClients.map((client) => {
+                  const meta = parseClientMeta(client.notes);
+                  const onboarding = meta.onboarding?.length ? meta.onboarding : DEFAULT_ONBOARDING;
+                  const done = onboarding.filter((i) => i.done).length;
+                  return (
+                    <article key={client.id} className="card" style={{ display: 'grid', gap: 12 }}>
+                      <header className="row" style={{ flexWrap: 'nowrap' }}>
+                        <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`} style={meta.logoUrl ? undefined : { background: client.color }}>
+                          {meta.logoUrl ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} /> : initials(client.name)}
+                        </span>
+                        <div className="grow"><strong style={{ fontSize: 15 }}>{client.name}</strong>
+                          <small>{client.handle || ''}{client.niche ? ` · ${client.niche}` : ''} · etapa {client.stage}</small></div>
+                        <strong style={{ fontSize: 14 }}>{done}/{onboarding.length}</strong>
+                      </header>
+                      <div className="progress">
+                        <i style={{ width: `${onboarding.length ? (done / onboarding.length) * 100 : 0}%`, background: client.color }} />
+                      </div>
+                      <div className="grid" style={{ gap: 6 }}>
+                        {onboarding.map((item, index) => (
+                          <label className={`checkline ${item.done ? 'done' : ''}`} key={`${item.label}-${index}`}>
+                            <input type="checkbox" checked={item.done} onChange={(e) => {
+                              const next = onboarding.map((it, i) => i === index ? { ...it, done: e.target.checked } : it);
+                              run(async () => {
+                                await saveClient({ ...client, notes: serializeClientMeta({ ...meta, onboarding: next }) });
+                              }, 'Onboarding atualizado.');
+                            }} />
+                            <span>{item.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <div className="row">
+                        <button type="button" className="button ghost small" onClick={() => setClientModal({ client })}>
+                          <Icon name="pencil" size={14} /> Editar / briefing</button>
+                        <button type="button" className="button ghost small" onClick={() => openClientArea('crm')}>
+                          <Icon name="kanban" size={14} /> Ver no CRM</button>
+                      </div>
+                    </article>
                   );
                 })}
               </div>}
@@ -3891,7 +3985,7 @@ export default function GestorPage() {
             <div style={{ marginBottom: 16 }}>
               <Segmented value={view} onChange={(v) => setView(v)} ariaLabel="Área de posts"
                 options={[['postagens', 'send', 'Postagens'],
-                  ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined]]} />
+                  ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined, 'badge-rosa']]} />
             </div>
             {!focusClient && clients.length > 0 ? (
               <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -4100,7 +4194,7 @@ export default function GestorPage() {
               <div style={{ marginBottom: 16 }}>
                   <Segmented value={view} onChange={(v) => setView(v)} ariaLabel="Área de posts"
                   options={[['postagens', 'send', 'Postagens'],
-                    ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined]]} />
+                    ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined, 'badge-rosa']]} />
                 </div>
               <div className="row postagens-tools">
                 <Segmented value={postagensFilter} onChange={setPostagensFilter}
@@ -4755,6 +4849,25 @@ export default function GestorPage() {
                 } finally { setBusy(false); }
               }} />
 
+            <VerseSettings settings={verseSettings} busy={busy}
+              onSave={async (settings) => {
+                setBusy(true); setError('');
+                try {
+                  await saveAutomation({
+                    id: automations.find(isVersesAutomation)?.id,
+                    client_id: null, name: VERSES_NAME,
+                    trigger_event: VERSES_TRIGGER,
+                    action: serializeVerseSettings(settings), enabled: true,
+                  });
+                  await load();
+                  setMessage('Versículo do dia atualizado.');
+                  return true;
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Não consegui salvar o versículo.');
+                  return false;
+                } finally { setBusy(false); }
+              }} />
+
             <PushSettings ownerId={ownerIdState}
               onSessionRevoked={() => { void handleSessionRevoked(); }}
               onMessage={(text) => { setMessage(text); setError(''); }} />
@@ -5014,12 +5127,12 @@ export default function GestorPage() {
             style={{ ...bottomIndicator.style, opacity: bottomIndicator.visible ? 1 : 0 }} />
         ) : null}
         {mobileNavItems.slice(0, 4).map(([value, icon, label]) => (
-          <button key={value} className={view === value || (value === 'postagens' && view === 'aprovacoes') ? 'active' : ''} onClick={() => setView(value)}>
+          <button key={value} className={view === value || (value === 'postagens' && view === 'aprovacoes') || (value === 'clientes' && (view === 'crm' || view === 'onboarding')) ? 'active' : ''} onClick={() => setView(value)}>
             <Icon name={icon} size={21} />{NAV_SHORT[value] ?? label}
             {value === 'postagens' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
           </button>
         ))}
-        <button className={[...mobileNavOrder.slice(4), 'configuracoes'].includes(view === 'aprovacoes' ? 'postagens' : view) ? 'active' : ''}
+        <button className={[...mobileNavOrder.slice(4), 'configuracoes'].includes(view === 'aprovacoes' ? 'postagens' : view === 'crm' || view === 'onboarding' ? 'clientes' : view) ? 'active' : ''}
           onClick={() => setMoreOpen(true)}>
           <Icon name="more" size={21} />Mais
         </button>

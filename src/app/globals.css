@@ -3931,3 +3931,47 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .sidebar.collapsed .nav .count{position:absolute;right:174px;top:2px;
     transform:none;margin:0}
 }
+
+/* Menus da sidebar: direita nunca cortada (Gabriel, 23/12). Causa: o
+   indicador ativo tinha largura fixa de 226px, maior que a largura
+   interna da sidebar (256 - paddings - calha da scrollbar), então o
+   quadrado arredondado vazava e a borda direita sumia no overflow.
+   Agora trilha e indicador contidos na largura real, em qualquer
+   estado (expandida/recolhida) e com ou sem scrollbar. */
+.nav{grid-template-columns:minmax(0,1fr)}
+.nav button{min-width:0;max-width:100%}
+@media(min-width:1024px){
+  .sidebar:not(.collapsed) .nav-indicator{width:100%;max-width:100%}
+  .sidebar:not(.collapsed) .side-foot button{width:100%;max-width:100%}
+}
+
+/* Badge da subárea Aprovação: exatamente o rosa do sino de
+   notificações (chapado, sem degradê) — Gabriel, 23/12. */
+.segmented .count-badge.badge-rosa{background:var(--pink);box-shadow:none;color:#fff}
+.segmented button.active .count-badge.badge-rosa{box-shadow:0 0 0 2px rgba(255,255,255,.4)}
+
+/* Versículo do dia no hero da Início (Gabriel, 23/12): vidro elegante
+   embaixo dos botões, sem quebrar a coluna de ações. */
+.hero-verse{margin:2px 0 0;padding:14px 16px;border-radius:16px;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);
+  backdrop-filter:blur(4px)}
+.hero-verse p{margin:0;font-size:14px;line-height:1.6;font-style:italic;color:#fff}
+.hero-verse footer{margin-top:6px;font-size:11px;font-weight:800;
+  letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.72)}
+.verse-preview{margin:0;padding:14px 16px;border-radius:16px;
+  background:var(--surface2);border:1px solid var(--border)}
+.verse-preview p{margin:0;font-size:15px;line-height:1.6;font-style:italic}
+.verse-preview footer{margin-top:6px;font-size:11px;font-weight:800;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.verse-preview small{margin-top:8px}
+.verse-bank-row{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;
+  border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.verse-bank-row .badge{margin-top:6px}
+@media(max-width:640px){
+  .verse-bank-row{flex-direction:column}
+  .verse-bank-row .row{flex-wrap:wrap!important}
+  /* Segmented de 4 subáreas (Clientes) no celular: 2x2, sem corte
+     nem rolagem horizontal. */
+  .segmented{flex-wrap:wrap}
+  .segmented button{flex:1 1 42%}
+}
