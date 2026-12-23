@@ -68,6 +68,18 @@ export async function generateApprovalLink(
     .eq('client_id', clientId).is('revoked_at', null).neq('id', inserted.id);
   if (revokeError) throw revokeError;
   const base = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, '');
+  /* Pré-aquece a imagem da prévia (OG) ANTES de entregar o link pra
+     copiar: o render frio da logo raster da Big levou 3,2s em
+     23/12 10:59 e o WhatsApp descartou a imagem pela demora, mesmo
+     com extração e tamanho certos. Aquecida aqui, a busca do
+     WhatsApp bate no cache do CDN e nasce rápida, igual à West
+     Garden. Falha no aquecimento não bloqueia o link. */
+  try {
+    const warm = await fetch(`${base}/api/og-aprovar/${encodeURIComponent(token)}?v=7`, {
+      signal: AbortSignal.timeout(10000),
+    });
+    await warm.arrayBuffer();
+  } catch { /* link válido mesmo sem aquecimento */ }
   return `${base}/aprovar/${token}`;
 }
 

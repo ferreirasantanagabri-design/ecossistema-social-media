@@ -35,11 +35,11 @@ export async function generateMetadata(
   const base = (process.env.NEXT_PUBLIC_SITE_URL
     || 'https://ecossistema-social-media.vercel.app').replace(/\/$/, '');
   const image = {
-    // ?v=6: fura o cache da prévia só com fundo (SVG com raster
+    // ?v=7: fura o cache da prévia só com fundo (SVG com raster
     // embutido não renderizava no next/og, 23/12).
-    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}?v=6`,
-    width: 1200,
-    height: 1200,
+    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}?v=7`,
+    width: 600,
+    height: 600,
     alt: ogTitle,
   };
   return {

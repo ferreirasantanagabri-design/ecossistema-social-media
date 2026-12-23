@@ -13,9 +13,15 @@ export const dynamic = 'force-dynamic';
    caber: tile igual, só a resolução cai (thumbnail do WhatsApp
    tem ~300px, 600px segue nítido). Vale pra qualquer cliente. */
 const MAX_OG_BYTES = 280 * 1024;
-const OG_SIZES = [1200, 900, 700, 500, 400, 320, 260];
+/* 600×600 pra TODOS (receita West): thumbnail do WhatsApp tem
+   ~300px, 600 segue nítido em retina. Em 23/12 10:59 a Big
+   renderizou 1200×1200 em 3,2s (raster extraído de 579 KB,
+   PNG final 217.592 bytes, dentro do teto) e o WhatsApp
+   descartou a imagem pela demora — prévia sem logo mesmo com
+   extração e tamanho certos. Canvas menor = render rápido. */
+const OG_SIZES = [600, 500, 400, 320, 260];
 
-/* Prévia do link de aprovação (WhatsApp & cia.): QUADRADA 1200×1200,
+/* Prévia do link de aprovação (WhatsApp & cia.): QUADRADA 600×600,
    exatamente o tile do card do cliente — logo cadastrada (área do
    cliente se houver, senão a principal) ocupando o frame inteiro
    sobre o fundo cadastrado (logoBg, senão cor do cliente), cantos
@@ -215,16 +221,15 @@ export async function GET(
     { width: canvas, height: canvas },
   );
 
-  /* Logo pesada já começa menor: re-renderizar 4× estoura o tempo
-     que o WhatsApp espera pela prévia. */
-  const start = !logo || logo.bytes <= 600 * 1024 ? 0
-    : logo.bytes <= 1500 * 1024 ? 2 : 3;
+  const startedAt = Date.now();
   let png: ArrayBuffer | null = null;
-  for (const canvas of OG_SIZES.slice(start)) {
+  let usedCanvas = OG_SIZES[0];
+  for (const canvas of OG_SIZES) {
+    usedCanvas = canvas;
     png = await render(canvas).arrayBuffer();
     if (png.byteLength <= MAX_OG_BYTES) break;
   }
-  console.info(`[og-aprovar] PNG final ${png?.byteLength ?? 0} bytes`);
+  console.info(`[og-aprovar] PNG final ${png?.byteLength ?? 0} bytes canvas ${usedCanvas} render ${Date.now() - startedAt}ms logo ${logo?.natural ? `${logo.natural.w}x${logo.natural.h}` : 'sem-dimensao'}`);
   return new Response(png, {
     headers: {
       'Content-Type': 'image/png',
@@ -232,7 +237,7 @@ export async function GET(
       // falha transitória não pode prender a imagem errada por 1h
       // no CDN nem no WhatsApp. Com logo, cache normal.
       'Cache-Control': logo
-        ? 'public, max-age=3600, s-maxage=3600'
+        ? 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'
         : 'no-store, max-age=0',
     },
   });

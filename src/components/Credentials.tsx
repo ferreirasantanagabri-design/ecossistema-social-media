@@ -41,6 +41,7 @@ export default function CredentialsSection({
   fail: (message: string) => void;
 }) {
   const [search, setSearch] = useState('');
+  const [networkFilter, setNetworkFilter] = useState('Todas');
   const [editor, setEditor] = useState<Credential | null>(null);
   const [editorError, setEditorError] = useState('');
   const [showEditorPassword, setShowEditorPassword] = useState(false);
@@ -48,11 +49,20 @@ export default function CredentialsSection({
 
   const clientById = (id: string) => clients.find((c) => c.id === id) ?? null;
 
+  /* Filtro por rede: opções automáticas, só redes que já têm acesso
+     cadastrado no recorte atual (Cliente em foco), + Todas. */
+  const networkOptions = useMemo(() => {
+    const present = new Set(credentials.map((c) => c.network));
+    return ['Todas', ...ACCESS_NETWORKS.filter((n) => present.has(n))];
+  }, [credentials]);
+  const activeNetwork = networkOptions.includes(networkFilter) ? networkFilter : 'Todas';
+
   const visible = useMemo(() => credentials.filter((credential) => {
+    if (activeNetwork !== 'Todas' && credential.network !== activeNetwork) return false;
     const haystack = `${credentialTitle(credential)} ${credential.login} ${credential.email} ${clientById(credential.clientId)?.name ?? ''}`.toLowerCase();
     return haystack.includes(search.trim().toLowerCase());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [credentials, search, clients]);
+  }), [credentials, search, clients, activeNetwork]);
 
   async function copy(text: string, label: string) {
     try {
@@ -99,16 +109,27 @@ export default function CredentialsSection({
       </div>
 
       <div className="card" style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
-        <label className="doc-search">
-          <Icon name="search" size={16} />
-          <input aria-label="Buscar acesso" placeholder="Buscar rede, cliente, login ou e-mail…"
-            value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
+        <div className="row" style={{ alignItems: 'end' }}>
+          <label className="doc-search" style={{ flex: 1 }}>
+            <Icon name="search" size={16} />
+            <input aria-label="Buscar acesso" placeholder="Buscar rede, cliente, login ou e-mail…"
+              value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <label style={{ minWidth: 180 }}>Rede
+            <SelectControl ariaLabel="Filtrar por rede" value={activeNetwork}
+              onChange={setNetworkFilter}
+              options={networkOptions.map((n) => ({
+                value: n,
+                label: n === 'Todas' ? 'Todas' : networkShortLabel(n),
+                icon: n === 'Todas' ? 'key' : accessIcon(n),
+              }))} />
+          </label>
+        </div>
         {visible.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>
             {credentials.length === 0
               ? 'Nenhum acesso ainda. Cadastre o login e a senha de cada rede do cliente — ficam guardados só na sua conta, nunca na área do cliente.'
-              : 'Nada encontrado para essa busca.'}
+              : 'Nada encontrado para essa busca/filtro.'}
           </p>
         ) : visible.map((credential) => {
           const client = clientById(credential.clientId);
