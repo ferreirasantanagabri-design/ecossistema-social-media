@@ -9,20 +9,21 @@ import type { Automation } from '@/types/domain';
    posts pendentes, só no texto de aprovação detalhado). Linha que
    ficar só com variável vazia (ex.: {{link}} sem link) é removida. */
 export interface MessageTemplates {
-  approval: string; reminder: string;
+  approval: string; reminder: string; urgency: string;
   /* Textos próprios por cliente (23/12): cliente sem texto próprio
      usa o geral. Guardado na mesma linha reservada, sem SQL novo. */
-  byClient?: Record<string, Partial<Pick<MessageTemplates, 'approval' | 'reminder'>>>;
+  byClient?: Record<string, Partial<Pick<MessageTemplates, 'approval' | 'reminder' | 'urgency'>>>;
 }
 
 /** Texto que vale pra um cliente: o dele, se tiver; senão o geral. */
 export function resolveTemplates(
   t: MessageTemplates, clientId?: string | null,
-): Pick<MessageTemplates, 'approval' | 'reminder'> {
+): Pick<MessageTemplates, 'approval' | 'reminder' | 'urgency'> {
   const own = clientId ? t.byClient?.[clientId] : undefined;
   return {
     approval: own?.approval?.trim() ? own.approval : t.approval,
     reminder: own?.reminder?.trim() ? own.reminder : t.reminder,
+    urgency: own?.urgency?.trim() ? own.urgency : t.urgency,
   };
 }
 
@@ -31,6 +32,11 @@ export const DEFAULT_APPROVAL_TEMPLATE =
 
 export const DEFAULT_REMINDER_TEMPLATE =
   'Olá, {{cliente}}! Passando pra lembrar que {{quantidade}} conteúdo(s) estão aguardando sua aprovação. 🙏\n\nÉ só abrir o link, aprovar com um toque ou pedir ajuste comentando na arte:\n\n{{link}}\n\nQualquer dúvida, me chama aqui!';
+
+/* Urgência (Gabriel, 23/12): conteúdo esporádico com data/hora que ele
+   queria ter postado — prazo concreto, profissional e sucinto. */
+export const DEFAULT_URGENCY_TEMPLATE =
+  'Olá, {{cliente}}! Só reforçando com carinho: {{quantidade}} conteúdo(s) estão programados para {{data}} às {{hora}} e aguardam sua aprovação. ⏰\n\nPra manter a publicação no horário, preciso da sua decisão pelo link:\n\n{{link}}\n\nSe não der tempo, a gente reagenda sem problema — só me confirma por aqui? 🙏';
 
 export const MESSAGE_TEMPLATES_NAME = '__ECOSSISTEMA_TEXTOS_PADRAO__';
 export const MESSAGE_TEMPLATES_TRIGGER = '__ecossistema_textos_padrao__';
@@ -45,6 +51,7 @@ export function isMessageTemplatesAutomation(
 export function parseMessageTemplates(automations: Automation[]): MessageTemplates {
   const fallback: MessageTemplates = {
     approval: DEFAULT_APPROVAL_TEMPLATE, reminder: DEFAULT_REMINDER_TEMPLATE,
+    urgency: DEFAULT_URGENCY_TEMPLATE,
   };
   const row = automations.find(isMessageTemplatesAutomation);
   if (!row || !row.action.startsWith(TEMPLATES_PREFIX)) return fallback;
@@ -54,10 +61,11 @@ export function parseMessageTemplates(automations: Automation[]): MessageTemplat
     if (raw.byClient && typeof raw.byClient === 'object') {
       for (const [id, own] of Object.entries(raw.byClient)) {
         if (!own || typeof own !== 'object') continue;
-        const entry: Partial<Pick<MessageTemplates, 'approval' | 'reminder'>> = {};
+        const entry: Partial<Pick<MessageTemplates, 'approval' | 'reminder' | 'urgency'>> = {};
         if (typeof own.approval === 'string' && own.approval.trim()) entry.approval = own.approval.slice(0, 4000);
         if (typeof own.reminder === 'string' && own.reminder.trim()) entry.reminder = own.reminder.slice(0, 4000);
-        if (entry.approval || entry.reminder) byClient[id] = entry;
+        if (typeof own.urgency === 'string' && own.urgency.trim()) entry.urgency = own.urgency.slice(0, 4000);
+        if (entry.approval || entry.reminder || entry.urgency) byClient[id] = entry;
       }
     }
     return {
@@ -65,6 +73,8 @@ export function parseMessageTemplates(automations: Automation[]): MessageTemplat
         ? raw.approval.slice(0, 4000) : fallback.approval,
       reminder: typeof raw.reminder === 'string' && raw.reminder.trim()
         ? raw.reminder.slice(0, 4000) : fallback.reminder,
+      urgency: typeof raw.urgency === 'string' && raw.urgency.trim()
+        ? raw.urgency.slice(0, 4000) : fallback.urgency,
       byClient,
     };
   } catch { return fallback; }
@@ -73,18 +83,21 @@ export function parseMessageTemplates(automations: Automation[]): MessageTemplat
 export function serializeMessageTemplates(t: MessageTemplates): string {
   const byClient: MessageTemplates['byClient'] = {};
   for (const [id, own] of Object.entries(t.byClient ?? {})) {
-    const entry: Partial<Pick<MessageTemplates, 'approval' | 'reminder'>> = {};
+    const entry: Partial<Pick<MessageTemplates, 'approval' | 'reminder' | 'urgency'>> = {};
     if (own.approval?.trim()) entry.approval = own.approval.slice(0, 4000);
     if (own.reminder?.trim()) entry.reminder = own.reminder.slice(0, 4000);
-    if (entry.approval || entry.reminder) byClient[id] = entry;
+    if (own.urgency?.trim()) entry.urgency = own.urgency.slice(0, 4000);
+    if (entry.approval || entry.reminder || entry.urgency) byClient[id] = entry;
   }
   return TEMPLATES_PREFIX + JSON.stringify({
-    approval: t.approval.slice(0, 4000), reminder: t.reminder.slice(0, 4000), byClient,
+    approval: t.approval.slice(0, 4000), reminder: t.reminder.slice(0, 4000),
+    urgency: (t.urgency ?? DEFAULT_URGENCY_TEMPLATE).slice(0, 4000), byClient,
   });
 }
 
 export interface TemplateVars {
   cliente: string; link?: string; quantidade?: number; conteudos?: string;
+  data?: string; hora?: string;
 }
 
 /** Substitui as variáveis; linha só com variável vazia some. */
@@ -94,6 +107,8 @@ export function renderTemplate(template: string, vars: TemplateVars): string {
     link: vars.link ?? '',
     quantidade: vars.quantidade == null ? '' : String(vars.quantidade),
     conteudos: vars.conteudos ?? '',
+    data: vars.data ?? '',
+    hora: vars.hora ?? '',
   };
   /* Negrito/itálico do WhatsApp em volta do link (*{{link}}*) gruda o
      "*" no endereço ao linkificar: token inválido, prévia genérica e
@@ -105,7 +120,7 @@ export function renderTemplate(template: string, vars: TemplateVars): string {
   return unboldLink
     .split('\n')
     .map((line) => {
-      const rendered = line.replace(/\{\{\s*(cliente|link|quantidade|conteudos)\s*\}\}/gi,
+      const rendered = line.replace(/\{\{\s*(cliente|link|quantidade|conteudos|data|hora)\s*\}\}/gi,
         (_, key: string) => values[key.toLowerCase()] ?? '');
       /* Linha que era só a variável (e ela veio vazia) não vira buraco. */
       const onlyVar = /^\s*\{\{\s*(link|conteudos)\s*\}\}\s*$/i.test(line);

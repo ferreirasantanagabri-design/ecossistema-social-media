@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import Icon from './icons';
 import { SelectControl } from './controls';
 import {
-  DEFAULT_APPROVAL_TEMPLATE, DEFAULT_REMINDER_TEMPLATE, renderTemplate,
+  DEFAULT_APPROVAL_TEMPLATE, DEFAULT_REMINDER_TEMPLATE, DEFAULT_URGENCY_TEMPLATE,
+  renderTemplate,
   resolveTemplates, type MessageTemplates,
 } from '@/lib/messageTemplates';
 
@@ -27,10 +28,11 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
   const [target, setTarget] = useState('geral');
   const isGeneral = target === 'geral';
   const own = isGeneral ? undefined : templates.byClient?.[target];
-  const hasOwn = Boolean(own?.reminder?.trim());
+  const hasOwn = Boolean(own?.reminder?.trim() || own?.urgency?.trim());
   const stored = resolveTemplates(templates, isGeneral ? null : target);
   const [approval, setApproval] = useState(stored.approval);
   const [reminder, setReminder] = useState(stored.reminder);
+  const [urgency, setUrgency] = useState(stored.urgency);
   const [error, setError] = useState('');
 
   /* Trocar de cliente (ou recarregar do banco) mostra o texto que vale
@@ -41,25 +43,33 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
   useEffect(() => { setReminder(stored.reminder); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [target, stored.reminder]);
+  useEffect(() => { setUrgency(stored.urgency); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [target, stored.urgency]);
 
-  const dirty = approval !== stored.approval || reminder !== stored.reminder;
+  const dirty = approval !== stored.approval || reminder !== stored.reminder
+    || urgency !== stored.urgency;
   const targetName = isGeneral ? 'West Garden'
     : clients.find((c) => c.value === target)?.label ?? 'Cliente';
-  const example = { cliente: targetName, link: 'https://…/aprovar/exemplo', quantidade: 3 };
+  const example = {
+    cliente: targetName, link: 'https://…/aprovar/exemplo', quantidade: 3,
+    data: 'sexta, 26 de dezembro', hora: '18:00',
+    conteudos: '1. Post de Natal · 26 dez · 18:00',
+  };
 
   const submit = async () => {
-    if (!reminder.trim()) {
-      setError('O texto de lembrete precisa ter conteúdo — ou restaure o padrão.'); return;
+    if (!reminder.trim() || !urgency.trim()) {
+      setError('Os textos de lembrete e urgência precisam ter conteúdo — ou restaure o padrão.'); return;
     }
     setError('');
     if (isGeneral) {
-      await onSave({ ...templates, reminder: reminder.trim() });
+      await onSave({ ...templates, reminder: reminder.trim(), urgency: urgency.trim() });
     } else {
       await onSave({
         ...templates,
         byClient: {
           ...(templates.byClient ?? {}),
-          [target]: { ...(own ?? {}), reminder: reminder.trim() },
+          [target]: { ...(own ?? {}), reminder: reminder.trim(), urgency: urgency.trim() },
         },
       });
     }
@@ -76,7 +86,7 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
       <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <span className="auto-icon"><Icon name="message" size={20} /></span>
         <div className="grow">
-          <h2>Texto padrão — Lembrete</h2>
+          <h2>Textos padrão — Lembrete e Urgência</h2>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
             Digite do seu jeito e salve: fica guardado e vale em todos os
             aparelhos até você digitar outra coisa. Dá pra associar um texto
@@ -84,7 +94,10 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
             aquele cliente, o sistema usa o texto dele automaticamente;
             cliente sem texto próprio usa o <strong>Geral / padrão</strong>.
             Variáveis automáticas: <strong>{'{{cliente}}'}</strong>,{' '}
-            <strong>{'{{link}}'}</strong> e <strong>{'{{quantidade}}'}</strong>.
+            <strong>{'{{link}}'}</strong>, <strong>{'{{quantidade}}'}</strong>,{' '}
+            <strong>{'{{conteudos}}'}</strong> e, na Urgência,{' '}
+            <strong>{'{{data}}'}</strong> e <strong>{'{{hora}}'}</strong> do
+            conteúdo programado.
             Nada é enviado daqui — o texto só monta a
             mensagem que você copia para o WhatsApp.
           </p>
@@ -118,12 +131,20 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
           <textarea className="copybox" value={reminder} rows={7}
             onChange={(e) => setReminder(e.target.value)} />
         </label>
+        <label>{isGeneral ? 'Texto padrão de Urgência' : `Texto de Urgência — ${targetName}`}
+          <textarea className="copybox" value={urgency} rows={7}
+            onChange={(e) => setUrgency(e.target.value)} />
+          <span className="muted small">
+            Pra quando o conteúdo tem data e hora pra postar e o cliente
+            não se tocou: prazo concreto, sem perder a elegância.
+          </span>
+        </label>
         {error ? <p className="error" role="alert" style={{ margin: 0 }}>{error}</p> : null}
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <button type="button" className="button green" disabled={busy || !dirty}
             onClick={() => void submit()}>
             <Icon name="check" size={15} /> {busy ? 'Salvando…'
-              : isGeneral ? 'Salvar lembrete' : `Salvar lembrete de ${targetName}`}
+              : isGeneral ? 'Salvar textos' : `Salvar textos de ${targetName}`}
           </button>
           {!isGeneral && hasOwn ? (
             <button type="button" className="button ghost small" disabled={busy}
@@ -134,7 +155,8 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
           <button type="button" className="button ghost small" disabled={busy}
             onClick={() => {
               setApproval(DEFAULT_APPROVAL_TEMPLATE);
-              setReminder(DEFAULT_REMINDER_TEMPLATE); setError('');
+              setReminder(DEFAULT_REMINDER_TEMPLATE);
+              setUrgency(DEFAULT_URGENCY_TEMPLATE); setError('');
             }}>
             Restaurar padrão de fábrica
           </button>
@@ -148,6 +170,9 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
             <label>Lembrete
               <textarea className="copybox" readOnly
                 value={renderTemplate(reminder, example)} /></label>
+            <label>Urgência
+              <textarea className="copybox" readOnly
+                value={renderTemplate(urgency, example)} /></label>
           </div>
         </details>
       </div>

@@ -51,6 +51,8 @@ small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
 .button.green{background:var(--green);color:#fff;font-weight:800}
 .button.yellow{background:linear-gradient(180deg,#fde047,#facc15);color:#422006;border:1px solid #eab30866;font-weight:800}
 .button.yellow:hover{background:linear-gradient(180deg,#facc15,#eab308);opacity:1}
+.button.red{background:linear-gradient(180deg,#ef4444,#dc2626);color:#fff;border:1px solid #b91c1c66;font-weight:800}
+.button.red:hover{background:linear-gradient(180deg,#f87171,#ef4444);opacity:1}
 .button.pink{background:var(--pink);color:#fff;font-weight:800}
 .button.danger{background:var(--surface);color:var(--red);border:1px solid var(--border);font-weight:600}
 .button.danger:hover{background:#dc262614;opacity:1}

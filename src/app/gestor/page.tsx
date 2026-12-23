@@ -2459,6 +2459,27 @@ export default function GestorPage() {
     return renderTemplate(resolveTemplates(messageTemplates, client.id).reminder,
       { cliente: client.name, quantidade: waiting, link });
   }
+  /* Urgência (Gabriel, 23/12): prazo concreto do conteúdo programado —
+     data/hora do post aguardando mais próximo, quando houver. Só copia,
+     nada envia sozinho. */
+  function urgencyText(client: Client, link?: string, onlyIds?: string[]): string {
+    const waiting = sortPosts(posts.filter((p) => p.client_id === client.id
+      && p.status === 'Aguardando Aprovação'
+      && (!onlyIds || onlyIds.includes(p.id))));
+    const dated = waiting.filter((p) => p.scheduled_at)
+      .sort((a, b) => String(a.scheduled_at).localeCompare(String(b.scheduled_at)));
+    const next = dated[0];
+    const when = next?.scheduled_at ? new Date(next.scheduled_at) : null;
+    return renderTemplate(resolveTemplates(messageTemplates, client.id).urgency, {
+      cliente: client.name, quantidade: waiting.length, link,
+      data: when ? new Intl.DateTimeFormat('pt-BR',
+        { weekday: 'long', day: 'numeric', month: 'long' }).format(when) : 'a data combinada',
+      hora: when ? when.toLocaleTimeString('pt-BR',
+        { hour: '2-digit', minute: '2-digit' }) : 'o horário combinado',
+      conteudos: waiting.map((p, i) =>
+        `${i + 1}. ${p.title} · ${formatDate(p.scheduled_at)}`).join('\n'),
+    });
+  }
 
   /** Card de post na linha do interno: ponto do cliente, chip rede·formato,
    *  comentário do cliente, barra de checklist na cor da etapa. */
@@ -3992,6 +4013,10 @@ export default function GestorPage() {
                         onClick={() => copyText(reminderText(c), 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
                         Lembrete
                       </button>
+                      <button type="button" className="button red small"
+                        onClick={() => copyText(urgencyText(c), 'Texto de urgência copiado! É só colar no WhatsApp.')}>
+                        Urgência
+                      </button>
                       {activeLink ? (
                         <button type="button" className="button danger small" disabled={busy} onClick={() => {
                           if (window.confirm(`Revogar o link ativo de ${c.name}? O cliente não conseguirá mais abrir.`)) {
@@ -4289,6 +4314,11 @@ export default function GestorPage() {
                             <button type="button" className="button yellow small"
                               onClick={() => copyText(reminderText(client), 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
                               Lembrete</button>
+                          ) : null}
+                          {client ? (
+                            <button type="button" className="button red small"
+                              onClick={() => copyText(urgencyText(client, undefined, ids ?? undefined), 'Texto de urgência copiado! É só colar no WhatsApp.')}>
+                              Urgência</button>
                           ) : null}
                           {st === 'Ativo' ? (
                             <button type="button" className="button danger small" disabled={busy} onClick={() => {
@@ -5882,6 +5912,7 @@ export default function GestorPage() {
           resolveTemplates(messageTemplates, client.id).approval,
           { cliente: client.name, quantidade: pending.length, link: url });
         const reminderMessage = reminderText(client, url);
+        const urgencyMessage = urgencyText(client, url, selectedIds);
         return (
           <Modal wide title={`Link de Aprovação — ${client.name}`}
             subtitle="Link novo gerado — o anterior foi revogado. Vale por 30 dias."
@@ -5936,6 +5967,9 @@ export default function GestorPage() {
                 <button className="button yellow" style={{ borderRadius: 16, padding: '14px 12px' }}
                   onClick={() => copyText(reminderMessage, 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
                   Copiar texto de Lembrete</button>
+                <button className="button red" style={{ borderRadius: 16, padding: '14px 12px' }}
+                  onClick={() => copyText(urgencyMessage, 'Texto de urgência copiado! É só colar no WhatsApp.')}>
+                  Copiar texto de Urgência</button>
                 <a className="button" href={url} target="_blank" rel="noreferrer"
                   style={{ borderRadius: 16, padding: '14px 12px', background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)' }}>
                   Abrir como cliente</a>
@@ -5950,6 +5984,8 @@ export default function GestorPage() {
                     <textarea className="copybox" readOnly value={whatsappMessage} /></label>
                   <label>Texto de Lembrete
                     <textarea className="copybox" readOnly value={reminderMessage} /></label>
+                  <label>Texto de Urgência
+                    <textarea className="copybox" readOnly value={urgencyMessage} /></label>
                 </div>
               </details>
             </div>
