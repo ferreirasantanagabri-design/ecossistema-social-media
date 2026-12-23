@@ -3897,7 +3897,7 @@ export default function GestorPage() {
                       <button type="button" className="green-pill" disabled={busy} onClick={() => openLinkModal(c)}>
                         {c.name} · {waiting} aguardando{activeLink ? ' · link ativo' : ''}
                       </button>
-                      <button type="button" className="button ghost small"
+                      <button type="button" className="button yellow small"
                         onClick={() => copyText(reminderText(c), 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
                         Lembrete
                       </button>
@@ -5675,7 +5675,7 @@ export default function GestorPage() {
                 <button className="button green" style={{ borderRadius: 16, padding: '14px 12px' }}
                   onClick={() => copyText(whatsappMessage, 'Mensagem pronta copiada! É só colar no WhatsApp.')}>
                   Copiar mensagem pronta para WhatsApp</button>
-                <button className="button ghost" style={{ borderRadius: 16, padding: '14px 12px' }}
+                <button className="button yellow" style={{ borderRadius: 16, padding: '14px 12px' }}
                   onClick={() => copyText(reminderMessage, 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
                   Copiar texto de Lembrete</button>
                 <a className="button" href={url} target="_blank" rel="noreferrer"
