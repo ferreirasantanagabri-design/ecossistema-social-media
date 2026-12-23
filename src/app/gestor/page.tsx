@@ -10,6 +10,7 @@ import {
   type WorkspaceData,
 } from '@/services/data';
 import PostPreview, { formatDate } from '@/components/PostPreview';
+import CanvaThumb from '@/components/CanvaThumb';
 import ImageUpload from '@/components/ImageUpload';
 import LogoField from '@/components/LogoField';
 import ClientLogo from '@/components/ClientLogo';
@@ -77,7 +78,7 @@ import {
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
-type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'postagens' | 'roteiros' | 'senhas' | 'cofre' | 'metricas' | 'contratos' | 'orcamentos' | 'configuracoes';
+type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'postagens' | 'roteiros' | 'senhas' | 'cofre' | 'metricas' | 'documentos' | 'configuracoes';
 type PlanMode = 'calendario' | 'kanban' | 'lista' | 'destrinchados';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
@@ -88,7 +89,9 @@ const NAV: Array<[View, string, string]> = [
   /* Cofre Criativo fora da interface por enquanto (Gabriel, 2026-12-22):
      dados e seção preservados, só some dos menus — reversível. */
   ['metricas', 'chart', 'Métricas & Relatórios'],
-  ['contratos', 'signature', 'Contratos'], ['orcamentos', 'calculator', 'Orçamentos'],
+  /* Contratos e Orçamentos unificados (Gabriel, 2026-12-23): menu único
+     com subseção interna pra cada um. */
+  ['documentos', 'signature', 'Contratos e Orçamentos'],
 ];
 const NAV_ORDER_KEY = 'ecossistema-nav-order-v1';
 const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
@@ -96,7 +99,7 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
    o restante fica no menu Mais. Ordem própria do mobile, independente da
    sidebar do desktop. */
 const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
-  'postagens', 'clientes', 'roteiros', 'senhas', 'metricas', 'contratos', 'orcamentos'];
+  'postagens', 'clientes', 'roteiros', 'senhas', 'metricas', 'documentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'captacoes', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -105,10 +108,18 @@ const DASH_LABELS: Record<string, string> = {
   saude: 'Saúde dos clientes', proximos: 'Próximos conteúdos', atividade: 'Atividade recente',
 };
 const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
+/* Ordens salvas de antes da unificação trazem 'contratos'/'orcamentos':
+   viram o menu único 'documentos' na posição do primeiro dos dois,
+   sem duplicar e sem quebrar o resto da ordem. */
+function migrateSavedNavOrder(saved: unknown, defaults: View[]): View[] {
+  if (!Array.isArray(saved)) return [];
+  const mapped = saved.map((v) => (v === 'contratos' || v === 'orcamentos' ? 'documentos' : v));
+  return [...new Set(mapped)].filter((v): v is View => defaults.includes(v as View));
+}
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
   aprovacoes: 'Aprovar', postagens: 'Postar', metricas: 'Métricas',
-  roteiros: 'Roteiros', senhas: 'Senhas', contratos: 'Contratos', orcamentos: 'Orçamentos',
+  roteiros: 'Roteiros', senhas: 'Senhas', documentos: 'Docs',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
 /* Cores de etapa e semânticas idênticas às do Ecossistema interno. */
@@ -967,6 +978,8 @@ export default function GestorPage() {
   const [pendingTarget, setPendingTarget] = useState('');
   /* Dia destrinchado no banner do calendário: null = hoje (vigente). */
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  /* Subseção interna de Contratos e Orçamentos. */
+  const [docKind, setDocKind] = useState<DocKind>('contrato');
   const [postagensFilter, setPostagensFilter] = useState<'Todos' | 'Aprovado' | 'Agendado' | 'Publicado'>('Todos');
   const [postagensSearch, setPostagensSearch] = useState('');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
@@ -1039,7 +1052,7 @@ export default function GestorPage() {
     try {
       const savedOrder = JSON.parse(window.localStorage.getItem(NAV_ORDER_KEY) ?? '[]');
       if (Array.isArray(savedOrder)) {
-        const valid = savedOrder.filter((v): v is View => DEFAULT_NAV_ORDER.includes(v));
+        const valid = migrateSavedNavOrder(savedOrder, DEFAULT_NAV_ORDER);
         if (valid.length) {
           const merged = [...valid];
           DEFAULT_NAV_ORDER.forEach((value, index) => {
@@ -1055,7 +1068,7 @@ export default function GestorPage() {
     try {
       const savedMobile = JSON.parse(window.localStorage.getItem(MOBILE_NAV_KEY) ?? '[]');
       if (Array.isArray(savedMobile) && savedMobile.length) {
-        const valid = savedMobile.filter((v): v is View => DEFAULT_MOBILE_NAV.includes(v));
+        const valid = migrateSavedNavOrder(savedMobile, DEFAULT_MOBILE_NAV);
         const merged = [...valid];
         DEFAULT_MOBILE_NAV.forEach((value, index) => {
           if (merged.includes(value)) return;
@@ -1069,7 +1082,7 @@ export default function GestorPage() {
            na ordem salva da sidebar, se houver). */
         const savedDesktop = JSON.parse(window.localStorage.getItem(NAV_ORDER_KEY) ?? '[]');
         const base = Array.isArray(savedDesktop) && savedDesktop.length
-          ? savedDesktop.filter((v): v is View => DEFAULT_NAV_ORDER.includes(v))
+          ? migrateSavedNavOrder(savedDesktop, DEFAULT_NAV_ORDER)
           : DEFAULT_NAV_ORDER;
         const mainSet = DEFAULT_MOBILE_NAV.slice(0, 4);
         setMobileNavOrder([
@@ -1591,12 +1604,19 @@ export default function GestorPage() {
     const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
     const params = new URLSearchParams(query);
     const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
-      'aprovacoes', 'roteiros', 'senhas', 'metricas', 'contratos', 'orcamentos', 'configuracoes'];
+      'aprovacoes', 'roteiros', 'senhas', 'metricas', 'documentos', 'configuracoes'];
     /* Link antigo de Automações cai em Configurações, onde ela mora agora;
        Cofre Criativo saiu da interface por enquanto: cai no Início. */
-    const targetView = params.get('view') === 'automacoes'
+    /* Rotas antigas de Contratos/Orçamentos caem na subseção certa do
+       menu unificado; view=documentos&doc=orcamento também. */
+    const rawView = params.get('view');
+    if (rawView === 'contratos') setDocKind('contrato');
+    else if (rawView === 'orcamentos' || params.get('doc') === 'orcamento') setDocKind('orcamento');
+    else if (params.get('doc') === 'contrato') setDocKind('contrato');
+    const targetView = rawView === 'automacoes'
       ? 'configuracoes'
-      : params.get('view') === 'cofre' ? 'dashboard' : params.get('view');
+      : rawView === 'cofre' ? 'dashboard'
+        : rawView === 'contratos' || rawView === 'orcamentos' ? 'documentos' : rawView;
     const clientId = params.get('client');
     const postId = params.get('post');
     const nextView = validViews.includes(targetView as View)
@@ -3775,6 +3795,9 @@ export default function GestorPage() {
                                   {media.kind === 'images' && media.urls[0] ? (
                                     // eslint-disable-next-line @next/next/no-img-element
                                     <img className="day-thumb" src={media.urls[0]} alt="" loading="lazy" />
+                                  ) : media.kind === 'canva' && media.canvaUrl ? (
+                                    <CanvaThumb url={media.canvaUrl} variant="day"
+                                      color={client?.color ?? '#11114e'} />
                                   ) : (
                                     <span className="day-thumb tile"
                                       style={{ background: client?.color ?? '#11114e' }}>
@@ -4072,6 +4095,9 @@ export default function GestorPage() {
                           {media.kind === 'images' && media.urls[0] ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={media.urls[0]} alt="" loading="lazy" />
+                          ) : media.kind === 'canva' && media.canvaUrl ? (
+                            <CanvaThumb url={media.canvaUrl} variant="postagem"
+                              color={client?.color ?? '#11114e'} />
                           ) : (
                             <span className="postagem-thumb-tile"
                               style={{ background: client?.color ?? '#11114e' }}>
@@ -4423,10 +4449,20 @@ export default function GestorPage() {
             }} />
         )}
 
-        {(view === 'contratos' || view === 'orcamentos') && (() => {
-          const kind: DocKind = view === 'contratos' ? 'contrato' : 'orcamento';
+        {view === 'documentos' && (() => {
+          const kind: DocKind = docKind;
           return (
-            <DocumentsSection key={kind} kind={kind} clients={clients}
+            <>
+            <div style={{ marginBottom: 16 }}>
+              <Segmented value={kind} onChange={setDocKind}
+                ariaLabel="Contratos e Orçamentos"
+                options={[['contrato', 'signature',
+                  `Contratos (${scopedDocuments('contrato').length})`],
+                  ['orcamento', 'calculator',
+                  `Orçamentos (${scopedDocuments('orcamento').length})`]]} />
+            </div>
+            <DocumentsSection key={kind} kind={kind}
+              clients={clients}
               focusClient={focusClient} documents={scopedDocuments(kind)}
               template={docTemplates[kind]} busy={busy}
               notify={(text) => { setMessage(text); setError(''); }}
@@ -4459,6 +4495,7 @@ export default function GestorPage() {
                   return false;
                 } finally { setBusy(false); }
               }} />
+            </>
           );
         })()}
 

@@ -1,3 +1,16 @@
+> **Contratos e Orçamentos unificados + miniatura real do Canva
+> (23/12/2026):** menu único "Contratos e Orçamentos" (reordenável no
+> desktop, configurável no mobile; ordens salvas com os itens antigos
+> migram sem quebrar) com subseções internas Contratos | Orçamentos —
+> CRUD, modelo personalizável, imprimir/PDF/compartilhar e ícones
+> diferenciados intactos, dados existentes preservados; rotas antigas
+> `?view=contratos`/`?view=orcamentos` caem na subseção certa. Nas
+> listas (Postagens e banner do dia do Planejamento), a miniatura de
+> post com link Canva mostra a arte real da primeira página
+> pré-carregada (thumbnail oficial via oEmbed, lazy ao aproximar da
+> tela, sem iframe na lista — mobile anti-crash intacto); placeholder
+> só enquanto carrega ou sem link. Preview continua igual.
+>
 > **Textos padrão editáveis (22/12/2026):** em Configurações →
 > "Textos padrão — aprovação e cobrança", Gabriel digita o texto de
 > aprovação e o de cobrança/lembrete e salva — permanece no banco

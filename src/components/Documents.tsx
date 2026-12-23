@@ -337,9 +337,9 @@ export default function DocumentsSection({
     <section className="reveal" key={kind}>
       <div className="section-head">
         <div>
-          <h1>{plural}</h1>
+          <h1>Contratos e Orçamentos</h1>
           <p>
-            {focusClient ? `Documentos de ${focusClient.name}` : 'Documentos de todos os clientes'}
+            {focusClient ? `${plural} de ${focusClient.name}` : `${plural} de todos os clientes`}
             {' · '}{documents.length} {documents.length === 1 ? 'documento' : 'documentos'}
             {documents.length ? ` · ${formatBRL(totalOpen)} em aberto/ativo` : ''}
             {' · '}prontos pra imprimir, salvar em PDF e passar adiante.

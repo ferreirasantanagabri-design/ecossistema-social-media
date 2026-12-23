@@ -56,7 +56,7 @@ async function fetchPageCount(link: CanvaLink): Promise<number | null> {
  * 1080×1350, 1080×1920). É o que faz o preview se adaptar ao
  * dimensionamento da arte em vez de forçar a proporção do formato.
  */
-async function fetchDesignSize(link: CanvaLink): Promise<{ width: number; height: number } | null> {
+async function fetchDesignSize(link: CanvaLink): Promise<{ width: number; height: number; thumbnail: string | null } | null> {
   if (!link.designId) return null;
   try {
     const view = canvaViewUrl(link.designId, link.token);
@@ -69,13 +69,27 @@ async function fetchDesignSize(link: CanvaLink): Promise<{ width: number; height
       },
     );
     if (!response.ok) return null;
-    const data = await response.json() as { width?: unknown; height?: unknown };
+    const data = await response.json() as {
+      width?: unknown; height?: unknown; thumbnail_url?: unknown;
+    };
     const width = Number(data.width);
     const height = Number(data.height);
     if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
     const ratio = width / height;
     if (width < 50 || height < 50 || ratio < 0.2 || ratio > 5) return null;
-    return { width: Math.round(width), height: Math.round(height) };
+    /* Miniatura oficial da primeira página (listas do gestor):
+       só aceita host do próprio Canva. */
+    let thumbnail: string | null = null;
+    if (typeof data.thumbnail_url === 'string') {
+      try {
+        const t = new URL(data.thumbnail_url);
+        if (t.protocol === 'https:'
+          && (t.hostname === 'canva.com' || t.hostname.endsWith('.canva.com'))) {
+          thumbnail = t.toString();
+        }
+      } catch { /* thumbnail ilegível: segue sem */ }
+    }
+    return { width: Math.round(width), height: Math.round(height), thumbnail };
   } catch { return null; }
 }
 
@@ -88,7 +102,7 @@ async function success(link: CanvaLink, withPages = false, withMeta = false) {
   return NextResponse.json(
     {
       ...(pages ? { pages } : {}),
-      ...(size ? { width: size.width, height: size.height } : {}),
+      ...(size ? { width: size.width, height: size.height, ...(size.thumbnail ? { thumbnail: size.thumbnail } : {}) } : {}),
       designId: link.designId,
       token: link.token,
       embedUrl: canvaEmbedUrl(link.designId, 1, link.token).replace(/#\d+$/, ''),
