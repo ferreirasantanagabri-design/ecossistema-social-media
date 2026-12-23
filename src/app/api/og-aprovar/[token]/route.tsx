@@ -3,7 +3,6 @@ import sharp from 'sharp';
 import { approvalClientIdentity } from '@/lib/approvalClient';
 import { fetchPublicImage } from '@/lib/publicImage';
 import { cleanLogoPixels } from '@/lib/logoClean';
-import { dominantLogoColor } from '@/lib/ogLogoBg';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -126,7 +125,7 @@ function extractEmbeddedRaster(svgText: string): { src: string; type: string; by
    logo original, nunca quebra a prévia. */
 /* Cantos opacos neutros conectados à borda (Big, 23/12 11:47: logo
    circular extraída do SVG é um QUADRADO de cantos PRETOS opacos;
-   o fundo vivo #c7090c foi pintado e logado, mas a logo cobria o
+   o fundo foi pintado e logado, mas a logo cobria o
    tile inteiro e o print saiu com cantos pretos puros). Flood fill
    da borda só por pixel parecido com a cor do canto e neutro —
    para no anel colorido/claro da logo, desenho interno intacto. */
@@ -248,7 +247,7 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> },
 ) {
   const client = await approvalClientIdentity((await params).token);
-  let background = client?.logoBg ?? client?.color ?? '#11114e';
+  const background = client?.logoBg ?? client?.color ?? '#11114e';
   const name = client?.name ?? 'Portal de Aprovação';
 
   let logo: { src: string; natural: { w: number; h: number } | null; bytes: number } | null = null;
@@ -305,18 +304,10 @@ export async function GET(
   /* Respiro do card sempre: fundo (logoBg, senão cor do cliente)
      visível em volta da logo pra todo cliente, mesmo se o logoBg
      ainda não viajar no bundle (SQL cumulativo pendente). */
-  /* logoBg cadastrado ainda não viaja sem o SQL cumulativo e a cor
-     do cliente pode ser escura (Big: cantos pretos no print de
-     23/12 11:10, fundo vermelho do card ausente). Sem logoBg, o
-     fundo deriva da cor dominante da própria logo raster. */
-  let derivedBg: string | null = null;
-  if (!client?.logoBg && logo && !logo.src.startsWith('data:image/svg')) {
-    derivedBg = await dominantLogoColor(
-      Buffer.from(logo.src.split(',')[1] ?? '', 'base64'),
-    );
-    if (derivedBg) background = derivedBg;
-  }
-  console.info(`[og-aprovar] fundo logoBg=${client?.logoBg ?? 'ausente'} corCliente=${client?.color ?? 'ausente'} derivado=${derivedBg ?? 'nenhum'} usado=${background}`);
+  /* Hex cadastrado FIEL, sem levantar tom (Gabriel, 23/12: fundo da
+     Big é #780002 exato). logoBg manda; sem ele, a cor do cliente
+     exata — derivado vivo da logo saiu, clareava o fundo. */
+  console.info(`[og-aprovar] fundo logoBg=${client?.logoBg ?? 'ausente'} corCliente=${client?.color ?? 'ausente'} usado=${background}`);
   const foreground = textOn(background);
   const boxRatio = logo ? LOGO_BOX_RATIO_BG : LOGO_BOX_RATIO;
 

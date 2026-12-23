@@ -75,7 +75,7 @@ export async function generateApprovalLink(
      WhatsApp bate no cache do CDN e nasce rápida, igual à West
      Garden. Falha no aquecimento não bloqueia o link. */
   try {
-    const warm = await fetch(`${base}/api/og-aprovar/${encodeURIComponent(token)}?v=11`, {
+    const warm = await fetch(`${base}/api/og-aprovar/${encodeURIComponent(token)}?v=12`, {
       signal: AbortSignal.timeout(10000),
     });
     await warm.arrayBuffer();
