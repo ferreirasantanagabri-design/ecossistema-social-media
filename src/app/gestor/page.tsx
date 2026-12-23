@@ -283,7 +283,7 @@ function useSlidingIndicator(
 
 function Segmented<T extends string>({ value, onChange, options, ariaLabel, secondary }: {
   value: T; onChange: (value: T) => void;
-  options: Array<[T, string | null, string]>; ariaLabel: string; secondary?: boolean;
+  options: Array<[T, string | null, string, number?]>; ariaLabel: string; secondary?: boolean;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const indicator = useSlidingIndicator(ref, 'button.active', [value]);
@@ -294,10 +294,11 @@ function Segmented<T extends string>({ value, onChange, options, ariaLabel, seco
           className={`segmented-indicator${indicator.animate ? ' animate' : ''}`}
           style={{ ...indicator.style, opacity: indicator.visible ? 1 : 0 }} />
       ) : null}
-      {options.map(([optionValue, icon, label]) => (
+      {options.map(([optionValue, icon, label, badge]) => (
         <button key={optionValue} type="button" role="tab" aria-selected={value === optionValue}
           className={value === optionValue ? 'active' : ''} onClick={() => onChange(optionValue)}>
           {icon ? <Icon name={icon} size={16} /> : null} {label}
+          {badge !== undefined ? <span className="count-badge">{badge}</span> : null}
         </button>
       ))}
     </div>
@@ -3520,7 +3521,7 @@ export default function GestorPage() {
                   return (
                     <button key={c.id} type="button" className="green-pill" disabled={busy}
                       onClick={() => openLinkModal(c)}>
-                      {c.name}{waiting ? ` (${waiting})` : ''}
+                      {c.name}{waiting ? <span className="count-badge">{waiting}</span> : null}
                     </button>
                   );
                 })}
@@ -3890,7 +3891,7 @@ export default function GestorPage() {
             <div style={{ marginBottom: 16 }}>
               <Segmented value={view} onChange={(v) => setView(v)} ariaLabel="Área de posts"
                 options={[['postagens', 'send', 'Postagens'],
-                  ['aprovacoes', 'clipboard', `Aprovação${approvalCount ? ` (${approvalCount})` : ''}`]]} />
+                  ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined]]} />
             </div>
             {!focusClient && clients.length > 0 ? (
               <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -4099,15 +4100,15 @@ export default function GestorPage() {
               <div style={{ marginBottom: 16 }}>
                   <Segmented value={view} onChange={(v) => setView(v)} ariaLabel="Área de posts"
                   options={[['postagens', 'send', 'Postagens'],
-                    ['aprovacoes', 'clipboard', `Aprovação${approvalCount ? ` (${approvalCount})` : ''}`]]} />
+                    ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined]]} />
                 </div>
               <div className="row postagens-tools">
                 <Segmented value={postagensFilter} onChange={setPostagensFilter}
                   ariaLabel="Filtrar postagens por status"
-                  options={[['Todos', null, `Todos (${ready.length})`],
-                    ['Aprovado', null, `Aprovado (${countOf('Aprovado')})`],
-                    ['Agendado', null, `Agendado (${countOf('Agendado')})`],
-                    ['Publicado', null, `Publicado (${countOf('Publicado')})`]]} />
+                  options={[['Todos', null, 'Todos', ready.length],
+                    ['Aprovado', null, 'Aprovado', countOf('Aprovado')],
+                    ['Agendado', null, 'Agendado', countOf('Agendado')],
+                    ['Publicado', null, 'Publicado', countOf('Publicado')]]} />
                 <label className="postagens-search">
                   <Icon name="search" size={16} />
                   <input value={postagensSearch} placeholder="Buscar título, legenda, cliente…"
@@ -4468,9 +4469,9 @@ export default function GestorPage() {
               <Segmented value={kind} onChange={setDocKind}
                 ariaLabel="Contratos e Orçamentos"
                 options={[['contrato', 'signature',
-                  `Contratos (${scopedDocuments('contrato').length})`],
+                  'Contratos', scopedDocuments('contrato').length],
                   ['orcamento', 'calculator',
-                  `Orçamentos (${scopedDocuments('orcamento').length})`]]} />
+                  'Orçamentos', scopedDocuments('orcamento').length]]} />
             </div>
             <DocumentsSection key={kind} kind={kind}
               clients={clients}
