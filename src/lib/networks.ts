@@ -33,6 +33,8 @@ export const NETWORK_ICON: Record<string, string> = {
   YouTube: 'youtube',
   'Shorts (YouTube)': 'shorts',
   Facebook: 'facebook',
+  Google: 'google',
+  Gmail: 'gmail',
 };
 
 export function networkIcon(network: string): string {

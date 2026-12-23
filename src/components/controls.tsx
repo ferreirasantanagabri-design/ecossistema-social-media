@@ -95,6 +95,9 @@ function usePanelExit(open: boolean) {
 /** Logo do cliente sem moldura (transparência preservada) ou iniciais coloridas. */
 function OptionAvatar({ option, small = false }: { option: ControlOption; small?: boolean }) {
   if (!option.logoUrl && !option.avatarText) {
+    /* Ícone da rede ao lado do nome (Gabriel, 23/12), igual ao seletor
+       de criar post — vale fechado e na lista, em todo seletor de rede. */
+    if (option.icon) return <Icon name={option.icon} size={small ? 16 : 17} />;
     return option.color ? <i className="control-dot" style={{ background: option.color }} /> : null;
   }
   return (

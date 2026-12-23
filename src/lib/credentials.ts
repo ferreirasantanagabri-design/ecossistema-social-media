@@ -13,7 +13,7 @@ const CREDENTIAL_PREFIX = '__ECOSSISTEMA_ACESSO_V1__:';
 
 export const ACCESS_NETWORKS = [
   'Instagram', 'TikTok', 'LinkedIn', 'YouTube', 'Shorts (YouTube)',
-  'Facebook', 'E-mail', 'Outro',
+  'Facebook', 'Google', 'Gmail', 'E-mail', 'Outro',
 ] as const;
 export type AccessNetwork = (typeof ACCESS_NETWORKS)[number];
 
