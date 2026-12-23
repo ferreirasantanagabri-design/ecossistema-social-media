@@ -51,8 +51,13 @@ const PATHS: Record<string, React.ReactNode> = {
   youtube: (<><rect x="2.5" y="6" width="19" height="12" rx="3.5" /><path d="M10.5 9.8v4.4l4-2.2z" fill="currentColor" stroke="none" /></>),
   facebook: (<path d="M14.5 21v-7h2.6l.5-3.2h-3.1V8.6c0-.9.4-1.6 1.7-1.6h1.6V4.2c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4v2.7H8.7V14h2.7v7" />),
   shorts: (<><rect x="7" y="2.5" width="10" height="19" rx="5" /><path d="M10.6 9.4v5.2l4.4-2.6z" fill="currentColor" stroke="none" /></>),
-  google: (<><path d="M20.6 12.3c0-.9-.1-1.7-.3-2.4H12v4.5h4.8a4.1 4.1 0 0 1-1.8 2.7" /><path d="M20.3 9.9A8.6 8.6 0 1 0 12 20.6c2.3 0 4.3-.8 5.7-2.1" /></>),
-  gmail: (<><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="M3.5 7.5L12 13l8.5-5.5M6 18.5v-8M18 18.5v-8" /></>),
+  /* G oficial do Google, colorido e reconhecível (Google / Gmail) */
+  google: (<>
+    <path fill="#4285F4" stroke="none" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+    <path fill="#34A853" stroke="none" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09A11.99 11.99 0 0 0 12 24z" />
+    <path fill="#FBBC05" stroke="none" d="M5.27 14.29A7.2 7.2 0 0 1 4.89 12c0-.8.14-1.57.38-2.29V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.09z" />
+    <path fill="#EA4335" stroke="none" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42A11.98 11.98 0 0 0 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z" />
+  </>),
   globe: (<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>),
   bookmark: (<path d="M6 3.5h12V21l-6-4.2L6 21z" />),
   share: (<><circle cx="6" cy="12" r="2.6" /><circle cx="17.5" cy="5.5" r="2.6" /><circle cx="17.5" cy="18.5" r="2.6" /><path d="M8.3 10.8l6.9-4M8.3 13.2l6.9 4" /></>),

@@ -33,8 +33,10 @@ export const NETWORK_ICON: Record<string, string> = {
   YouTube: 'youtube',
   'Shorts (YouTube)': 'shorts',
   Facebook: 'facebook',
+  'Google / Gmail': 'google',
+  /* nomes antigos de acesso, lidos como o unificado */
   Google: 'google',
-  Gmail: 'gmail',
+  Gmail: 'google',
 };
 
 export function networkIcon(network: string): string {

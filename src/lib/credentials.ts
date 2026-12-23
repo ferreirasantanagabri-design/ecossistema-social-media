@@ -13,9 +13,16 @@ const CREDENTIAL_PREFIX = '__ECOSSISTEMA_ACESSO_V1__:';
 
 export const ACCESS_NETWORKS = [
   'Instagram', 'TikTok', 'LinkedIn', 'YouTube', 'Shorts (YouTube)',
-  'Facebook', 'Google', 'Gmail', 'E-mail', 'Outro',
+  'Facebook', 'Google / Gmail', 'E-mail', 'Outro',
 ] as const;
 export type AccessNetwork = (typeof ACCESS_NETWORKS)[number];
+
+/** Google e Gmail são um acesso só: registros antigos com qualquer um
+ *  dos dois nomes são lidos (e regravados ao salvar) como o unificado,
+ *  sem perder nenhum dado do acesso. */
+export function normalizeAccessNetwork(network: string): string {
+  return network === 'Google' || network === 'Gmail' ? 'Google / Gmail' : network;
+}
 
 export interface Credential {
   id?: string;
@@ -37,7 +44,9 @@ export function isCredentialAsset(asset: Pick<Asset, 'kind' | 'content'>): boole
 
 export function serializeCredential(credential: Credential): string {
   const { id: _id, updatedAt: _u, ...rest } = credential;
-  return CREDENTIAL_PREFIX + JSON.stringify(rest);
+  return CREDENTIAL_PREFIX + JSON.stringify({
+    ...rest, network: normalizeAccessNetwork(rest.network),
+  });
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -49,7 +58,7 @@ export function parseCredential(asset: Asset): Credential | null {
     return {
       id: asset.id,
       clientId: asset.client_id,
-      network: str(raw.network) || 'Outro',
+      network: normalizeAccessNetwork(str(raw.network) || 'Outro'),
       label: str(raw.label),
       login: str(raw.login),
       password: str(raw.password),
