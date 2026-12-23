@@ -1,3 +1,14 @@
+> **Prévia do link com a logo do cliente (23/12/2026):** ao colar o
+> link de aprovação no WhatsApp, a prévia (Open Graph) mostra a logo
+> daquele cliente — logo da área do cliente se houver, senão a
+> principal — composta no servidor em PNG 1200×630 na cor sólida do
+> cliente (ou na cor de fundo da logo, se escolhida), com nome do
+> cliente e "Portal de Aprovação"; SVG é rasterizado (WhatsApp não
+> aceita SVG). Título da prévia: "Portal de Aprovação · {cliente}".
+> Token inválido/sem logo cai numa prévia genérica, sem vazar dados.
+> O WhatsApp cacheia a prévia por URL: link novo nasce certo, link já
+> compartilhado pode manter a prévia antiga.
+>
 > **Contratos e Orçamentos unificados + miniatura real do Canva
 > (23/12/2026):** menu único "Contratos e Orçamentos" (reordenável no
 > desktop, configurável no mobile; ordens salvas com os itens antigos
