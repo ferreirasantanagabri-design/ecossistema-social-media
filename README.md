@@ -1166,3 +1166,12 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   Configurações/Sair lado a lado, Recolher à direita; recolhida sem
   Sair, centrada) e hero da Início sem botões — o versículo do dia
   ocupa o lugar deles (configuração mantida em Configurações).
+- 23/12/2026 (cofre do link): link de aprovação ativo dá pra acessar
+  e recopiar normalmente em Posts e Aprovação > Links — o token de
+  cada link novo fica guardado só na conta do gestor (assets kind
+  'CofreLink', RLS do dono; portal só lê Roteiro/Captação, nunca o
+  cofre; revogar/renovar apaga o token antigo). Copiar endereço,
+  mensagem, Lembrete/Urgência com o link e Abrir como cliente a
+  qualquer momento. Link gerado antes do cofre: gerar um novo uma
+  vez. Modal alto não corta mais o título (casca limitada à viewport,
+  rolagem interna).

@@ -22,6 +22,7 @@ import {
   CREDENTIAL_KIND, credentialTitle, isCredentialAsset, parseCredential,
   serializeCredential, type Credential,
 } from '@/lib/credentials';
+import { buildApprovalUrl, isLinkVaultAsset, parseLinkVault } from '@/lib/linkVault';
 import PlanningsSection from '@/components/Plannings';
 import {
   SCRIPT_KIND, emptyScript, isScriptAsset, isScriptFormat, newSection, parseScript, postScriptId,
@@ -1039,7 +1040,7 @@ export default function GestorPage() {
   const [captureModal, setCaptureModal] = useState<null | { capture?: Capture; date?: string; prefill?: Partial<Capture> }>(null);
   const [metricModal, setMetricModal] = useState<null | { metric?: Metric }>(null);
   const [autoModal, setAutoModal] = useState<null | { automation?: Automation }>(null);
-  const [linkModal, setLinkModal] = useState<null | { client: Client; url: string | null; selectedIds: string[] }>(null);
+  const [linkModal, setLinkModal] = useState<null | { client: Client; url: string | null; selectedIds: string[]; fresh?: boolean }>(null);
   const [linkSelect, setLinkSelect] = useState<null | { client: Client; selected: string[] }>(null);
   const [linkSelectError, setLinkSelectError] = useState('');
   const [previewPost, setPreviewPost] = useState<Post | null>(null);
@@ -1367,7 +1368,15 @@ export default function GestorPage() {
   /* Contratos/orçamentos e roteiros moram em assets mas não são do Cofre. */
   const scopedAssets = assets.filter((a) => !isDocumentAsset(a) && !isScriptAsset(a)
     && !isCaptureAsset(a) && !isPlanningAsset(a) && !isCredentialAsset(a)
+    && !isLinkVaultAsset(a)
     && (focusId === 'all' || a.client_id === focusId));
+  /* Cofre do token dos links ativos: só gestor autenticado lê (assets
+     com RLS do dono); portal nunca recebe. linkId -> endereço. */
+  const linkVaultUrlById = new Map(
+    assets.map(parseLinkVault)
+      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+      .map((entry) => [entry.linkId, buildApprovalUrl(entry.token)]),
+  );
   const allCaptures = sortCaptures(assets.map(parseCapture)
     .filter((capture): capture is Capture => Boolean(capture)));
   const scopedCaptures = allCaptures.filter(
@@ -2418,7 +2427,7 @@ export default function GestorPage() {
         client.id);
       await load();
       setLinkSelect(null);
-      setLinkModal({ client, url, selectedIds: selected });
+      setLinkModal({ client, url, selectedIds: selected, fresh: true });
     } catch (err) {
       setLinkSelectError(err instanceof Error ? err.message : 'Não foi possível gerar o link.');
     } finally { setBusy(false); }
@@ -4190,10 +4199,10 @@ export default function GestorPage() {
         )}
         {view === 'links' && (() => {
           /* Gestão de links (Gabriel, 23/12): SÓ os ativos — nada de
-             histórico de expirados/revogados. Revogar um a um e gerar
-             novo. Limite honesto: no banco só fica o hash do token, então
-             link antigo NÃO pode ser recopiado — copiar link/mensagem é
-             no modal do link novo gerado. */
+             histórico de expirados/revogados. Link ativo é pra acessar
+             e recopiar normalmente: o token fica no cofre do gestor
+             (assets RLS do dono, nunca portal/log). Link gerado antes
+             do cofre não tem token guardado — gerar novo uma vez. */
           const now = Date.now();
           const isActive = (l: Record<string, unknown>) => !l.revoked_at
             && !(l.expires_at && new Date(String(l.expires_at)).getTime() <= now);
@@ -4230,9 +4239,9 @@ export default function GestorPage() {
                     onChange={(e) => setLinksSearch(e.target.value)} />
                 </label>
               </div>
-              <div className="approval-rule" style={{ marginBottom: 16 }}>
-                <strong>Por segurança, link antigo não pode ser recopiado.</strong>
-                <span className="muted">No banco fica só o código protegido (hash) do link, nunca o endereço em si. Pra copiar link ou mensagem, gere um novo — ele revoga o anterior do cliente na hora.</span>
+              <div className="approval-rule ok" style={{ marginBottom: 16 }}>
+                <strong>Link ativo dá pra acessar e recopiar normalmente.</strong>
+                <span className="muted">Clique num card pra abrir o menu do link: copiar endereço, mensagem, Lembrete e Urgência com o link, ou abrir como cliente. O endereço fica guardado só na sua conta de gestor. Link gerado antes disso: gere um novo uma vez e daí em diante recopiar sempre.</span>
               </div>
               {list.length === 0 ? (
                 <div className="empty reveal">
@@ -4253,12 +4262,14 @@ export default function GestorPage() {
                     const daysLeft = l.expires_at
                       ? Math.ceil((new Date(String(l.expires_at)).getTime() - now) / 86400000) : null;
                     const meta = client ? parseClientMeta(client.notes) : null;
+                    const vaultUrl = linkVaultUrlById.get(String(l.id)) ?? null;
+                    const openCard = () => { if (client) setLinkModal({ client, url: vaultUrl, selectedIds: ids ?? posts.filter((pp) => pp.client_id === client.id && pp.status === 'Aguardando Aprovação').map((pp) => pp.id) }); };
                     return (
                       <article key={String(l.id)} className="card" style={{ display: 'grid', gap: 10, cursor: client ? 'pointer' : undefined }}
                         role={client ? 'button' : undefined} tabIndex={client ? 0 : undefined}
                         aria-label={client ? `Abrir Link de Aprovação de ${client.name}` : undefined}
-                        onClick={() => { if (client) setLinkModal({ client, url: null, selectedIds: ids ?? posts.filter((pp) => pp.client_id === client.id && pp.status === 'Aguardando Aprovação').map((pp) => pp.id) }); }}
-                        onKeyDown={(e) => { if (client && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setLinkModal({ client, url: null, selectedIds: ids ?? posts.filter((pp) => pp.client_id === client.id && pp.status === 'Aguardando Aprovação').map((pp) => pp.id) }); } }}>
+                        onClick={openCard}
+                        onKeyDown={(e) => { if (client && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCard(); } }}>
                         <div className="row" style={{ flexWrap: 'wrap' }}>
                           <span className={`avatar small${meta?.logoUrl ? ' has-logo' : ''}`}
                             style={meta?.logoUrl ? undefined : { background: client?.color ?? '#11114e' }}>
@@ -4282,6 +4293,9 @@ export default function GestorPage() {
                           {l.last_used_at
                             ? <span>Último acesso do cliente <strong>{formatDate(String(l.last_used_at))}</strong></span>
                             : <span className="muted">Cliente ainda não acessou</span>}
+                          {vaultUrl
+                            ? <span className="muted">Endereço guardado no seu cofre — clique pra recopiar</span>
+                            : <span className="muted">Link de antes do cofre — gere um novo uma vez pra recopiar sempre</span>}
                         </div>
                         <div style={{ fontSize: 13.5 }}>
                           {selected === null
@@ -4299,17 +4313,17 @@ export default function GestorPage() {
                           ) : null}
                           {client ? (
                             <button type="button" className="button yellow small"
-                              onClick={() => copyText(reminderText(client), 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
+                              onClick={() => copyText(reminderText(client, vaultUrl ?? undefined), 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
                               Lembrete</button>
                           ) : null}
                           {client ? (
                             <button type="button" className="button red small"
-                              onClick={() => copyText(urgencyText(client, undefined, ids ?? undefined), 'Texto de urgência copiado! É só colar no WhatsApp.')}>
+                              onClick={() => copyText(urgencyText(client, vaultUrl ?? undefined, ids ?? undefined), 'Texto de urgência copiado! É só colar no WhatsApp.')}>
                               Urgência</button>
                           ) : null}
                           <button type="button" className="button danger small" disabled={busy} onClick={() => {
                             if (window.confirm(`Revogar este link de ${client?.name ?? 'cliente'}? O cliente não conseguirá mais abrir.`)) {
-                              run(async () => { await revokeApprovalLinkById(String(l.id)); }, 'Link revogado.');
+                              run(async () => { await revokeApprovalLinkById(String(l.id), String(l.client_id)); }, 'Link revogado.');
                             }
                           }}>Revogar este link</button>
                         </div>
@@ -5367,7 +5381,7 @@ export default function GestorPage() {
         const client = deleteClientTarget;
         const cascade: Array<[string, number]> = [
           ['post(s) do planejamento', posts.filter((p) => p.client_id === client.id).length],
-          ['ativo(s) / prompt(s) do cofre', assets.filter((a) => a.client_id === client.id && !isDocumentAsset(a) && !isScriptAsset(a) && !isCredentialAsset(a)).length],
+          ['ativo(s) / prompt(s) do cofre', assets.filter((a) => a.client_id === client.id && !isDocumentAsset(a) && !isScriptAsset(a) && !isCredentialAsset(a) && !isLinkVaultAsset(a)).length],
           ['contrato(s)', allDocuments.filter((d) => d.clientId === client.id && d.kind === 'contrato').length],
           ['orçamento(s)', allDocuments.filter((d) => d.clientId === client.id && d.kind === 'orcamento').length],
           ['registro(s) de métricas', metrics.filter((m) => m.client_id === client.id).length],
@@ -5891,7 +5905,7 @@ export default function GestorPage() {
       })()}
 
       {linkModal && (() => {
-        const { client, url, selectedIds } = linkModal;
+        const { client, url, selectedIds, fresh } = linkModal;
         const pending = posts.filter((p) => p.client_id === client.id && selectedIds.includes(p.id));
         const whatsappMessage = renderTemplate(
           resolveTemplates(messageTemplates, client.id).approval,
@@ -5900,7 +5914,7 @@ export default function GestorPage() {
         const urgencyMessage = urgencyText(client, url ?? undefined, selectedIds);
         return (
           <Modal wide title={`Link de Aprovação — ${client.name}`}
-            subtitle={url ? 'Link novo gerado — o anterior foi revogado. Vale por 30 dias.' : 'Link ativo deste cliente.'}
+            subtitle={fresh ? 'Link novo gerado — o anterior foi revogado. Vale por 30 dias.' : url ? 'Link ativo deste cliente — recopiar e abrir normalmente.' : 'Link ativo deste cliente.'}
             onClose={() => setLinkModal(null)}>
             <div className="form">
               <div className="client-card" style={{ boxShadow: 'none' }}>
@@ -5941,8 +5955,8 @@ export default function GestorPage() {
               </p>
               </>) : (
               <div className="approval-rule">
-                <strong>Este link está ativo, mas o endereço não pode ser recopiado.</strong>
-                <span className="muted">Por segurança, no banco fica só o código protegido (hash) do link. Os textos abaixo copiam sem o endereço — pra copiar a mensagem com link ou abrir como cliente, gere um novo (revoga este na hora).</span>
+                <strong>Este link é de antes do cofre do gestor.</strong>
+                <span className="muted">Ele continua ativo pro cliente, mas o endereço não ficou guardado. Gere um novo uma vez (revoga este na hora) e daí em diante dá pra recopiar, abrir como cliente e copiar os textos com o link sempre que precisar.</span>
                 <span className="row" style={{ marginTop: 8 }}>
                   <button type="button" className="button green small" disabled={busy}
                     onClick={() => openLinkModal(client, selectedIds)}>
@@ -5975,7 +5989,7 @@ export default function GestorPage() {
                 <button type="button" className="button" disabled={busy}
                   onClick={() => openLinkModal(client, selectedIds)}
                   style={{ borderRadius: 16, padding: '14px 12px', background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)' }}>
-                  Gerar novo pra abrir como cliente</button>
+                  Gerar novo uma vez</button>
                 )}
               </div>
               <details>

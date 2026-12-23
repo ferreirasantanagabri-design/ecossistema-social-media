@@ -2,6 +2,24 @@ import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { resolvePortalView, validLogoBg, type ApprovalBundle } from '@/types/domain';
 import { commentBodyWithPins, type AdjustmentPin } from '@/lib/pins';
 import { sortPosts } from '@/lib/postOrder';
+import { LINK_VAULT_KIND, parseLinkVault, serializeLinkVault } from '@/lib/linkVault';
+import type { Asset } from '@/types/domain';
+
+/** Apaga do cofre o token dos links revogados (best effort: link
+ *  revogado já não abre pelo hash; cofre limpo é higiene). Nunca loga
+ *  token. Sem linkId = todos os do cliente. */
+async function clearLinkVault(clientId: string, keepLinkId?: string): Promise<void> {
+  try {
+    const supabase = getSupabaseBrowser();
+    const { data } = await supabase.from('assets').select('*')
+      .eq('client_id', clientId).eq('kind', LINK_VAULT_KIND);
+    const stale = ((data ?? []) as Asset[])
+      .map(parseLinkVault)
+      .filter((entry) => entry && entry.linkId !== keepLinkId)
+      .map((entry) => entry!.assetId);
+    if (stale.length) await supabase.from('assets').delete().in('id', stale);
+  } catch { /* cofre órfão de link revogado não abre nada */ }
+}
 
 function randomToken(): string {
   const bytes = new Uint8Array(32);
@@ -13,7 +31,10 @@ async function sha256Hex(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Gera um link novo e revoga os anteriores daquele cliente. O token puro nunca vai ao banco. */
+/** Gera um link novo e revoga os anteriores daquele cliente. Em
+ *  approval_links vai só o hash; o token puro fica no cofre do gestor
+ *  (assets kind 'CofreLink', RLS do dono) pra recopiar/abrir depois —
+ *  nunca no portal nem em log. Ver src/lib/linkVault.ts. */
 export async function generateApprovalLink(
   clientId: string, daysValid = 30, postIds?: string[],
 ): Promise<string> {
@@ -63,10 +84,24 @@ export async function generateApprovalLink(
     throw new Error(`O link gerado não foi confirmado no servidor (${verifyError}). `
       + 'Nada foi revogado — tente gerar de novo.');
   }
+  /* Guarda o token no cofre do gestor ANTES de revogar os anteriores:
+     se o cofre falhar, apaga o link novo e nada é revogado — link
+     entregue ao modal sempre pode ser recopiado depois em Links. */
+  const { error: vaultError } = await supabase.from('assets').insert({
+    owner_id: auth.user.id, client_id: clientId, kind: LINK_VAULT_KIND,
+    title: 'Link de aprovação (cofre do gestor)',
+    content: serializeLinkVault(inserted.id, token), url: null,
+  });
+  if (vaultError) {
+    await supabase.from('approval_links').delete().eq('id', inserted.id);
+    throw new Error('O link foi gerado, mas não deu pra guardar no cofre do gestor '
+      + 'pra recopiar depois. Nada foi revogado — tente gerar de novo.');
+  }
   const { error: revokeError } = await supabase.from('approval_links')
     .update({ revoked_at: new Date().toISOString() })
     .eq('client_id', clientId).is('revoked_at', null).neq('id', inserted.id);
   if (revokeError) throw revokeError;
+  await clearLinkVault(clientId, inserted.id);
   const base = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, '');
   /* Pré-aquece a imagem da prévia (OG) ANTES de entregar o link pra
      copiar: o render frio da logo raster da Big levou 3,2s em
@@ -173,11 +208,31 @@ export async function revokeApprovalLinks(clientId: string): Promise<void> {
   const { error } = await getSupabaseBrowser().from('approval_links')
     .update({ revoked_at: new Date().toISOString() }).eq('client_id', clientId).is('revoked_at', null);
   if (error) throw error;
+  await clearLinkVault(clientId);
 }
 
-/** Revoga UM link específico (gestão de links), sem tocar nos demais. */
-export async function revokeApprovalLinkById(id: string): Promise<void> {
-  const { error } = await getSupabaseBrowser().from('approval_links')
+/** Revoga UM link específico (gestão de links), sem tocar nos demais.
+ *  O token dele sai do cofre junto. */
+export async function revokeApprovalLinkById(id: string, clientId?: string): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  let owner = clientId;
+  if (!owner) {
+    const { data } = await supabase.from('approval_links')
+      .select('client_id').eq('id', id).maybeSingle();
+    owner = data?.client_id as string | undefined;
+  }
+  const { error } = await supabase.from('approval_links')
     .update({ revoked_at: new Date().toISOString() }).eq('id', id).is('revoked_at', null);
   if (error) throw error;
+  if (owner) {
+    try {
+      const { data } = await supabase.from('assets').select('*')
+        .eq('client_id', owner).eq('kind', LINK_VAULT_KIND);
+      const stale = ((data ?? []) as Asset[])
+        .map(parseLinkVault)
+        .filter((entry) => entry && entry.linkId === id)
+        .map((entry) => entry!.assetId);
+      if (stale.length) await supabase.from('assets').delete().in('id', stale);
+    } catch { /* link revogado não abre; cofre órfão é só higiene */ }
+  }
 }
