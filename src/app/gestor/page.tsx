@@ -993,7 +993,6 @@ export default function GestorPage() {
   const [postagensFilter, setPostagensFilter] = useState<'Todos' | 'Aprovado' | 'Agendado' | 'Publicado'>('Todos');
   const [postagensSearch, setPostagensSearch] = useState('');
   const [linksSearch, setLinksSearch] = useState('');
-  const [linksFilter, setLinksFilter] = useState<'Todos' | 'Ativos' | 'Expirados' | 'Revogados'>('Todos');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [dragOver, setDragOver] = useState('');
   const [landedId, setLandedId] = useState('');
@@ -1040,7 +1039,7 @@ export default function GestorPage() {
   const [captureModal, setCaptureModal] = useState<null | { capture?: Capture; date?: string; prefill?: Partial<Capture> }>(null);
   const [metricModal, setMetricModal] = useState<null | { metric?: Metric }>(null);
   const [autoModal, setAutoModal] = useState<null | { automation?: Automation }>(null);
-  const [linkModal, setLinkModal] = useState<null | { client: Client; url: string; selectedIds: string[] }>(null);
+  const [linkModal, setLinkModal] = useState<null | { client: Client; url: string | null; selectedIds: string[] }>(null);
   const [linkSelect, setLinkSelect] = useState<null | { client: Client; selected: string[] }>(null);
   const [linkSelectError, setLinkSelectError] = useState('');
   const [previewPost, setPreviewPost] = useState<Post | null>(null);
@@ -4190,37 +4189,29 @@ export default function GestorPage() {
           </section>
         )}
         {view === 'links' && (() => {
-          /* Gestão de links já criados (Gabriel, 23/12): listar ativos,
-             expirados e revogados por cliente, revogar um a um e gerar
+          /* Gestão de links (Gabriel, 23/12): SÓ os ativos — nada de
+             histórico de expirados/revogados. Revogar um a um e gerar
              novo. Limite honesto: no banco só fica o hash do token, então
              link antigo NÃO pode ser recopiado — copiar link/mensagem é
              no modal do link novo gerado. */
           const now = Date.now();
-          const statusOf = (l: Record<string, unknown>) => l.revoked_at
-            ? 'Revogado'
-            : l.expires_at && new Date(String(l.expires_at)).getTime() <= now ? 'Expirado' : 'Ativo';
+          const isActive = (l: Record<string, unknown>) => !l.revoked_at
+            && !(l.expires_at && new Date(String(l.expires_at)).getTime() <= now);
           const term = linksSearch.trim().toLowerCase();
-          const scoped = links.filter((l) => !focusClient || l.client_id === focusClient.id);
-          const counts = {
-            Todos: scoped.length,
-            Ativos: scoped.filter((l) => statusOf(l) === 'Ativo').length,
-            Expirados: scoped.filter((l) => statusOf(l) === 'Expirado').length,
-            Revogados: scoped.filter((l) => statusOf(l) === 'Revogado').length,
-          };
+          const scoped = links.filter((l) => isActive(l)
+            && (!focusClient || l.client_id === focusClient.id));
           const list = scoped.filter((l) => {
-            const client = clientById(String(l.client_id));
-            const st = statusOf(l);
-            if (linksFilter !== 'Todos' && counts && st !== linksFilter.slice(0, -1)) return false;
             if (!term) return true;
+            const client = clientById(String(l.client_id));
             const ids = Array.isArray(l.post_ids) ? l.post_ids as string[] : [];
             const titles = ids.map((id) => posts.find((p) => p.id === id)?.title ?? '').join(' ');
-            return `${client?.name ?? ''} ${client?.handle ?? ''} ${st} ${titles}`.toLowerCase().includes(term);
+            return `${client?.name ?? ''} ${client?.handle ?? ''} ${titles}`.toLowerCase().includes(term);
           });
           return (
             <section className="reveal" key="links">
               <div className="section-head">
                 <div><h1>Links de Aprovação</h1>
-                  <p>Todos os links já criados{focusClient ? ` de ${focusClient.name}` : ''}: ativos, expirados e revogados. Revogue um a um ou gere um novo.</p></div>
+                  <p>Só os links ativos{focusClient ? ` de ${focusClient.name}` : ''}. Revogue um a um ou gere um novo.</p></div>
                 <div className="row">
                   <button className="button green" disabled={busy} onClick={openApprovalLinkFlow}>
                     <Icon name="link" size={16} /> Gerar Link de Aprovação{focusClient ? ' (WhatsApp)' : ''}</button>
@@ -4233,10 +4224,6 @@ export default function GestorPage() {
                     ['links', 'link', 'Links']]} />
               </div>
               <div className="row postagens-tools" style={{ marginBottom: 16 }}>
-                <Segmented value={linksFilter} onChange={setLinksFilter}
-                  ariaLabel="Filtrar links por status"
-                  options={(['Todos', 'Ativos', 'Expirados', 'Revogados'] as const)
-                    .map((f) => [f, null, f, counts[f]] as [typeof f, null, string, number])} />
                 <label className="postagens-search">
                   <Icon name="search" size={16} />
                   <input value={linksSearch} placeholder="Buscar cliente ou conteúdo…"
@@ -4250,16 +4237,15 @@ export default function GestorPage() {
               {list.length === 0 ? (
                 <div className="empty reveal">
                   <span className="big" style={{ color: 'var(--accent2)' }}><Icon name="link" size={40} /></span>
-                  <h2>{scoped.length ? 'Nenhum link neste filtro' : 'Nenhum link criado ainda'}</h2>
+                  <h2>{scoped.length ? 'Nenhum link ativo nesta busca' : 'Nenhum link ativo'}</h2>
                   <p>{scoped.length
-                    ? 'Troque o status ou limpe a busca para ver os outros links.'
-                    : 'Gere o primeiro Link de Aprovação e ele aparece aqui pra você acompanhar, revogar ou renovar.'}</p>
+                    ? 'Limpe a busca para ver os links ativos.'
+                    : 'Gere um Link de Aprovação e ele aparece aqui enquanto estiver ativo, pra você acompanhar, revogar ou renovar.'}</p>
                 </div>
               ) : (
                 <div className="grid" style={{ gap: 12 }}>
                   {list.map((l) => {
                     const client = clientById(String(l.client_id));
-                    const st = statusOf(l);
                     const ids = Array.isArray(l.post_ids) ? l.post_ids as string[] : null;
                     const selected = ids
                       ? ids.map((id) => posts.find((p) => p.id === id)).filter(Boolean) as Post[]
@@ -4268,7 +4254,11 @@ export default function GestorPage() {
                       ? Math.ceil((new Date(String(l.expires_at)).getTime() - now) / 86400000) : null;
                     const meta = client ? parseClientMeta(client.notes) : null;
                     return (
-                      <article key={String(l.id)} className="card" style={{ display: 'grid', gap: 10 }}>
+                      <article key={String(l.id)} className="card" style={{ display: 'grid', gap: 10, cursor: client ? 'pointer' : undefined }}
+                        role={client ? 'button' : undefined} tabIndex={client ? 0 : undefined}
+                        aria-label={client ? `Abrir Link de Aprovação de ${client.name}` : undefined}
+                        onClick={() => { if (client) setLinkModal({ client, url: null, selectedIds: ids ?? posts.filter((pp) => pp.client_id === client.id && pp.status === 'Aguardando Aprovação').map((pp) => pp.id) }); }}
+                        onKeyDown={(e) => { if (client && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setLinkModal({ client, url: null, selectedIds: ids ?? posts.filter((pp) => pp.client_id === client.id && pp.status === 'Aguardando Aprovação').map((pp) => pp.id) }); } }}>
                         <div className="row" style={{ flexWrap: 'wrap' }}>
                           <span className={`avatar small${meta?.logoUrl ? ' has-logo' : ''}`}
                             style={meta?.logoUrl ? undefined : { background: client?.color ?? '#11114e' }}>
@@ -4280,18 +4270,15 @@ export default function GestorPage() {
                             <strong style={{ fontSize: 15 }}>{client?.name ?? 'Cliente removido'}</strong>
                             <small style={{ display: 'block' }}>{client?.handle || client?.niche || 'Link de aprovação'}</small>
                           </span>
-                          <span className={`badge ${st === 'Ativo' ? 'green' : st === 'Expirado' ? 'amber' : 'red'}`}>
-                            <i />{st}</span>
+                          <span className="badge green"><i />Ativo</span>
                         </div>
                         <div className="row" style={{ flexWrap: 'wrap', gap: '6px 18px', fontSize: 13 }}>
                           <span>Criado em <strong>{formatDate(String(l.created_at))}</strong></span>
-                          <span>{st === 'Revogado'
-                            ? <>Revogado em <strong>{formatDate(String(l.revoked_at))}</strong></>
-                            : l.expires_at
-                              ? <>Expira em <strong>{formatDate(String(l.expires_at))}</strong>
-                                {st === 'Ativo' && daysLeft !== null
-                                  ? ` (${daysLeft === 1 ? 'falta 1 dia' : `faltam ${daysLeft} dias`})` : ''}</>
-                              : 'Sem expiração'}</span>
+                          <span>{l.expires_at
+                            ? <>Expira em <strong>{formatDate(String(l.expires_at))}</strong>
+                              {daysLeft !== null
+                                ? ` (${daysLeft === 1 ? 'falta 1 dia' : `faltam ${daysLeft} dias`})` : ''}</>
+                            : 'Sem expiração'}</span>
                           {l.last_used_at
                             ? <span>Último acesso do cliente <strong>{formatDate(String(l.last_used_at))}</strong></span>
                             : <span className="muted">Cliente ainda não acessou</span>}
@@ -4304,7 +4291,7 @@ export default function GestorPage() {
                                 {selected.map((p) => p.title).join(' · ')}</>
                               : <span className="muted">Conteúdos selecionados não estão mais no sistema.</span>}
                         </div>
-                        <div className="row" style={{ flexWrap: 'wrap' }}>
+                        <div className="row" style={{ flexWrap: 'wrap' }} onClick={(e) => e.stopPropagation()}>
                           {client ? (
                             <button type="button" className="button green small" disabled={busy}
                               onClick={() => openLinkModal(client, ids ?? undefined)}>
@@ -4320,13 +4307,11 @@ export default function GestorPage() {
                               onClick={() => copyText(urgencyText(client, undefined, ids ?? undefined), 'Texto de urgência copiado! É só colar no WhatsApp.')}>
                               Urgência</button>
                           ) : null}
-                          {st === 'Ativo' ? (
-                            <button type="button" className="button danger small" disabled={busy} onClick={() => {
-                              if (window.confirm(`Revogar este link de ${client?.name ?? 'cliente'}? O cliente não conseguirá mais abrir.`)) {
-                                run(async () => { await revokeApprovalLinkById(String(l.id)); }, 'Link revogado.');
-                              }
-                            }}>Revogar este link</button>
-                          ) : null}
+                          <button type="button" className="button danger small" disabled={busy} onClick={() => {
+                            if (window.confirm(`Revogar este link de ${client?.name ?? 'cliente'}? O cliente não conseguirá mais abrir.`)) {
+                              run(async () => { await revokeApprovalLinkById(String(l.id)); }, 'Link revogado.');
+                            }
+                          }}>Revogar este link</button>
                         </div>
                       </article>
                     );
@@ -5910,12 +5895,12 @@ export default function GestorPage() {
         const pending = posts.filter((p) => p.client_id === client.id && selectedIds.includes(p.id));
         const whatsappMessage = renderTemplate(
           resolveTemplates(messageTemplates, client.id).approval,
-          { cliente: client.name, quantidade: pending.length, link: url });
-        const reminderMessage = reminderText(client, url);
-        const urgencyMessage = urgencyText(client, url, selectedIds);
+          { cliente: client.name, quantidade: pending.length, link: url ?? undefined });
+        const reminderMessage = reminderText(client, url ?? undefined);
+        const urgencyMessage = urgencyText(client, url ?? undefined, selectedIds);
         return (
           <Modal wide title={`Link de Aprovação — ${client.name}`}
-            subtitle="Link novo gerado — o anterior foi revogado. Vale por 30 dias."
+            subtitle={url ? 'Link novo gerado — o anterior foi revogado. Vale por 30 dias.' : 'Link ativo deste cliente.'}
             onClose={() => setLinkModal(null)}>
             <div className="form">
               <div className="client-card" style={{ boxShadow: 'none' }}>
@@ -5941,6 +5926,7 @@ export default function GestorPage() {
                   aprovação ficam de fora até entrarem num link novo.
                 </span>
               </div>
+              {url ? (<>
               <label>URL única do Link Mágico (sem senha)
                 <span className="link-box"><span className="grow mono">{url}</span></span>
               </label>
@@ -5953,6 +5939,17 @@ export default function GestorPage() {
               <p className="muted small" style={{ margin: 0 }}>
                 Trate o link como a senha do cliente: envie só para ele. Gerar um novo revoga este na hora.
               </p>
+              </>) : (
+              <div className="approval-rule">
+                <strong>Este link está ativo, mas o endereço não pode ser recopiado.</strong>
+                <span className="muted">Por segurança, no banco fica só o código protegido (hash) do link. Os textos abaixo copiam sem o endereço — pra copiar a mensagem com link ou abrir como cliente, gere um novo (revoga este na hora).</span>
+                <span className="row" style={{ marginTop: 8 }}>
+                  <button type="button" className="button green small" disabled={busy}
+                    onClick={() => openLinkModal(client, selectedIds)}>
+                    <Icon name="link" size={14} /> Gerar novo e copiar</button>
+                </span>
+              </div>
+              )}
               {pending.length ? (
                 <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 6, fontSize: 14 }}>
                   {pending.map((p) => <li key={p.id}>{p.title} <span className="muted">· {formatDate(p.scheduled_at)}</span></li>)}
@@ -5970,12 +5967,16 @@ export default function GestorPage() {
                 <button className="button red" style={{ borderRadius: 16, padding: '14px 12px' }}
                   onClick={() => copyText(urgencyMessage, 'Texto de urgência copiado! É só colar no WhatsApp.')}>
                   Copiar texto de Urgência</button>
+                {url ? (
                 <a className="button" href={url} target="_blank" rel="noreferrer"
                   style={{ borderRadius: 16, padding: '14px 12px', background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)' }}>
                   Abrir como cliente</a>
-                <button className="button ghost" style={{ borderRadius: 16, padding: '14px 12px' }}
-                  onClick={() => window.print()}>
-                  <Icon name="printer" size={16} /> Imprimir / Salvar PDF para Cliente</button>
+                ) : (
+                <button type="button" className="button" disabled={busy}
+                  onClick={() => openLinkModal(client, selectedIds)}
+                  style={{ borderRadius: 16, padding: '14px 12px', background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)' }}>
+                  Gerar novo pra abrir como cliente</button>
+                )}
               </div>
               <details>
                 <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 14 }}>Ver textos prontos</summary>
