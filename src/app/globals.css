@@ -1982,7 +1982,9 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .segmented.secondary .segmented-indicator{background:var(--surface2)}
 .segmented button{position:relative;z-index:1;
   transition:color var(--dur-2) var(--ease-soft),transform var(--dur-1) var(--ease-out)}
-.segmented button.active{background:transparent}
+/* Sem pílula deslizante (segmented montado à mão), o ativo mantém o fundo
+   accent — senão o texto --on-accent some no fundo escuro (Gabriel, 23/12). */
+.segmented:has(.segmented-indicator) button.active{background:transparent}
 .segmented button:active{transform:scale(.96)}
 .portal-tabs{position:relative}
 .portal-tabs-indicator{position:absolute;left:0;bottom:0;height:100%;

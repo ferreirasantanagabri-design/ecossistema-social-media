@@ -3231,15 +3231,10 @@ export default function GestorPage() {
               <button className="button" onClick={() => setClientModal({})}>
                 <Icon name="plus" size={17} /> Novo cliente</button>
             </div>
-            <div className="segmented" role="tablist" aria-label="Área de clientes" style={{ marginBottom: 16 }}>
-              <button type="button" role="tab" aria-selected={clientTab === 'cadastro'}
-                className={clientTab === 'cadastro' ? 'active' : ''}
-                onClick={() => setClientTab('cadastro')}>
-                <Icon name="users" size={15} /> Cadastro</button>
-              <button type="button" role="tab" aria-selected={clientTab === 'senhas'}
-                className={clientTab === 'senhas' ? 'active' : ''}
-                onClick={() => setClientTab('senhas')}>
-                <Icon name="lock" size={15} /> Senhas e Acessos</button>
+            <div style={{ marginBottom: 16 }}>
+              <Segmented value={clientTab} onChange={setClientTab} ariaLabel="Área de clientes"
+                options={[['cadastro', 'users', 'Cadastro'],
+                  ['senhas', 'lock', 'Senhas e Acessos']]} />
             </div>
             {clientTab === 'senhas' ? (
               <CredentialsSection clients={clients} focusClient={focusClient}
