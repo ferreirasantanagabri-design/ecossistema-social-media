@@ -4008,3 +4008,22 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
     border:2px solid #11114e;box-sizing:border-box}
   .sidebar.collapsed .side-foot{margin-inline:auto}
 }
+
+/* Versículo do hero aproveitando o espaço horizontal (Gabriel,
+   23/12): a coluna era fixa em 250px (herança da coluna de botões),
+   deixando o texto verticalizado e um vazio enorme no meio do hero.
+   Desktop: versículo ganha fatia fluida do hero, texto respirando
+   em linhas largas. Mobile: empilhado em largura total, sem corte. */
+.hero-verse p{text-wrap:pretty}
+@media(min-width:1024px){
+  .dash-hero{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:40px}
+  .dash-hero-actions{align-content:center}
+  .hero-verse{padding:28px 30px 24px}
+  .hero-verse p{font-size:clamp(17px,1.35vw,19.5px);line-height:1.62}
+  .hero-verse footer{margin-top:10px}
+}
+@media(max-width:767px){
+  .dash-hero-actions{width:100%}
+  .hero-verse{padding:20px 20px 16px}
+  .hero-verse p{font-size:16px;line-height:1.6}
+}
