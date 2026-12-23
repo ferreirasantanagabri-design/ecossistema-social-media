@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { approvalClientIdentity } from '@/lib/approvalClient';
 import { fetchPublicImage } from '@/lib/publicImage';
 import { cleanLogoPixels } from '@/lib/logoClean';
+import { dominantLogoColor } from '@/lib/ogLogoBg';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -184,8 +185,7 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> },
 ) {
   const client = await approvalClientIdentity((await params).token);
-  const background = client?.logoBg ?? client?.color ?? '#11114e';
-  const foreground = textOn(background);
+  let background = client?.logoBg ?? client?.color ?? '#11114e';
   const name = client?.name ?? 'Portal de Aprovação';
 
   let logo: { src: string; natural: { w: number; h: number } | null; bytes: number } | null = null;
@@ -242,6 +242,19 @@ export async function GET(
   /* Respiro do card sempre: fundo (logoBg, senão cor do cliente)
      visível em volta da logo pra todo cliente, mesmo se o logoBg
      ainda não viajar no bundle (SQL cumulativo pendente). */
+  /* logoBg cadastrado ainda não viaja sem o SQL cumulativo e a cor
+     do cliente pode ser escura (Big: cantos pretos no print de
+     23/12 11:10, fundo vermelho do card ausente). Sem logoBg, o
+     fundo deriva da cor dominante da própria logo raster. */
+  let derivedBg: string | null = null;
+  if (!client?.logoBg && logo && !logo.src.startsWith('data:image/svg')) {
+    derivedBg = await dominantLogoColor(
+      Buffer.from(logo.src.split(',')[1] ?? '', 'base64'),
+    );
+    if (derivedBg) background = derivedBg;
+  }
+  console.info(`[og-aprovar] fundo logoBg=${client?.logoBg ?? 'ausente'} corCliente=${client?.color ?? 'ausente'} derivado=${derivedBg ?? 'nenhum'} usado=${background}`);
+  const foreground = textOn(background);
   const boxRatio = logo ? LOGO_BOX_RATIO_BG : LOGO_BOX_RATIO;
 
   const render = (canvas: number) => new ImageResponse(
@@ -285,7 +298,12 @@ export async function GET(
   let usedCanvas = OG_SIZES[0];
   for (const canvas of OG_SIZES) {
     usedCanvas = canvas;
-    png = await render(canvas).arrayBuffer();
+    const raw = await render(canvas).arrayBuffer();
+    /* Flatten opaco no fundo: canto transparente vira preto/branco
+       no WhatsApp conforme o tema — tile é cheio, igual ao card. */
+    const flat = await sharp(Buffer.from(raw))
+      .flatten({ background }).png().toBuffer();
+    png = flat.buffer.slice(flat.byteOffset, flat.byteOffset + flat.byteLength);
     if (png.byteLength <= MAX_OG_BYTES) break;
   }
   console.info(`[og-aprovar] PNG final ${png?.byteLength ?? 0} bytes canvas ${usedCanvas} render ${Date.now() - startedAt}ms logo ${logo?.natural ? `${logo.natural.w}x${logo.natural.h}` : 'sem-dimensao'}`);
