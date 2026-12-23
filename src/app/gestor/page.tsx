@@ -2478,10 +2478,13 @@ export default function GestorPage() {
       .sort((a, b) => String(a.scheduled_at).localeCompare(String(b.scheduled_at)));
     const next = dated[0];
     const when = next?.scheduled_at ? new Date(next.scheduled_at) : null;
+    const now = new Date();
+    const isToday = !!when && when.getFullYear() === now.getFullYear()
+      && when.getMonth() === now.getMonth() && when.getDate() === now.getDate();
     return renderTemplate(resolveTemplates(messageTemplates, client.id).urgency, {
       cliente: client.name, quantidade: waiting.length, link,
-      data: when ? new Intl.DateTimeFormat('pt-BR',
-        { weekday: 'long', day: 'numeric', month: 'long' }).format(when) : 'a data combinada',
+      data: when ? `${isToday ? 'Hoje: ' : ''}${new Intl.DateTimeFormat('pt-BR',
+        { weekday: 'long', day: 'numeric', month: 'long' }).format(when)}` : 'a data combinada',
       hora: when ? when.toLocaleTimeString('pt-BR',
         { hour: '2-digit', minute: '2-digit' }) : 'o horário combinado',
       conteudos: waiting.map((p, i) =>

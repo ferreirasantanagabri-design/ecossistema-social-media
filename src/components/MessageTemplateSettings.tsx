@@ -132,7 +132,8 @@ function LinkTemplatesCard({ templates, clients, busy, onSave }: Props) {
             <strong>{'{{link}}'}</strong>, <strong>{'{{quantidade}}'}</strong>,{' '}
             <strong>{'{{conteudos}}'}</strong> e, na Urgência,{' '}
             <strong>{'{{data}}'}</strong> e <strong>{'{{hora}}'}</strong> do
-            conteúdo programado.
+            conteúdo programado mais próximo (se for hoje, a data já vem
+            com <strong>Hoje:</strong> na frente).
             Nada é enviado daqui — o texto só monta a
             mensagem que você copia para o WhatsApp.
           </p>
