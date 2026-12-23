@@ -121,7 +121,7 @@ function migrateSavedNavOrder(saved: unknown, defaults: View[]): View[] {
 }
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
-  postagens: 'Posts e Aprovação', metricas: 'Métricas',
+  postagens: 'Posts', metricas: 'Métricas',
   roteiros: 'Roteiros', documentos: 'Docs',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
