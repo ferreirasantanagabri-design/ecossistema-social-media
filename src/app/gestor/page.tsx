@@ -85,8 +85,8 @@ const NAV: Array<[View, string, string]> = [
   ['crm', 'kanban', 'CRM & Onboarding'],
   ['planejamento', 'calendar', 'Planejamento'],
   /* Postagens e Aprovação unificados (Gabriel, 23/12): menu único
-     Posts, Aprovação como subárea interna (segmented). */
-  ['postagens', 'send', 'Posts'],
+     Posts e Aprovação, Aprovação como subárea interna (segmented). */
+  ['postagens', 'send', 'Posts e Aprovação'],
   ['roteiros', 'clapper', 'Roteiros'],
   /* Senhas e Acessos virou subárea dentro de Clientes (Gabriel, 23/12). */
   /* Cofre Criativo fora da interface por enquanto (Gabriel, 2026-12-22):
@@ -121,7 +121,7 @@ function migrateSavedNavOrder(saved: unknown, defaults: View[]): View[] {
 }
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
-  postagens: 'Posts', metricas: 'Métricas',
+  postagens: 'Posts e Aprovação', metricas: 'Métricas',
   roteiros: 'Roteiros', documentos: 'Docs',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
