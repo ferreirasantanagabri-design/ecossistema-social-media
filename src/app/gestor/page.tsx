@@ -85,7 +85,8 @@ const NAV: Array<[View, string, string]> = [
   ['crm', 'kanban', 'CRM & Onboarding'],
   ['planejamento', 'calendar', 'Planejamento'], ['aprovacoes', 'clipboard', 'Aprovação'],
   ['postagens', 'send', 'Postagens'],
-  ['roteiros', 'clapper', 'Roteiros'], ['senhas', 'lock', 'Senhas e Acessos'],
+  ['roteiros', 'clapper', 'Roteiros'],
+  /* Senhas e Acessos virou subárea dentro de Clientes (Gabriel, 23/12). */
   /* Cofre Criativo fora da interface por enquanto (Gabriel, 2026-12-22):
      dados e seção preservados, só some dos menus — reversível. */
   ['metricas', 'chart', 'Métricas & Relatórios'],
@@ -99,7 +100,7 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
    o restante fica no menu Mais. Ordem própria do mobile, independente da
    sidebar do desktop. */
 const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
-  'postagens', 'clientes', 'roteiros', 'senhas', 'metricas', 'documentos'];
+  'postagens', 'clientes', 'roteiros', 'metricas', 'documentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'captacoes', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -119,7 +120,7 @@ function migrateSavedNavOrder(saved: unknown, defaults: View[]): View[] {
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
   aprovacoes: 'Aprovar', postagens: 'Postar', metricas: 'Métricas',
-  roteiros: 'Roteiros', senhas: 'Senhas', documentos: 'Docs',
+  roteiros: 'Roteiros', documentos: 'Docs',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
 /* Cores de etapa e semânticas idênticas às do Ecossistema interno. */
@@ -980,6 +981,7 @@ export default function GestorPage() {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   /* Subseção interna de Contratos e Orçamentos. */
   const [docKind, setDocKind] = useState<DocKind>('contrato');
+  const [clientTab, setClientTab] = useState<'cadastro' | 'senhas'>('cadastro');
   const [postagensFilter, setPostagensFilter] = useState<'Todos' | 'Aprovado' | 'Agendado' | 'Publicado'>('Todos');
   const [postagensSearch, setPostagensSearch] = useState('');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
@@ -1604,19 +1606,21 @@ export default function GestorPage() {
     const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
     const params = new URLSearchParams(query);
     const validViews: View[] = ['dashboard', 'clientes', 'crm', 'planejamento',
-      'aprovacoes', 'roteiros', 'senhas', 'metricas', 'documentos', 'configuracoes'];
+      'aprovacoes', 'roteiros', 'metricas', 'documentos', 'configuracoes'];
     /* Link antigo de Automações cai em Configurações, onde ela mora agora;
        Cofre Criativo saiu da interface por enquanto: cai no Início. */
     /* Rotas antigas de Contratos/Orçamentos caem na subseção certa do
        menu unificado; view=documentos&doc=orcamento também. */
     const rawView = params.get('view');
+    if (rawView === 'senhas') setClientTab('senhas');
     if (rawView === 'contratos') setDocKind('contrato');
     else if (rawView === 'orcamentos' || params.get('doc') === 'orcamento') setDocKind('orcamento');
     else if (params.get('doc') === 'contrato') setDocKind('contrato');
     const targetView = rawView === 'automacoes'
       ? 'configuracoes'
       : rawView === 'cofre' ? 'dashboard'
-        : rawView === 'contratos' || rawView === 'orcamentos' ? 'documentos' : rawView;
+        : rawView === 'contratos' || rawView === 'orcamentos' ? 'documentos'
+          : rawView === 'senhas' ? 'clientes' : rawView;
     const clientId = params.get('client');
     const postId = params.get('post');
     const nextView = validViews.includes(targetView as View)
@@ -3227,6 +3231,43 @@ export default function GestorPage() {
               <button className="button" onClick={() => setClientModal({})}>
                 <Icon name="plus" size={17} /> Novo cliente</button>
             </div>
+            <div className="segmented" role="tablist" aria-label="Área de clientes" style={{ marginBottom: 16 }}>
+              <button type="button" role="tab" aria-selected={clientTab === 'cadastro'}
+                className={clientTab === 'cadastro' ? 'active' : ''}
+                onClick={() => setClientTab('cadastro')}>
+                <Icon name="users" size={15} /> Cadastro</button>
+              <button type="button" role="tab" aria-selected={clientTab === 'senhas'}
+                className={clientTab === 'senhas' ? 'active' : ''}
+                onClick={() => setClientTab('senhas')}>
+                <Icon name="lock" size={15} /> Senhas e Acessos</button>
+            </div>
+            {clientTab === 'senhas' ? (
+              <CredentialsSection clients={clients} focusClient={focusClient}
+                credentials={scopedCredentials} busy={busy}
+                notify={(text) => { setMessage(text); setError(''); }}
+                fail={(text) => setError(text)}
+                onSave={async (credential) => {
+                  setBusy(true); setError(''); setMessage('');
+                  try {
+                    await saveAsset({
+                      id: credential.id, client_id: credential.clientId, kind: CREDENTIAL_KIND,
+                      title: credentialTitle(credential),
+                      content: serializeCredential(credential), url: null,
+                    });
+                    await load();
+                    setMessage(credential.id ? 'Acesso atualizado.' : 'Acesso criado.');
+                    return true;
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Não consegui salvar o acesso.');
+                    return false;
+                  } finally { setBusy(false); }
+                }}
+                onDelete={(credential) => {
+                  if (!credential.id) return;
+                  void run(async () => { await deleteRow('assets', credential.id as string); },
+                    'Acesso excluído.');
+                }} />
+            ) : (<>
             <div className="registry-stats">
               <button type="button" className="registry-stat" onClick={() => setClientStageFilter('Todas')}>
                 <strong><AnimatedNumber value={clients.length} /></strong><span>no cadastro</span>
@@ -3333,6 +3374,7 @@ export default function GestorPage() {
                 })}
               </div>
             )}
+            </>)}
           </section>
           );
         })()}
@@ -4419,33 +4461,6 @@ export default function GestorPage() {
                 setError(err instanceof Error ? err.message : 'Não consegui associar o roteiro.');
                 return false;
               } finally { setBusy(false); }
-            }} />
-        )}
-
-        {view === 'senhas' && (
-          <CredentialsSection clients={clients} focusClient={focusClient}
-            credentials={scopedCredentials} busy={busy}
-            notify={(text) => { setMessage(text); setError(''); }}
-            fail={(text) => setError(text)}
-            onSave={async (credential) => {
-              setBusy(true); setError(''); setMessage('');
-              try {
-                await saveAsset({
-                  id: credential.id, client_id: credential.clientId, kind: CREDENTIAL_KIND,
-                  title: credentialTitle(credential),
-                  content: serializeCredential(credential), url: null,
-                });
-                await load();
-                setMessage(credential.id ? 'Acesso atualizado.' : 'Acesso criado.');
-                return true;
-              } catch (err) {
-                setError(err instanceof Error ? err.message : 'Não consegui salvar o acesso.');
-                return false;
-              } finally { setBusy(false); }
-            }}
-            onDelete={(credential) => {
-              if (credential.id) remove('assets', credential.id,
-                `o acesso ${credentialTitle(credential)}`);
             }} />
         )}
 

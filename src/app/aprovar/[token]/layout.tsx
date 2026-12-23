@@ -35,9 +35,9 @@ export async function generateMetadata(
   const base = (process.env.NEXT_PUBLIC_SITE_URL
     || 'https://ecossistema-social-media.vercel.app').replace(/\/$/, '');
   const image = {
-    // ?v=5: fura o cache de prévia genérica guardado quando o "*"
-    // do negrito do WhatsApp grudava no token (23/12).
-    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}?v=5`,
+    // ?v=6: fura o cache da prévia só com fundo (SVG com raster
+    // embutido não renderizava no next/og, 23/12).
+    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}?v=6`,
     width: 1200,
     height: 1200,
     alt: ogTitle,

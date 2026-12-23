@@ -85,6 +85,24 @@ function naturalSize(buffer: ArrayBuffer, type: string): { w: number; h: number 
   return null;
 }
 
+/* SVG com imagem raster embutida (ex.: logo da Big, 798 KB em
+   23/12): o renderizador do next/og NÃO desenha o <image> embutido
+   nem filtros/máscaras — PNG final saiu com 8 KB, só o fundo
+   vermelho, logo sumida. Extrai a maior imagem embutida e usa ela
+   direto como logo (é o desenho real cadastrado). SVG vetorial de
+   verdade (paths, ex.: West Garden) segue renderizando como vetor. */
+function extractEmbeddedRaster(svgText: string): { src: string; type: string; bytes: number } | null {
+  const matches = [...svgText.matchAll(/<image[^>]+(?:href|xlink:href)\s*=\s*["'](data:image\/([a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+))["']/gi)];
+  if (!matches.length) return null;
+  const largest = matches.sort((a, b) => b[3].length - a[3].length)[0];
+  const base64 = largest[3].replace(/\s+/g, '');
+  return {
+    src: `data:image/${largest[2]};base64,${base64}`,
+    type: `image/${largest[2]}`,
+    bytes: Math.floor(base64.length * 3 / 4),
+  };
+}
+
 function fitLogo(natural: { w: number; h: number } | null, canvas: number) {
   const box = canvas * LOGO_BOX_RATIO;
   const ratio = natural && natural.w > 0 && natural.h > 0 ? natural.w / natural.h : 1;
@@ -131,6 +149,15 @@ export async function GET(
       const bytes = Buffer.from(client.logoUrl.slice(comma + 1), 'base64');
       const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
       logo = { src: client.logoUrl, natural: naturalSize(buffer, type), bytes: bytes.byteLength };
+      if (type.includes('svg')) {
+        const embedded = extractEmbeddedRaster(bytes.toString('utf8'));
+        if (embedded) {
+          const raster = Buffer.from(embedded.src.split(',')[1], 'base64');
+          const rasterBuffer = raster.buffer.slice(raster.byteOffset, raster.byteOffset + raster.byteLength);
+          logo = { src: embedded.src, natural: naturalSize(rasterBuffer, embedded.type), bytes: embedded.bytes };
+          console.info(`[og-aprovar] SVG com raster embutido ${embedded.type} ${embedded.bytes} bytes`);
+        }
+      }
     } else {
       const fetched = await fetchPublicImage(client.logoUrl, MAX_LOGO_BYTES);
       if (!fetched.ok) {
@@ -143,6 +170,15 @@ export async function GET(
           natural: naturalSize(fetched.buffer, fetched.type), bytes: fetched.buffer.byteLength,
         };
         console.info(`[og-aprovar] logo ${fetched.type} ${fetched.buffer.byteLength} bytes`);
+        if (fetched.type.includes('svg')) {
+          const embedded = extractEmbeddedRaster(Buffer.from(fetched.buffer).toString('utf8'));
+          if (embedded) {
+            const raster = Buffer.from(embedded.src.split(',')[1], 'base64');
+            const rasterBuffer = raster.buffer.slice(raster.byteOffset, raster.byteOffset + raster.byteLength);
+            logo = { src: embedded.src, natural: naturalSize(rasterBuffer, embedded.type), bytes: embedded.bytes };
+            console.info(`[og-aprovar] SVG com raster embutido ${embedded.type} ${embedded.bytes} bytes`);
+          }
+        }
       }
     }
   }
