@@ -35,11 +35,11 @@ export async function generateMetadata(
   const base = (process.env.NEXT_PUBLIC_SITE_URL
     || 'https://ecossistema-social-media.vercel.app').replace(/\/$/, '');
   const image = {
-    // ?v=3: fura o cache de prévia genérica guardado quando o "*"
+    // ?v=4: fura o cache de prévia genérica guardado quando o "*"
     // do negrito do WhatsApp grudava no token (23/12).
-    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}?v=3`,
+    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}?v=4`,
     width: 1200,
-    height: 630,
+    height: 1200,
     alt: ogTitle,
   };
   return {
@@ -59,7 +59,7 @@ export async function generateMetadata(
       images: [image],
     },
     twitter: {
-      card: 'summary_large_image',
+      card: 'summary',
       title: ogTitle,
       description: DESCRIPTION,
       images: [image.url],

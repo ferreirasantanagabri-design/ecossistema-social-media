@@ -5,21 +5,24 @@ import { fetchPublicImage } from '@/lib/publicImage';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const size = { width: 1200, height: 630 };
+const size = { width: 1200, height: 1200 };
 
-/* Prévia do link de aprovação (WhatsApp & cia.): PNG 1200×630 na cor
-   SÓLIDA do cliente com a logo dele centralizada, sem distorcer —
-   logo da área do cliente se houver, senão a principal. No portal a
-   logo vai sem placa; aqui o fundo sólido é o que torna a logo
-   legível na prévia (logo branca/transparente some no branco do
-   WhatsApp). Se Gabriel escolheu cor de fundo pra logo, ela manda.
-   SVG é rasterizado pelo next/og (WhatsApp não aceita SVG em
-   og:image). Token inválido/sem logo: iniciais + nome genérico,
-   sem vazar nada. O WhatsApp cacheia a prévia por URL — link novo
+/* Prévia do link de aprovação (WhatsApp & cia.): QUADRADA 1200×1200,
+   exatamente o tile do card do cliente — logo cadastrada (área do
+   cliente se houver, senão a principal) ocupando o frame inteiro
+   sobre o fundo cadastrado (logoBg, senão cor do cliente), cantos
+   arredondados elegantes, SEM texto competindo. A versão 1200×630
+   encolhia a logo numa caixa de 840×340 com nome embaixo e o
+   WhatsApp ainda recortava o centro: perdia qualidade e não era a
+   logo do card (Gabriel, 23/12). Quadrada, a thumbnail do WhatsApp
+   mostra a imagem inteira sem cortar a logo. SVG é rasterizado
+   pelo next/og no tamanho final (WhatsApp não aceita SVG em
+   og:image). Token inválido/sem logo: iniciais sobre navy, sem
+   vazar nada. O WhatsApp cacheia a prévia por URL — link novo
    nasce certo, link já compartilhado pode manter a prévia antiga. */
 
 const MAX_LOGO_BYTES = 8 * 1024 * 1024;
-const LOGO_BOX = { width: 840, height: 340 };
+const LOGO_BOX = { width: 1152, height: 1152 };
 
 /** Dimensões naturais da logo (SVG/PNG/JPEG/WebP/GIF) pra encaixar
  *  sem distorcer; null = assume quadrada. */
@@ -137,31 +140,27 @@ export async function GET(
   return new ImageResponse(
     (
       <div style={{
-        width: '100%', height: '100%', display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', gap: 44,
-        backgroundColor: background, padding: 64,
+        width: '100%', height: '100%', display: 'flex',
+        alignItems: 'center', justifyContent: 'center',
       }}>
-        {logo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={logo.src} width={logo.width} height={logo.height} alt="" />
-        ) : (
-          <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 300, height: 300, borderRadius: 300,
-            border: `6px solid ${foreground}`, color: foreground,
-            fontSize: 128, fontWeight: 700,
-          }}>
-            {initials(name)}
-          </div>
-        )}
         <div style={{
-          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
-          color: foreground, textAlign: 'center',
+          width: 1200, height: 1200, display: 'flex',
+          alignItems: 'center', justifyContent: 'center',
+          backgroundColor: background, borderRadius: 264, overflow: 'hidden',
         }}>
-          <div style={{ fontSize: 56, fontWeight: 700, lineHeight: 1.1 }}>{name}</div>
-          {client ? (
-            <div style={{ fontSize: 30, opacity: 0.82 }}>Portal de Aprovação</div>
-          ) : null}
+          {logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo.src} width={logo.width} height={logo.height} alt="" />
+          ) : (
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              width: 560, height: 560, borderRadius: 560,
+              border: `10px solid ${foreground}`, color: foreground,
+              fontSize: 240, fontWeight: 700,
+            }}>
+              {initials(name)}
+            </div>
+          )}
         </div>
       </div>
     ),
