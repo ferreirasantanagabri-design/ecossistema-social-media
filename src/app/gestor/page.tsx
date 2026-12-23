@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { currentUser, signOut } from '@/services/auth';
-import { generateApprovalLink, listApprovalLinks, revokeApprovalLinks } from '@/services/approvals';
+import { generateApprovalLink, listApprovalLinks, revokeApprovalLinkById, revokeApprovalLinks } from '@/services/approvals';
 import {
   deleteRow, importDemoData, loadActivity, loadWorkspace, logActivity, resolveComment, runAutomations,
   saveAsset, saveAutomation, saveClient, saveMetricRow, savePost, updatePostFields,
@@ -83,7 +83,7 @@ import {
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
-type View = 'dashboard' | 'clientes' | 'crm' | 'onboarding' | 'planejamento' | 'aprovacoes' | 'postagens' | 'roteiros' | 'senhas' | 'cofre' | 'metricas' | 'documentos' | 'configuracoes';
+type View = 'dashboard' | 'clientes' | 'crm' | 'onboarding' | 'planejamento' | 'aprovacoes' | 'postagens' | 'links' | 'roteiros' | 'senhas' | 'cofre' | 'metricas' | 'documentos' | 'configuracoes';
 type PlanMode = 'calendario' | 'kanban' | 'lista' | 'destrinchados';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
@@ -992,6 +992,8 @@ export default function GestorPage() {
   const [clientTab, setClientTab] = useState<'cadastro' | 'senhas' | 'crm' | 'onboarding'>('cadastro');
   const [postagensFilter, setPostagensFilter] = useState<'Todos' | 'Aprovado' | 'Agendado' | 'Publicado'>('Todos');
   const [postagensSearch, setPostagensSearch] = useState('');
+  const [linksSearch, setLinksSearch] = useState('');
+  const [linksFilter, setLinksFilter] = useState<'Todos' | 'Ativos' | 'Expirados' | 'Revogados'>('Todos');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [dragOver, setDragOver] = useState('');
   const [landedId, setLandedId] = useState('');
@@ -1621,7 +1623,7 @@ export default function GestorPage() {
     const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
     const params = new URLSearchParams(query);
     const validViews: View[] = ['dashboard', 'clientes', 'crm', 'onboarding', 'planejamento',
-      'aprovacoes', 'postagens', 'roteiros', 'metricas', 'documentos', 'configuracoes'];
+      'aprovacoes', 'postagens', 'links', 'roteiros', 'metricas', 'documentos', 'configuracoes'];
     /* Link antigo de Automações cai em Configurações, onde ela mora agora;
        Cofre Criativo saiu da interface por enquanto: cai no Início. */
     /* Rotas antigas de Contratos/Orçamentos caem na subseção certa do
@@ -2640,7 +2642,7 @@ export default function GestorPage() {
           ) : null}
           {orderedNav.map(([value, icon, label], index) => (
             <button key={value} data-nav-value={value}
-              className={`${view === value || (value === 'postagens' && view === 'aprovacoes') || (value === 'clientes' && (view === 'crm' || view === 'onboarding')) ? 'active' : ''}${navDrag?.value === value ? ' nav-dragging' : ''}${navDrag && navDrag.insert === index ? ' nav-insert-before' : ''}${navDrag && navDrag.insert === orderedNav.length && index === orderedNav.length - 1 ? ' nav-insert-after' : ''}`}
+              className={`${view === value || (value === 'postagens' && (view === 'aprovacoes' || view === 'links')) || (value === 'clientes' && (view === 'crm' || view === 'onboarding')) ? 'active' : ''}${navDrag?.value === value ? ' nav-dragging' : ''}${navDrag && navDrag.insert === index ? ' nav-insert-before' : ''}${navDrag && navDrag.insert === orderedNav.length && index === orderedNav.length - 1 ? ' nav-insert-after' : ''}`}
               title={collapsed ? `${label} — arraste para reordenar` : 'Arraste para reordenar o menu'}
               aria-label={label}
               onPointerDown={(e) => navPointerDown(e, value)}
@@ -3971,7 +3973,8 @@ export default function GestorPage() {
             <div style={{ marginBottom: 16 }}>
               <Segmented value={view} onChange={(v) => setView(v)} ariaLabel="Área de posts"
                 options={[['postagens', 'send', 'Postagens'],
-                  ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined, 'badge-rosa']]} />
+                  ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined, 'badge-rosa'],
+                  ['links', 'link', 'Links']]} />
             </div>
             {!focusClient && clients.length > 0 ? (
               <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -4161,6 +4164,148 @@ export default function GestorPage() {
             )}
           </section>
         )}
+        {view === 'links' && (() => {
+          /* Gestão de links já criados (Gabriel, 23/12): listar ativos,
+             expirados e revogados por cliente, revogar um a um e gerar
+             novo. Limite honesto: no banco só fica o hash do token, então
+             link antigo NÃO pode ser recopiado — copiar link/mensagem é
+             no modal do link novo gerado. */
+          const now = Date.now();
+          const statusOf = (l: Record<string, unknown>) => l.revoked_at
+            ? 'Revogado'
+            : l.expires_at && new Date(String(l.expires_at)).getTime() <= now ? 'Expirado' : 'Ativo';
+          const term = linksSearch.trim().toLowerCase();
+          const scoped = links.filter((l) => !focusClient || l.client_id === focusClient.id);
+          const counts = {
+            Todos: scoped.length,
+            Ativos: scoped.filter((l) => statusOf(l) === 'Ativo').length,
+            Expirados: scoped.filter((l) => statusOf(l) === 'Expirado').length,
+            Revogados: scoped.filter((l) => statusOf(l) === 'Revogado').length,
+          };
+          const list = scoped.filter((l) => {
+            const client = clientById(String(l.client_id));
+            const st = statusOf(l);
+            if (linksFilter !== 'Todos' && counts && st !== linksFilter.slice(0, -1)) return false;
+            if (!term) return true;
+            const ids = Array.isArray(l.post_ids) ? l.post_ids as string[] : [];
+            const titles = ids.map((id) => posts.find((p) => p.id === id)?.title ?? '').join(' ');
+            return `${client?.name ?? ''} ${client?.handle ?? ''} ${st} ${titles}`.toLowerCase().includes(term);
+          });
+          return (
+            <section className="reveal" key="links">
+              <div className="section-head">
+                <div><h1>Links de Aprovação</h1>
+                  <p>Todos os links já criados{focusClient ? ` de ${focusClient.name}` : ''}: ativos, expirados e revogados. Revogue um a um ou gere um novo.</p></div>
+                <div className="row">
+                  <button className="button green" disabled={busy} onClick={openApprovalLinkFlow}>
+                    <Icon name="link" size={16} /> Gerar Link de Aprovação{focusClient ? ' (WhatsApp)' : ''}</button>
+                </div>
+              </div>
+              <div style={{ marginBottom: 16 }}>
+                <Segmented value={view} onChange={(v) => setView(v)} ariaLabel="Área de posts"
+                  options={[['postagens', 'send', 'Postagens'],
+                    ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined, 'badge-rosa'],
+                    ['links', 'link', 'Links']]} />
+              </div>
+              <div className="row postagens-tools" style={{ marginBottom: 16 }}>
+                <Segmented value={linksFilter} onChange={setLinksFilter}
+                  ariaLabel="Filtrar links por status"
+                  options={(['Todos', 'Ativos', 'Expirados', 'Revogados'] as const)
+                    .map((f) => [f, null, f, counts[f]] as [typeof f, null, string, number])} />
+                <label className="postagens-search">
+                  <Icon name="search" size={16} />
+                  <input value={linksSearch} placeholder="Buscar cliente ou conteúdo…"
+                    onChange={(e) => setLinksSearch(e.target.value)} />
+                </label>
+              </div>
+              <div className="approval-rule" style={{ marginBottom: 16 }}>
+                <strong>Por segurança, link antigo não pode ser recopiado.</strong>
+                <span className="muted">No banco fica só o código protegido (hash) do link, nunca o endereço em si. Pra copiar link ou mensagem, gere um novo — ele revoga o anterior do cliente na hora.</span>
+              </div>
+              {list.length === 0 ? (
+                <div className="empty reveal">
+                  <span className="big" style={{ color: 'var(--accent2)' }}><Icon name="link" size={40} /></span>
+                  <h2>{scoped.length ? 'Nenhum link neste filtro' : 'Nenhum link criado ainda'}</h2>
+                  <p>{scoped.length
+                    ? 'Troque o status ou limpe a busca para ver os outros links.'
+                    : 'Gere o primeiro Link de Aprovação e ele aparece aqui pra você acompanhar, revogar ou renovar.'}</p>
+                </div>
+              ) : (
+                <div className="grid" style={{ gap: 12 }}>
+                  {list.map((l) => {
+                    const client = clientById(String(l.client_id));
+                    const st = statusOf(l);
+                    const ids = Array.isArray(l.post_ids) ? l.post_ids as string[] : null;
+                    const selected = ids
+                      ? ids.map((id) => posts.find((p) => p.id === id)).filter(Boolean) as Post[]
+                      : null;
+                    const daysLeft = l.expires_at
+                      ? Math.ceil((new Date(String(l.expires_at)).getTime() - now) / 86400000) : null;
+                    const meta = client ? parseClientMeta(client.notes) : null;
+                    return (
+                      <article key={String(l.id)} className="card" style={{ display: 'grid', gap: 10 }}>
+                        <div className="row" style={{ flexWrap: 'wrap' }}>
+                          <span className={`avatar small${meta?.logoUrl ? ' has-logo' : ''}`}
+                            style={meta?.logoUrl ? undefined : { background: client?.color ?? '#11114e' }}>
+                            {meta?.logoUrl
+                              ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} />
+                              : initials(client?.name ?? 'C')}
+                          </span>
+                          <span className="grow" style={{ minWidth: 160 }}>
+                            <strong style={{ fontSize: 15 }}>{client?.name ?? 'Cliente removido'}</strong>
+                            <small style={{ display: 'block' }}>{client?.handle || client?.niche || 'Link de aprovação'}</small>
+                          </span>
+                          <span className={`badge ${st === 'Ativo' ? 'green' : st === 'Expirado' ? 'amber' : 'red'}`}>
+                            <i />{st}</span>
+                        </div>
+                        <div className="row" style={{ flexWrap: 'wrap', gap: '6px 18px', fontSize: 13 }}>
+                          <span>Criado em <strong>{formatDate(String(l.created_at))}</strong></span>
+                          <span>{st === 'Revogado'
+                            ? <>Revogado em <strong>{formatDate(String(l.revoked_at))}</strong></>
+                            : l.expires_at
+                              ? <>Expira em <strong>{formatDate(String(l.expires_at))}</strong>
+                                {st === 'Ativo' && daysLeft !== null
+                                  ? ` (${daysLeft === 1 ? 'falta 1 dia' : `faltam ${daysLeft} dias`})` : ''}</>
+                              : 'Sem expiração'}</span>
+                          {l.last_used_at
+                            ? <span>Último acesso do cliente <strong>{formatDate(String(l.last_used_at))}</strong></span>
+                            : <span className="muted">Cliente ainda não acessou</span>}
+                        </div>
+                        <div style={{ fontSize: 13.5 }}>
+                          {selected === null
+                            ? <span className="muted">Link antigo, sem seleção registrada: mostra todos os conteúdos aguardando aprovação do cliente.</span>
+                            : selected.length
+                              ? <><strong>{selected.length} conteúdo(s) neste link:</strong>{' '}
+                                {selected.map((p) => p.title).join(' · ')}</>
+                              : <span className="muted">Conteúdos selecionados não estão mais no sistema.</span>}
+                        </div>
+                        <div className="row" style={{ flexWrap: 'wrap' }}>
+                          {client ? (
+                            <button type="button" className="button green small" disabled={busy}
+                              onClick={() => openLinkModal(client, ids ?? undefined)}>
+                              <Icon name="link" size={14} /> Gerar novo e copiar</button>
+                          ) : null}
+                          {client ? (
+                            <button type="button" className="button yellow small"
+                              onClick={() => copyText(reminderText(client), 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
+                              Lembrete</button>
+                          ) : null}
+                          {st === 'Ativo' ? (
+                            <button type="button" className="button danger small" disabled={busy} onClick={() => {
+                              if (window.confirm(`Revogar este link de ${client?.name ?? 'cliente'}? O cliente não conseguirá mais abrir.`)) {
+                                run(async () => { await revokeApprovalLinkById(String(l.id)); }, 'Link revogado.');
+                              }
+                            }}>Revogar este link</button>
+                          ) : null}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          );
+        })()}
         {view === 'postagens' && (() => {
           const ready = scopedPosts.filter((post) =>
             post.status === 'Aprovado' || post.status === 'Agendado' || post.status === 'Publicado');
@@ -4180,7 +4325,8 @@ export default function GestorPage() {
               <div style={{ marginBottom: 16 }}>
                   <Segmented value={view} onChange={(v) => setView(v)} ariaLabel="Área de posts"
                   options={[['postagens', 'send', 'Postagens'],
-                    ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined, 'badge-rosa']]} />
+                    ['aprovacoes', 'clipboard', 'Aprovação', approvalCount || undefined, 'badge-rosa'],
+                    ['links', 'link', 'Links']]} />
                 </div>
               <div className="row postagens-tools">
                 <Segmented value={postagensFilter} onChange={setPostagensFilter}
@@ -5113,12 +5259,12 @@ export default function GestorPage() {
             style={{ ...bottomIndicator.style, opacity: bottomIndicator.visible ? 1 : 0 }} />
         ) : null}
         {mobileNavItems.slice(0, 4).map(([value, icon, label]) => (
-          <button key={value} className={view === value || (value === 'postagens' && view === 'aprovacoes') || (value === 'clientes' && (view === 'crm' || view === 'onboarding')) ? 'active' : ''} onClick={() => setView(value)}>
+          <button key={value} className={view === value || (value === 'postagens' && (view === 'aprovacoes' || view === 'links')) || (value === 'clientes' && (view === 'crm' || view === 'onboarding')) ? 'active' : ''} onClick={() => setView(value)}>
             <Icon name={icon} size={21} />{NAV_SHORT[value] ?? label}
             {value === 'postagens' && approvalCount > 0 ? <span className="count">{approvalCount}</span> : null}
           </button>
         ))}
-        <button className={[...mobileNavOrder.slice(4), 'configuracoes'].includes(view === 'aprovacoes' ? 'postagens' : view === 'crm' || view === 'onboarding' ? 'clientes' : view) ? 'active' : ''}
+        <button className={[...mobileNavOrder.slice(4), 'configuracoes'].includes(view === 'aprovacoes' || view === 'links' ? 'postagens' : view === 'crm' || view === 'onboarding' ? 'clientes' : view) ? 'active' : ''}
           onClick={() => setMoreOpen(true)}>
           <Icon name="more" size={21} />Mais
         </button>

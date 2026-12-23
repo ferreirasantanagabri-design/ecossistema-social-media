@@ -174,3 +174,10 @@ export async function revokeApprovalLinks(clientId: string): Promise<void> {
     .update({ revoked_at: new Date().toISOString() }).eq('client_id', clientId).is('revoked_at', null);
   if (error) throw error;
 }
+
+/** Revoga UM link específico (gestão de links), sem tocar nos demais. */
+export async function revokeApprovalLinkById(id: string): Promise<void> {
+  const { error } = await getSupabaseBrowser().from('approval_links')
+    .update({ revoked_at: new Date().toISOString() }).eq('id', id).is('revoked_at', null);
+  if (error) throw error;
+}
