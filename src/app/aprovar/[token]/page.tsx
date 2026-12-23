@@ -13,6 +13,7 @@ import { isScriptFormat, postScriptId } from '@/lib/scripts';
 import { visibleClientComment } from '@/lib/clientComment';
 import { commentPins, stripPinMarker, type AdjustmentPin } from '@/lib/pins';
 import { captureDateLabel, captureTimeLabel, todayKey } from '@/lib/captures';
+import { cleanApprovalToken } from '@/lib/approvalToken';
 
 type DraftPin = AdjustmentPin & { id: string };
 
@@ -56,7 +57,7 @@ const STATUS_COLOR: Record<string, string> = {
 
 export default function ApprovalPage() {
   const params = useParams<{ token: string }>();
-  const token = decodeURIComponent(params.token ?? '');
+  const token = cleanApprovalToken(params.token ?? '');
   const [tab, setTab] = useState<Tab>('aprovar');
   const [bundle, setBundle] = useState<ApprovalBundle | null>(null);
   const [error, setError] = useState('');

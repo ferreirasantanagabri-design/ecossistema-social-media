@@ -11,6 +11,13 @@
 > identidade do cliente no servidor é lida por REST direto com retry
 > (o supabase-js no servidor falhava e a prévia saía genérica "PD"),
 > prévia genérica não cacheia e a imagem OG é versionada (?v=2).
+> Causa final provada nos logs (23/12): o texto padrão com negrito
+> em volta do link (*{{link}}*) fazia o WhatsApp incluir o "*" final
+> no endereço — token com "*" grudado = APPROVAL_LINK_INVALID e
+> prévia genérica, mesmo com link válido. Correção: token é limpo
+> nas bordas no servidor e no portal (src/lib/approvalToken.ts), a
+> formatação em volta de {{link}} some ao renderizar a mensagem e a
+> imagem OG subiu pra ?v=3. Gabriel não precisa fazer nada.
 >
 > **Contratos e Orçamentos unificados + miniatura real do Canva
 > (23/12/2026):** menu único "Contratos e Orçamentos" (reordenável no

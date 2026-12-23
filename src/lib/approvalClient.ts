@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import { validLogoBg } from '@/types/domain';
+import { cleanApprovalToken } from '@/lib/approvalToken';
 
 /* Identidade pública do cliente daquele link de aprovação, lida no
    servidor pelo mesmo RPC público do bundle: só nome, cor e logo —
@@ -78,9 +79,7 @@ async function fetchBundleClient(token: string): Promise<Record<string, unknown>
 
 export const approvalClientIdentity = cache(
   async (token: string): Promise<ApprovalClientIdentity | null> => {
-    let decoded = token;
-    try { decoded = decodeURIComponent(token); } catch { /* token como veio */ }
-    const client = await fetchBundleClient(decoded);
+    const client = await fetchBundleClient(cleanApprovalToken(token));
     if (!client || typeof client.name !== 'string' || !client.name.trim()) return null;
     const logo = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
     return {

@@ -95,7 +95,14 @@ export function renderTemplate(template: string, vars: TemplateVars): string {
     quantidade: vars.quantidade == null ? '' : String(vars.quantidade),
     conteudos: vars.conteudos ?? '',
   };
-  return template
+  /* Negrito/itálico do WhatsApp em volta do link (*{{link}}*) gruda o
+     "*" no endereço ao linkificar: token inválido, prévia genérica e
+     portal quebrado. A formatação em volta da variável some; o resto
+     do texto dele fica exatamente como digitado. */
+  const unboldLink = template.replace(
+    /[*_~`]+\s*(\{\{\s*link\s*\}\})\s*[*_~`]+/gi, '$1',
+  );
+  return unboldLink
     .split('\n')
     .map((line) => {
       const rendered = line.replace(/\{\{\s*(cliente|link|quantidade|conteudos)\s*\}\}/gi,
