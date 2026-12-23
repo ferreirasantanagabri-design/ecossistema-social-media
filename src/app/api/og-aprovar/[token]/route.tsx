@@ -5,7 +5,15 @@ import { fetchPublicImage } from '@/lib/publicImage';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const size = { width: 1200, height: 1200 };
+/* WhatsApp descarta og:image acima de ~300 KB (e demora): logo
+   fotográfica/opaca (ex.: Big) em PNG 1200×1200 passa disso e a
+   prévia nasce SEM imagem, mesmo com título certo e rota 200 —
+   logs de 23/12 10:41 sem erro na rota confirmam. Por isso o PNG
+   final é medido e, se passar do teto, re-renderiza menor até
+   caber: tile igual, só a resolução cai (thumbnail do WhatsApp
+   tem ~300px, 600px segue nítido). Vale pra qualquer cliente. */
+const MAX_OG_BYTES = 280 * 1024;
+const OG_SIZES = [1200, 900, 700, 500, 400, 320];
 
 /* Prévia do link de aprovação (WhatsApp & cia.): QUADRADA 1200×1200,
    exatamente o tile do card do cliente — logo cadastrada (área do
@@ -22,7 +30,7 @@ const size = { width: 1200, height: 1200 };
    nasce certo, link já compartilhado pode manter a prévia antiga. */
 
 const MAX_LOGO_BYTES = 8 * 1024 * 1024;
-const LOGO_BOX = { width: 1152, height: 1152 };
+const LOGO_BOX_RATIO = 1152 / 1200;
 
 /** Dimensões naturais da logo (SVG/PNG/JPEG/WebP/GIF) pra encaixar
  *  sem distorcer; null = assume quadrada. */
@@ -77,12 +85,13 @@ function naturalSize(buffer: ArrayBuffer, type: string): { w: number; h: number 
   return null;
 }
 
-function fitLogo(natural: { w: number; h: number } | null) {
+function fitLogo(natural: { w: number; h: number } | null, canvas: number) {
+  const box = canvas * LOGO_BOX_RATIO;
   const ratio = natural && natural.w > 0 && natural.h > 0 ? natural.w / natural.h : 1;
-  let width = LOGO_BOX.width;
+  let width = box;
   let height = width / ratio;
-  if (height > LOGO_BOX.height) {
-    height = LOGO_BOX.height;
+  if (height > box) {
+    height = box;
     width = height * ratio;
   }
   return { width: Math.round(width), height: Math.round(height) };
@@ -113,7 +122,7 @@ export async function GET(
   const foreground = textOn(background);
   const name = client?.name ?? 'Portal de Aprovação';
 
-  let logo: { src: string; width: number; height: number } | null = null;
+  let logo: { src: string; natural: { w: number; h: number } | null; bytes: number } | null = null;
   if (client?.logoUrl) {
     // data: URI cadastrada direto; https passa pela trava anti-SSRF.
     if (client.logoUrl.startsWith('data:image/') && client.logoUrl.length < MAX_LOGO_BYTES * 1.4) {
@@ -121,7 +130,7 @@ export async function GET(
       const type = client.logoUrl.slice(5, client.logoUrl.indexOf(';'));
       const bytes = Buffer.from(client.logoUrl.slice(comma + 1), 'base64');
       const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      logo = { src: client.logoUrl, ...fitLogo(naturalSize(buffer, type)) };
+      logo = { src: client.logoUrl, natural: naturalSize(buffer, type), bytes: bytes.byteLength };
     } else {
       const fetched = await fetchPublicImage(client.logoUrl, MAX_LOGO_BYTES);
       if (!fetched.ok) {
@@ -131,32 +140,35 @@ export async function GET(
         const base64 = Buffer.from(fetched.buffer).toString('base64');
         logo = {
           src: `data:${fetched.type};base64,${base64}`,
-          ...fitLogo(naturalSize(fetched.buffer, fetched.type)),
+          natural: naturalSize(fetched.buffer, fetched.type), bytes: fetched.buffer.byteLength,
         };
+        console.info(`[og-aprovar] logo ${fetched.type} ${fetched.buffer.byteLength} bytes`);
       }
     }
   }
 
-  return new ImageResponse(
+  const render = (canvas: number) => new ImageResponse(
     (
       <div style={{
         width: '100%', height: '100%', display: 'flex',
         alignItems: 'center', justifyContent: 'center',
       }}>
         <div style={{
-          width: 1200, height: 1200, display: 'flex',
+          width: canvas, height: canvas, display: 'flex',
           alignItems: 'center', justifyContent: 'center',
-          backgroundColor: background, borderRadius: 264, overflow: 'hidden',
+          backgroundColor: background, borderRadius: Math.round(canvas * 0.22),
+          overflow: 'hidden',
         }}>
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo.src} width={logo.width} height={logo.height} alt="" />
+            <img src={logo.src} {...fitLogo(logo.natural, canvas)} alt="" />
           ) : (
             <div style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              width: 560, height: 560, borderRadius: 560,
-              border: `10px solid ${foreground}`, color: foreground,
-              fontSize: 240, fontWeight: 700,
+              width: canvas * 0.47, height: canvas * 0.47,
+              borderRadius: canvas * 0.47,
+              border: `${Math.max(4, Math.round(canvas / 120))}px solid ${foreground}`,
+              color: foreground, fontSize: canvas * 0.2, fontWeight: 700,
             }}>
               {initials(name)}
             </div>
@@ -164,16 +176,28 @@ export async function GET(
         </div>
       </div>
     ),
-    {
-      ...size,
-      headers: {
-        // Prévia genérica (identidade/logo indisponível) NÃO cacheia:
-        // falha transitória não pode prender a imagem errada por 1h
-        // no CDN nem no WhatsApp. Com logo, cache normal.
-        'Cache-Control': logo
-          ? 'public, max-age=3600, s-maxage=3600'
-          : 'no-store, max-age=0',
-      },
-    },
+    { width: canvas, height: canvas },
   );
+
+  /* Logo pesada já começa menor: re-renderizar 4× estoura o tempo
+     que o WhatsApp espera pela prévia. */
+  const start = !logo || logo.bytes <= 600 * 1024 ? 0
+    : logo.bytes <= 1500 * 1024 ? 2 : 3;
+  let png: ArrayBuffer | null = null;
+  for (const canvas of OG_SIZES.slice(start)) {
+    png = await render(canvas).arrayBuffer();
+    if (png.byteLength <= MAX_OG_BYTES) break;
+  }
+  console.info(`[og-aprovar] PNG final ${png?.byteLength ?? 0} bytes`);
+  return new Response(png, {
+    headers: {
+      'Content-Type': 'image/png',
+      // Prévia genérica (identidade/logo indisponível) NÃO cacheia:
+      // falha transitória não pode prender a imagem errada por 1h
+      // no CDN nem no WhatsApp. Com logo, cache normal.
+      'Cache-Control': logo
+        ? 'public, max-age=3600, s-maxage=3600'
+        : 'no-store, max-age=0',
+    },
+  });
 }
