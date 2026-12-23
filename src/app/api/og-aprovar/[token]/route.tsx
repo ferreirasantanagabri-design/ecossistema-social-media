@@ -1,6 +1,8 @@
 import { ImageResponse } from 'next/og';
+import sharp from 'sharp';
 import { approvalClientIdentity } from '@/lib/approvalClient';
 import { fetchPublicImage } from '@/lib/publicImage';
+import { cleanLogoPixels } from '@/lib/logoClean';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,6 +38,11 @@ const OG_SIZES = [600, 500, 400, 320, 260];
    nasce certo, link já compartilhado pode manter a prévia antiga. */
 
 const MAX_LOGO_BYTES = 8 * 1024 * 1024;
+/* Respiro igual ao card do cliente com fundo cadastrado
+   (.client-logo.logo-has-bg img { padding: 7% }): logo em 86% do
+   tile, fundo cadastrado aparecendo em volta. Sem fundo escolhido,
+   96% (frame quase inteiro, como antes). */
+const LOGO_BOX_RATIO_BG = 0.86;
 const LOGO_BOX_RATIO = 1152 / 1200;
 
 /** Dimensões naturais da logo (SVG/PNG/JPEG/WebP/GIF) pra encaixar
@@ -109,8 +116,43 @@ function extractEmbeddedRaster(svgText: string): { src: string; type: string; by
   };
 }
 
-function fitLogo(natural: { w: number; h: number } | null, canvas: number) {
-  const box = canvas * LOGO_BOX_RATIO;
+/* Mesma limpeza no pixel do card (lib/logoClean), no servidor:
+   logo raster opaca (ex.: circular da Big extraída do SVG, cantos
+   brancos) cobria o fundo cadastrado inteiro e a prévia saía sem
+   o fundozinho vermelho (Gabriel, 23/12). Remove a borda clara
+   conectada às bordas e apara — fundo cadastrado aparece atrás,
+   igual ao card. Vetor de verdade não passa por aqui. Falha =
+   logo original, nunca quebra a prévia. */
+async function cleanRasterLogo(
+  buffer: Buffer,
+): Promise<{ src: string; natural: { w: number; h: number }; bytes: number } | null> {
+  try {
+    const { data, info } = await sharp(buffer)
+      .resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const cleaned = cleanLogoPixels(
+      new Uint8ClampedArray(data), info.width, info.height,
+    );
+    if (!cleaned.pixels) return null;
+    const png = await sharp(Buffer.from(cleaned.pixels), {
+      raw: { width: cleaned.width, height: cleaned.height, channels: 4 },
+    }).png().toBuffer();
+    console.info(`[og-aprovar] logo limpa no pixel: ${cleaned.removed} px de borda removidos`);
+    return {
+      src: `data:image/png;base64,${png.toString('base64')}`,
+      natural: { w: cleaned.width, h: cleaned.height },
+      bytes: png.byteLength,
+    };
+  } catch (error) {
+    console.error(`[og-aprovar] limpeza da logo falhou: ${error instanceof Error ? error.message : 'erro'}`);
+    return null;
+  }
+}
+
+function fitLogo(natural: { w: number; h: number } | null, canvas: number, boxRatio = LOGO_BOX_RATIO) {
+  const box = canvas * boxRatio;
   const ratio = natural && natural.w > 0 && natural.h > 0 ? natural.w / natural.h : 1;
   let width = box;
   let height = width / ratio;
@@ -189,11 +231,28 @@ export async function GET(
     }
   }
 
+  /* Logo raster (não vetor): limpa cantos/borda clara no pixel pra
+     o fundo cadastrado aparecer atrás, igual ao card. */
+  if (logo && !logo.src.startsWith('data:image/svg')) {
+    const cleaned = await cleanRasterLogo(
+      Buffer.from(logo.src.split(',')[1] ?? '', 'base64'),
+    );
+    if (cleaned) logo = cleaned;
+  }
+  /* Respiro do card sempre: fundo (logoBg, senão cor do cliente)
+     visível em volta da logo pra todo cliente, mesmo se o logoBg
+     ainda não viajar no bundle (SQL cumulativo pendente). */
+  const boxRatio = logo ? LOGO_BOX_RATIO_BG : LOGO_BOX_RATIO;
+
   const render = (canvas: number) => new ImageResponse(
     (
       <div style={{
         width: '100%', height: '100%', display: 'flex',
         alignItems: 'center', justifyContent: 'center',
+        /* Fundo cadastrado preenche o tile INTEIRO, cantos inclusos:
+           antes os cantos fora do raio eram transparentes e o
+           WhatsApp mostrava branco/preto neles (Gabriel, 23/12). */
+        backgroundColor: background,
       }}>
         <div style={{
           width: canvas, height: canvas, display: 'flex',
@@ -203,7 +262,7 @@ export async function GET(
         }}>
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo.src} {...fitLogo(logo.natural, canvas)} alt="" />
+            <img src={logo.src} {...fitLogo(logo.natural, canvas, boxRatio)} alt="" />
           ) : (
             <div style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center',

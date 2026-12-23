@@ -37,7 +37,7 @@ export async function generateMetadata(
   const image = {
     // ?v=7: fura o cache da prévia só com fundo (SVG com raster
     // embutido não renderizava no next/og, 23/12).
-    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}?v=7`,
+    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}?v=8`,
     width: 600,
     height: 600,
     alt: ogTitle,
