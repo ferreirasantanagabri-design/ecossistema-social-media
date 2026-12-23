@@ -2798,11 +2798,10 @@ export default function GestorPage() {
                 onChange={(e) => { setSearch(e.target.value); if (e.target.value) setView('planejamento'); }} />
             </div>
             <span className="spacer" />
-            <button type="button" className="button green link-cta" disabled={busy}
-              aria-label="Gerar Link de Aprovação" onClick={openApprovalLinkFlow}>
+            <button type="button" className="button green link-cta"
+              aria-label="Links de Aprovação" onClick={() => setView('links')}>
               <Icon name="link" size={16} />
-              <span className="only-desktop">Gerar Link de Aprovação</span>
-              <span className="only-mobile">Gerar Link</span>
+              <span>Links de Aprovação</span>
             </button>
             <button type="button" className="icon-btn bell-btn" aria-haspopup="dialog"
               aria-expanded={notifOpen}
