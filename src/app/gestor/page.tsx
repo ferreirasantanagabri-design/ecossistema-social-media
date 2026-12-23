@@ -77,12 +77,13 @@ import {
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
-type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'roteiros' | 'senhas' | 'cofre' | 'metricas' | 'contratos' | 'orcamentos' | 'configuracoes';
+type View = 'dashboard' | 'clientes' | 'crm' | 'planejamento' | 'aprovacoes' | 'postagens' | 'roteiros' | 'senhas' | 'cofre' | 'metricas' | 'contratos' | 'orcamentos' | 'configuracoes';
 type PlanMode = 'calendario' | 'kanban' | 'lista' | 'destrinchados';
 const NAV: Array<[View, string, string]> = [
   ['dashboard', 'home', 'Início'], ['clientes', 'users', 'Clientes'],
   ['crm', 'kanban', 'CRM & Onboarding'],
   ['planejamento', 'calendar', 'Planejamento'], ['aprovacoes', 'clipboard', 'Aprovação'],
+  ['postagens', 'send', 'Postagens'],
   ['roteiros', 'clapper', 'Roteiros'], ['senhas', 'lock', 'Senhas e Acessos'],
   /* Cofre Criativo fora da interface por enquanto (Gabriel, 2026-12-22):
      dados e seção preservados, só some dos menus — reversível. */
@@ -95,7 +96,7 @@ const MOBILE_NAV_KEY = 'ecossistema-mobile-nav-v1';
    o restante fica no menu Mais. Ordem própria do mobile, independente da
    sidebar do desktop. */
 const DEFAULT_MOBILE_NAV: View[] = ['dashboard', 'crm', 'planejamento', 'aprovacoes',
-  'clientes', 'roteiros', 'senhas', 'metricas', 'contratos', 'orcamentos'];
+  'postagens', 'clientes', 'roteiros', 'senhas', 'metricas', 'contratos', 'orcamentos'];
 const DASH_ORDER_KEY = 'ecossistema-dash-order-v1';
 const DEFAULT_DASH_ORDER = ['kpis', 'alerta', 'funil', 'pipeline', 'semana', 'captacoes', 'fila', 'saude', 'proximos', 'atividade'];
 const DASH_LABELS: Record<string, string> = {
@@ -106,7 +107,7 @@ const DASH_LABELS: Record<string, string> = {
 const DEFAULT_NAV_ORDER = NAV.map(([value]) => value);
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', crm: 'CRM', planejamento: 'Planejar',
-  aprovacoes: 'Aprovar', metricas: 'Métricas',
+  aprovacoes: 'Aprovar', postagens: 'Postar', metricas: 'Métricas',
   roteiros: 'Roteiros', senhas: 'Senhas', contratos: 'Contratos', orcamentos: 'Orçamentos',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
@@ -128,6 +129,22 @@ function StatusBadge({ status }: { status: string }) {
 function StageBadge({ stage }: { stage: string }) {
   const color = STAGE_COLOR[stage] ?? '#94a3b8';
   return <span className="badge" style={{ background: `${color}22`, color }}><i />{stage}</span>;
+}
+/** Legenda completa pronta pra colar na rede: legenda + CTA + hashtags. */
+function fullCaption(post: Post): string {
+  return [post.caption?.trim(), post.cta?.trim(), post.hashtags?.trim()]
+    .filter(Boolean).join('\n\n');
+}
+/** Link direto da arte (Canva/CapCut/imagem/vídeo), quando houver. */
+function artLink(post: Post): string | null {
+  const media = resolvePostMedia(post.media_url, post.checklist);
+  return media.canvaUrl ?? media.capcutUrl ?? media.urls[0] ?? null;
+}
+/** Chave local yyyy-mm-dd de um ISO (dia do calendário, sem fuso trocado). */
+function dayKeyOf(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
@@ -948,6 +965,10 @@ export default function GestorPage() {
   /* Destino de deep link (push) aguardando login/dados: preservado até
      aplicar, pra cair direto no post depois de entrar. */
   const [pendingTarget, setPendingTarget] = useState('');
+  /* Dia destrinchado no banner do calendário: null = hoje (vigente). */
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [postagensFilter, setPostagensFilter] = useState<'Todos' | 'Aprovado' | 'Agendado' | 'Publicado'>('Todos');
+  const [postagensSearch, setPostagensSearch] = useState('');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [dragOver, setDragOver] = useState('');
   const [landedId, setLandedId] = useState('');
@@ -3478,7 +3499,7 @@ export default function GestorPage() {
               const visibleCaptures = scopedCaptures.filter((capture) =>
                 `${capture.title} ${capture.agenda} ${capture.location} ${clientById(capture.clientId)?.name ?? ''}`
                   .toLowerCase().includes(search.toLowerCase()));
-              if (visible.length === 0 && visibleCaptures.length === 0) return <Empty title="Nenhum conteúdo neste recorte"
+              if (planMode !== 'calendario' && visible.length === 0 && visibleCaptures.length === 0) return <Empty title="Nenhum conteúdo neste recorte"
                 text="Crie o primeiro post, agende uma captação ou limpe a busca para ver tudo."
                 action={(
                   <span className="row" style={{ marginTop: 16, justifyContent: 'center' }}>
@@ -3591,8 +3612,9 @@ export default function GestorPage() {
                         const today = sameDay(new Date().toISOString(), day);
                         return (
                           <div key={day.toISOString()}
-                            data-cal-day={`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`}
-                            className={`week-col ${today ? 'today' : ''}${planDayHighlight === `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}` ? ' highlight' : ''}`}>
+                            data-cal-day={dayKey}
+                            onClick={() => setSelectedDay(dayKey)}
+                            className={`week-col ${today ? 'today' : ''}${(selectedDay ?? todayKey()) === dayKey ? ' selected' : ''}${planDayHighlight === dayKey ? ' highlight' : ''}`}>
                             <strong style={{ fontSize: 13, textTransform: 'capitalize' }}>
                               {new Intl.DateTimeFormat('pt-BR', { weekday: 'short' }).format(day).replace('.', '')} · {day.getDate()}
                             </strong>
@@ -3640,11 +3662,12 @@ export default function GestorPage() {
                           const out = day.getMonth() !== monthCursor.getMonth();
                           return (
                             <div key={day.toISOString()} role="button" tabIndex={0}
-                              data-cal-day={`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`}
-                              className={`cal-day ${out ? 'out' : ''} ${today ? 'today' : ''}${planDayHighlight === `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}` ? ' highlight' : ''}`}
-                              onClick={() => setPostModal({ date: toLocalInput(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10).toISOString()) })}
+                              data-cal-day={dayKey}
+                              title="Selecionar este dia e destrinchar abaixo"
+                              className={`cal-day ${out ? 'out' : ''} ${today ? 'today' : ''}${(selectedDay ?? todayKey()) === dayKey ? ' selected' : ''}${planDayHighlight === dayKey ? ' highlight' : ''}`}
+                              onClick={() => setSelectedDay(dayKey)}
                               onKeyDown={(e) => {
-                                if (e.key === 'Enter') setPostModal({ date: toLocalInput(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10).toISOString()) });
+                                if (e.key === 'Enter') setSelectedDay(dayKey);
                               }}>
                               <span className="cal-day-top">
                                 <span className="num">{day.getDate()}</span>
@@ -3678,6 +3701,105 @@ export default function GestorPage() {
                       </div>
                     </div>
                   )}
+                  {(() => {
+                    const focusDay = selectedDay ?? todayKey();
+                    const isToday = focusDay === todayKey();
+                    const [fy, fm, fd] = focusDay.split('-').map(Number);
+                    const focusDate = new Date(fy, fm - 1, fd);
+                    const dayLabel = new Intl.DateTimeFormat('pt-BR',
+                      { weekday: 'long', day: 'numeric', month: 'long' }).format(focusDate);
+                    const dayPosts = sortPosts(visible.filter((post) => dayKeyOf(post.scheduled_at) === focusDay));
+                    const dayCaps = sortCaptures(visibleCaptures.filter((c) => c.date === focusDay));
+                    const items = [
+                      ...dayCaps.map((capture) => ({ kind: 'capture' as const, capture,
+                        time: capture.startTime || '99:99', created: capture.id ?? '' })),
+                      ...dayPosts.map((post) => ({ kind: 'post' as const, post,
+                        time: post.scheduled_at
+                          ? new Date(post.scheduled_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                          : '99:99', created: post.created_at })),
+                    ].sort((a, b) => a.time.localeCompare(b.time) || a.created.localeCompare(b.created));
+                    return (
+                      <div className="card day-banner" aria-label={`Conteúdos de ${dayLabel}`}>
+                        <div className="day-banner-head">
+                          <div className="grow">
+                            <h2>{isToday ? 'Hoje' : 'Dia selecionado'} · <span style={{ textTransform: 'capitalize' }}>{dayLabel}</span></h2>
+                            <p className="muted small" style={{ margin: '4px 0 0' }}>
+                              {items.length
+                                ? `${dayPosts.length} conteúdo(s)${dayCaps.length ? ` e ${dayCaps.length} captação(ões)` : ''} ${focusClient ? `de ${focusClient.name}` : 'de todos os clientes'} neste dia, em ordem de horário.`
+                                : `Nada ${focusClient ? `de ${focusClient.name}` : ''} neste dia por enquanto.`}
+                            </p>
+                          </div>
+                          <span className="row day-banner-actions">
+                            {!isToday ? (
+                              <button type="button" className="button ghost small"
+                                onClick={() => setSelectedDay(null)}>Voltar pra hoje</button>
+                            ) : null}
+                            <button type="button" className="button ghost small capture-ghost"
+                              onClick={() => setCaptureModal({ date: focusDay })}>
+                              <Icon name="camera" size={14} /> Captação</button>
+                            <button type="button" className="button small"
+                              onClick={() => setPostModal({ date: toLocalInput(new Date(fy, fm - 1, fd, 10).toISOString()) })}>
+                              <Icon name="plus" size={14} /> Novo post neste dia</button>
+                          </span>
+                        </div>
+                        {items.length === 0 ? (
+                          <p className="day-empty">Dia livre por aqui. Selecione outra data no calendário
+                            ou crie um post/captação neste dia pelos botões acima.</p>
+                        ) : (
+                          <div className="day-items">
+                            {items.map((item) => item.kind === 'capture' ? (
+                              <div key={`cap-${item.capture.id}`} className="day-item">
+                                <span className="day-time">{item.capture.startTime ?? '—'}</span>
+                                <span className="day-thumb capture">📸</span>
+                                <span className="grow day-main">
+                                  <strong>{item.capture.title}</strong>
+                                  <small>{clientById(item.capture.clientId)?.name ?? 'Cliente'} · Captação
+                                    {captureTimeLabel(item.capture) ? ` · ${captureTimeLabel(item.capture)}` : ''}
+                                    {item.capture.location ? ` · ${item.capture.location}` : ''}</small>
+                                  {item.capture.agenda ? <small className="clamp2">{item.capture.agenda}</small> : null}
+                                </span>
+                                <span className="badge capture-badge"><i />{item.capture.status}</span>
+                                <span className="row day-item-actions">
+                                  <button type="button" className="button ghost small"
+                                    onClick={() => setCaptureModal({ capture: item.capture })}>Abrir</button>
+                                </span>
+                              </div>
+                            ) : (() => {
+                              const post = item.post;
+                              const media = resolvePostMedia(post.media_url, post.checklist);
+                              const client = clientById(post.client_id);
+                              return (
+                                <div key={post.id} className="day-item">
+                                  <span className="day-time">{item.time}</span>
+                                  {media.kind === 'images' && media.urls[0] ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img className="day-thumb" src={media.urls[0]} alt="" loading="lazy" />
+                                  ) : (
+                                    <span className="day-thumb tile"
+                                      style={{ background: client?.color ?? '#11114e' }}>
+                                      <Icon name={media.kind === 'canva' ? 'image' : 'clapper'} size={20} />
+                                    </span>
+                                  )}
+                                  <span className="grow day-main">
+                                    <strong>{post.title}</strong>
+                                    <small>{client?.name ?? 'Cliente'} · {post.format} · {networkLabel(post.network)}</small>
+                                    {post.caption ? <small className="clamp2">{post.caption}</small> : null}
+                                  </span>
+                                  <StatusBadge status={post.status} />
+                                  <span className="row day-item-actions">
+                                    <button type="button" className="button ghost small"
+                                      onClick={() => setPreviewPost(post)}>Abrir</button>
+                                    <button type="button" className="button ghost small"
+                                      onClick={() => setPostModal({ post })}>Editar</button>
+                                  </span>
+                                </div>
+                              );
+                            })())}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {visible.some((p) => !p.scheduled_at) ? (
                     <div className="card" style={{ marginTop: 16 }}>
                       <h2 style={{ marginBottom: 12 }}>Sem data definida</h2>
@@ -3901,6 +4023,123 @@ export default function GestorPage() {
             )}
           </section>
         )}
+        {view === 'postagens' && (() => {
+          const ready = scopedPosts.filter((post) =>
+            post.status === 'Aprovado' || post.status === 'Agendado' || post.status === 'Publicado');
+          const term = postagensSearch.trim().toLowerCase();
+          const list = ready.filter((post) =>
+            (postagensFilter === 'Todos' || post.status === postagensFilter)
+            && (!term || `${post.title} ${post.caption ?? ''} ${post.hashtags ?? ''} ${post.network} ${post.format} ${clientById(post.client_id)?.name ?? ''}`
+              .toLowerCase().includes(term)));
+          const countOf = (status: string) => ready.filter((post) => post.status === status).length;
+          return (
+            <section className="reveal" key="postagens">
+              <div className="section-head">
+                <div><h1>Postagens</h1>
+                  <p>{focusClient ? `Conteúdos aprovados de ${focusClient.name}` : 'Conteúdos aprovados de todos os clientes'} —
+                    prontos pra agendar, legendar e publicar de fato. Copiou, colou, pum.</p></div>
+              </div>
+              <div className="row postagens-tools">
+                <Segmented value={postagensFilter} onChange={setPostagensFilter}
+                  ariaLabel="Filtrar postagens por status"
+                  options={[['Todos', null, `Todos (${ready.length})`],
+                    ['Aprovado', null, `Aprovado (${countOf('Aprovado')})`],
+                    ['Agendado', null, `Agendado (${countOf('Agendado')})`],
+                    ['Publicado', null, `Publicado (${countOf('Publicado')})`]]} />
+                <label className="postagens-search">
+                  <Icon name="search" size={16} />
+                  <input value={postagensSearch} placeholder="Buscar título, legenda, cliente…"
+                    onChange={(e) => setPostagensSearch(e.target.value)} />
+                </label>
+              </div>
+              {list.length === 0 ? (
+                <Empty title={ready.length ? 'Nada neste filtro' : 'Nenhuma postagem aprovada ainda'}
+                  text={ready.length
+                    ? 'Troque o status ou limpe a busca para ver as outras postagens.'
+                    : 'Assim que o cliente aprovar pelo link, o conteúdo aparece aqui — não some mais.'} />
+              ) : (
+                <div className="postagens-grid">
+                  {list.map((post) => {
+                    const client = clientById(post.client_id);
+                    const media = resolvePostMedia(post.media_url, post.checklist);
+                    const link = artLink(post);
+                    const full = fullCaption(post);
+                    return (
+                      <article key={post.id} className="card postagem-card">
+                        <button type="button" className="postagem-thumb" title="Ver preview / tela cheia"
+                          onClick={() => setPreviewPost(post)}>
+                          {media.kind === 'images' && media.urls[0] ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={media.urls[0]} alt="" loading="lazy" />
+                          ) : (
+                            <span className="postagem-thumb-tile"
+                              style={{ background: client?.color ?? '#11114e' }}>
+                              <Icon name={media.kind === 'none' ? 'image' : 'clapper'} size={30} />
+                              <small>{media.kind === 'canva' ? 'Arte no Canva'
+                                : media.kind === 'capcut' ? 'Vídeo no CapCut'
+                                : media.kind === 'video' ? 'Vídeo' : 'Sem arte anexada'}</small>
+                            </span>
+                          )}
+                          <span className="postagem-thumb-open"><Icon name="expand" size={15} /> Preview</span>
+                        </button>
+                        <div className="postagem-main">
+                          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                            <strong className="postagem-title">{post.title}</strong>
+                            <StatusBadge status={post.status} />
+                          </div>
+                          <small className="muted">
+                            {client?.name ?? 'Cliente'} · {formatDate(post.scheduled_at)} · {post.format} · {networkLabel(post.network)}
+                          </small>
+                          {full ? <p className="postagem-caption clamp3">{full}</p>
+                            : <p className="postagem-caption muted">Sem legenda neste conteúdo.</p>}
+                          <div className="row postagem-actions">
+                            <button type="button" className="button small" disabled={!full}
+                              onClick={() => copyText(full, 'Legenda completa copiada — é só colar na rede!')}>
+                              <Icon name="copy" size={14} /> Copiar legenda completa</button>
+                            {post.caption?.trim() ? (
+                              <button type="button" className="button ghost small"
+                                onClick={() => copyText(post.caption!.trim(), 'Legenda copiada!')}>
+                                Só legenda</button>
+                            ) : null}
+                            {post.hashtags?.trim() ? (
+                              <button type="button" className="button ghost small"
+                                onClick={() => copyText(post.hashtags!.trim(), 'Hashtags copiadas!')}>
+                                Hashtags</button>
+                            ) : null}
+                            {link ? (
+                              <a className="button ghost small" href={link} target="_blank" rel="noreferrer">
+                                <Icon name="link" size={14} /> Abrir arte</a>
+                            ) : null}
+                            <button type="button" className="button ghost small"
+                              onClick={() => setPreviewPost(post)}>
+                              <Icon name="eye" size={14} /> Preview</button>
+                            <button type="button" className="button ghost small"
+                              onClick={() => setPostModal({ post })}>
+                              <Icon name="pencil" size={14} /> Editar</button>
+                            {post.status === 'Aprovado' ? (
+                              <button type="button" className="button ghost small" disabled={busy}
+                                onClick={() => changePostStatus(post, 'Agendado')}>
+                                Marcar Agendado</button>
+                            ) : null}
+                            {post.status !== 'Publicado' ? (
+                              <button type="button" className="button ghost small" disabled={busy}
+                                onClick={() => changePostStatus(post, 'Publicado')}>
+                                <Icon name="check" size={14} /> Marcar Publicado</button>
+                            ) : null}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="muted small" style={{ marginTop: 14 }}>
+                Nada é publicado sozinho nas redes: aqui é copiar, colar e marcar o status quando você publicar.
+              </p>
+            </section>
+          );
+        })()}
+
         {view === 'cofre' && (
           <section className="reveal" key="cofre">
             <div className="section-head">

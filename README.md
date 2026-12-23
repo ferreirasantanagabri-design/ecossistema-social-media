@@ -1092,3 +1092,16 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
 - Mobile tela cheia tudo preto ao redor (22/12): gestor e portal,
   fundo/viewport/barra do navegador preto puro, só a arte constando
   (inteira, cantos retos, preset verdade); desktop intocado.
+- Banner do dia + menu Postagens (23/12): em Planejamento >
+  Calendário (mensal e semanal, desktop e mobile), banner abaixo do
+  calendário destrinchando o dia vigente por padrão — selecionar outra
+  data destrincha aquela data (conteúdos e captações em ordem de
+  horário/primeiro salve, cliente, formato/redes, status, miniatura,
+  abrir/editar; dia vazio com mensagem elegante; respeita Cliente em
+  foco). Novo menu dedicado Postagens (reordenável no desktop,
+  configurável na barra/Mais do mobile, respeita Cliente em foco):
+  Aprovado/Agendado/Publicado com filtros por status e busca, cada
+  item pronto pra publicar de fato — abrir arte/link do Canva, copiar
+  legenda completa (legenda + CTA + hashtags), só legenda ou só
+  hashtags, preview/tela cheia, editar e marcar Agendado/Publicado.
+  Nada é publicado sozinho nas redes.
