@@ -283,7 +283,7 @@ function useSlidingIndicator(
 
 function Segmented<T extends string>({ value, onChange, options, ariaLabel, secondary }: {
   value: T; onChange: (value: T) => void;
-  options: Array<[T, string | null, string, number?]>; ariaLabel: string; secondary?: boolean;
+  options: Array<[T, string | null, string, number?, string?]>; ariaLabel: string; secondary?: boolean;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const indicator = useSlidingIndicator(ref, 'button.active', [value]);
@@ -294,11 +294,11 @@ function Segmented<T extends string>({ value, onChange, options, ariaLabel, seco
           className={`segmented-indicator${indicator.animate ? ' animate' : ''}`}
           style={{ ...indicator.style, opacity: indicator.visible ? 1 : 0 }} />
       ) : null}
-      {options.map(([optionValue, icon, label, badge]) => (
+      {options.map(([optionValue, icon, label, badge, badgeClass]) => (
         <button key={optionValue} type="button" role="tab" aria-selected={value === optionValue}
           className={value === optionValue ? 'active' : ''} onClick={() => onChange(optionValue)}>
           {icon ? <Icon name={icon} size={16} /> : null} {label}
-          {badge !== undefined ? <span className="count-badge">{badge}</span> : null}
+          {badge !== undefined ? <span className={`count-badge${badgeClass ? ` ${badgeClass}` : ''}`}>{badge}</span> : null}
         </button>
       ))}
     </div>
@@ -4106,9 +4106,9 @@ export default function GestorPage() {
                 <Segmented value={postagensFilter} onChange={setPostagensFilter}
                   ariaLabel="Filtrar postagens por status"
                   options={[['Todos', null, 'Todos', ready.length],
-                    ['Aprovado', null, 'Aprovado', countOf('Aprovado')],
-                    ['Agendado', null, 'Agendado', countOf('Agendado')],
-                    ['Publicado', null, 'Publicado', countOf('Publicado')]]} />
+                    ['Aprovado', null, 'Aprovado', countOf('Aprovado'), 'badge-aprovado'],
+                    ['Agendado', null, 'Agendado', countOf('Agendado'), 'badge-agendado'],
+                    ['Publicado', null, 'Publicado', countOf('Publicado'), 'badge-publicado']]} />
                 <label className="postagens-search">
                   <Icon name="search" size={16} />
                   <input value={postagensSearch} placeholder="Buscar título, legenda, cliente…"

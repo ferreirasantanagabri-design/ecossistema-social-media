@@ -156,7 +156,7 @@ button.kpi{transition:background .15s}button.kpi:hover{background:var(--surface2
   text-align:left;transition:background .15s,color .15s;position:relative}
 .nav button:hover{background:rgba(255,255,255,.1)}
 .nav button.active{background:#fff;color:#11114e}
-.nav .count{margin-left:auto;background:radial-gradient(circle at 32% 28%,#7dd3fc 0%,#38bdf8 38%,#2563eb 78%,#1d4ed8 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.75),inset 0 -2px 4px rgba(30,64,175,.55),0 2px 6px rgba(37,99,235,.45);color:#fff;border-radius:50%;
+.nav .count{margin-left:auto;background:var(--pink);box-shadow:none;color:#fff;border-radius:50%;
   min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;font-size:11px;font-weight:800}
 .sidebar.collapsed .nav button{justify-content:center;padding:10px 0}
 .sidebar.collapsed .nav .count{position:absolute;top:2px;right:2px;margin:0}
@@ -216,7 +216,7 @@ button.kpi{transition:background .15s}button.kpi:hover{background:var(--surface2
 .bottom-nav button{border:0;background:transparent;color:var(--dim);display:grid;gap:2px;place-items:center;
   font-size:10px;font-weight:700;padding:6px 1px;position:relative;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bottom-nav button.active{color:var(--accent2)}
-.bottom-nav .count{position:absolute;top:0;right:calc(50% - 20px);background:radial-gradient(circle at 32% 28%,#7dd3fc 0%,#38bdf8 38%,#2563eb 78%,#1d4ed8 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.75),inset 0 -2px 4px rgba(30,64,175,.55),0 2px 6px rgba(37,99,235,.45);color:#fff;
+.bottom-nav .count{position:absolute;top:0;right:calc(50% - 20px);background:var(--pink);box-shadow:none;color:#fff;
   border-radius:50%;min-width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px;font-size:10px;font-weight:800;line-height:18px}
 .more-sheet{display:grid;gap:10px}
 .more-sheet button{display:flex;align-items:center;gap:12px;width:100%;border:1px solid var(--border);
@@ -1756,7 +1756,7 @@ textarea,.prompt-box{--scroll-track:transparent}
 .mobile-nav-row.insert-after{box-shadow:inset 0 -3px 0 var(--accent)}
 .mobile-nav-pos{display:grid;place-items:center;width:24px;height:24px;flex:none;
   border-radius:8px;background:#11114e;color:#fff;font-size:12px;font-weight:800}
-.mobile-nav-row .count{background:radial-gradient(circle at 32% 28%,#7dd3fc 0%,#38bdf8 38%,#2563eb 78%,#1d4ed8 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.75),inset 0 -2px 4px rgba(30,64,175,.55),0 2px 6px rgba(37,99,235,.45);color:#fff;border-radius:50%;
+.mobile-nav-row .count{background:var(--pink);box-shadow:none;color:#fff;border-radius:50%;
   min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;font-size:11px;font-weight:800}
 .mobile-nav-grip{margin-left:auto;font-size:18px;line-height:1;color:var(--dim);
   padding:10px 6px;margin:-10px -6px -10px auto;touch-action:none;cursor:grab;
@@ -3898,3 +3898,22 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   background:radial-gradient(circle at 32% 28%,#7dd3fc 0%,#38bdf8 38%,#2563eb 78%,#1d4ed8 100%);
   color:#fff;box-shadow:inset 0 1px 2px rgba(255,255,255,.75),inset 0 -2px 4px rgba(30,64,175,.55),0 2px 6px rgba(37,99,235,.45)}
 .segmented button.active .count-badge{box-shadow:inset 0 1px 2px rgba(255,255,255,.75),inset 0 -2px 4px rgba(30,64,175,.55),0 0 0 2px rgba(255,255,255,.4),0 2px 6px rgba(37,99,235,.45)}
+
+/* Cores dos badges dos filtros de Postagens (Gabriel, 23/12):
+   Aprovado verde, Agendado azul escuro, Publicado Quetzal Green.
+   Todos mantém o azul degradê. */
+.segmented .count-badge.badge-aprovado{background:radial-gradient(circle at 32% 28%,#86efac 0%,#22c55e 42%,#16a34a 78%,#15803d 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.75),inset 0 -2px 4px rgba(21,101,52,.55),0 2px 6px rgba(22,163,74,.45)}
+.segmented .count-badge.badge-agendado{background:radial-gradient(circle at 32% 28%,#60a5fa 0%,#1d4ed8 45%,#1e3a8a 82%,#172554 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.7),inset 0 -2px 4px rgba(23,37,84,.6),0 2px 6px rgba(30,58,138,.5)}
+.segmented .count-badge.badge-publicado{background:radial-gradient(circle at 32% 28%,#2dd4bf 0%,#008080 45%,#006d6f 80%,#004f52 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.7),inset 0 -2px 4px rgba(0,63,66,.6),0 2px 6px rgba(0,109,111,.5)}
+.segmented button.active .count-badge.badge-aprovado{box-shadow:inset 0 1px 2px rgba(255,255,255,.75),inset 0 -2px 4px rgba(21,101,52,.55),0 0 0 2px rgba(255,255,255,.4),0 2px 6px rgba(22,163,74,.45)}
+.segmented button.active .count-badge.badge-agendado{box-shadow:inset 0 1px 2px rgba(255,255,255,.7),inset 0 -2px 4px rgba(23,37,84,.6),0 0 0 2px rgba(255,255,255,.4),0 2px 6px rgba(30,58,138,.5)}
+.segmented button.active .count-badge.badge-publicado{box-shadow:inset 0 1px 2px rgba(255,255,255,.7),inset 0 -2px 4px rgba(0,63,66,.6),0 0 0 2px rgba(255,255,255,.4),0 2px 6px rgba(0,109,111,.5)}
+
+/* Menu Posts e Aprovação: ícone/texto/badge alinhados, badge à
+   direita com respiro, grip no respiro sem empurrar (Gabriel, 23/12). */
+.nav button{gap:11px;padding:10px 14px}
+.nav button>svg{flex:none}
+.nav-label{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.nav .count{flex:none;margin-left:auto;margin-right:18px}
+.nav-grip{position:absolute;right:9px;top:50%;transform:translateY(-50%);margin:0}
+.sidebar.collapsed .nav .count{margin:0}
