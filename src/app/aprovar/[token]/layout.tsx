@@ -35,7 +35,9 @@ export async function generateMetadata(
   const base = (process.env.NEXT_PUBLIC_SITE_URL
     || 'https://ecossistema-social-media.vercel.app').replace(/\/$/, '');
   const image = {
-    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}`,
+    // ?v=2: fura o cache de prévia genérica que o WhatsApp/CDN
+    // guardaram da primeira versão da rota.
+    url: `${base}/api/og-aprovar/${encodeURIComponent(token)}?v=2`,
     width: 1200,
     height: 630,
     alt: ogTitle,

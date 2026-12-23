@@ -19,7 +19,7 @@ const size = { width: 1200, height: 630 };
    nasce certo, link já compartilhado pode manter a prévia antiga. */
 
 const MAX_LOGO_BYTES = 8 * 1024 * 1024;
-const LOGO_BOX = { width: 840, height: 400 };
+const LOGO_BOX = { width: 840, height: 340 };
 
 /** Dimensões naturais da logo (SVG/PNG/JPEG/WebP/GIF) pra encaixar
  *  sem distorcer; null = assume quadrada. */
@@ -121,6 +121,9 @@ export async function GET(
       logo = { src: client.logoUrl, ...fitLogo(naturalSize(buffer, type)) };
     } else {
       const fetched = await fetchPublicImage(client.logoUrl, MAX_LOGO_BYTES);
+      if (!fetched.ok) {
+        console.error(`[og-aprovar] logo não carregou: ${fetched.error}`);
+      }
       if (fetched.ok) {
         const base64 = Buffer.from(fetched.buffer).toString('base64');
         logo = {
@@ -164,7 +167,14 @@ export async function GET(
     ),
     {
       ...size,
-      headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=3600' },
+      headers: {
+        // Prévia genérica (identidade/logo indisponível) NÃO cacheia:
+        // falha transitória não pode prender a imagem errada por 1h
+        // no CDN nem no WhatsApp. Com logo, cache normal.
+        'Cache-Control': logo
+          ? 'public, max-age=3600, s-maxage=3600'
+          : 'no-store, max-age=0',
+      },
     },
   );
 }

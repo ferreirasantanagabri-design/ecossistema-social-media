@@ -7,7 +7,10 @@
 > aceita SVG). Título da prévia: "Portal de Aprovação · {cliente}".
 > Token inválido/sem logo cai numa prévia genérica, sem vazar dados.
 > O WhatsApp cacheia a prévia por URL: link novo nasce certo, link já
-> compartilhado pode manter a prévia antiga.
+> compartilhado pode manter a prévia antiga. Correção (23/12): a
+> identidade do cliente no servidor é lida por REST direto com retry
+> (o supabase-js no servidor falhava e a prévia saía genérica "PD"),
+> prévia genérica não cacheia e a imagem OG é versionada (?v=2).
 >
 > **Contratos e Orçamentos unificados + miniatura real do Canva
 > (23/12/2026):** menu único "Contratos e Orçamentos" (reordenável no

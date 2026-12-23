@@ -1,5 +1,4 @@
 import { cache } from 'react';
-import { getSupabaseServer } from '@/lib/supabase/server';
 import { validLogoBg } from '@/types/domain';
 
 /* Identidade pública do cliente daquele link de aprovação, lida no
@@ -7,7 +6,15 @@ import { validLogoBg } from '@/types/domain';
    nada além disso entra no HTML/metadata/imagem OG. Token inválido,
    expirado ou erro de rede = null (portal genérico, sem vazar nada).
    cache(): metadata, viewport e layout compartilham UMA consulta
-   por requisição. */
+   por requisição.
+
+   A chamada é REST direto (não supabase-js): no servidor o cliente
+   JS pode falhar ao construir (realtime/WebSocket conforme a versão
+   do Node) e a falha era engolida virando identidade genérica —
+   foi o que o WhatsApp mostrou (iniciais "PD" em navy, sem nome do
+   cliente). REST com apikey anon é o mesmo caminho público do
+   navegador, sem dependência de runtime. Falha transitória tem
+   retry curto; erro final é logado só com o código (nunca o token). */
 export type ApprovalClientIdentity = {
   name: string;
   color: string;
@@ -18,27 +25,71 @@ export type ApprovalClientIdentity = {
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
+const ATTEMPTS = 3;
+const TIMEOUT_MS = 6000;
+
+async function fetchBundleClient(token: string): Promise<Record<string, unknown> | null> {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '');
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!base || !anonKey) {
+    console.error('[approvalClient] envs do Supabase ausentes no servidor');
+    return null;
+  }
+  let lastError = 'sem resposta';
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+    try {
+      const response = await fetch(`${base}/rest/v1/rpc/get_approval_bundle`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${anonKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_token: token }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        // Link inválido/expirado/revogado responde 4xx com código
+        // próprio: não é transitório, não adianta repetir.
+        const detail = await response.text().catch(() => '');
+        lastError = `HTTP ${response.status} ${detail.slice(0, 120)}`;
+        if (response.status < 500) break;
+      } else {
+        const data: unknown = await response.json().catch(() => null);
+        const bundle = (typeof data === 'string'
+          ? JSON.parse(data) as unknown
+          : data) as { client?: Record<string, unknown> } | null;
+        if (bundle?.client) return bundle.client;
+        lastError = 'bundle sem client';
+      }
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : 'erro de rede';
+    }
+    if (attempt < ATTEMPTS) {
+      await new Promise((resolve) => { setTimeout(resolve, 250 * attempt); });
+    }
+  }
+  console.error(`[approvalClient] identidade indisponível: ${lastError}`);
+  return null;
+}
 
 export const approvalClientIdentity = cache(
   async (token: string): Promise<ApprovalClientIdentity | null> => {
-    try {
-      const { data, error } = await getSupabaseServer()
-        .rpc('get_approval_bundle', { p_token: decodeURIComponent(token) });
-      if (error) return null;
-      const client = (data as { client?: Record<string, unknown> } | null)?.client;
-      if (!client || typeof client.name !== 'string' || !client.name.trim()) return null;
-      const logo = (v: unknown) => (typeof v === 'string' && v ? v : null);
-      return {
-        name: client.name.trim(),
-        color: typeof client.color === 'string' && HEX.test(client.color)
-          ? client.color : '#11114e',
-        // portalLogoUrl só viaja depois do SQL cumulativo; antes dele
-        // o campo vem ausente e a principal assume, como no portal.
-        logoUrl: logo(client.portalLogoUrl) ?? logo(client.logoUrl),
-        logoBg: validLogoBg(typeof client.logoBg === 'string' ? client.logoBg : null),
-      };
-    } catch {
-      return null;
-    }
+    let decoded = token;
+    try { decoded = decodeURIComponent(token); } catch { /* token como veio */ }
+    const client = await fetchBundleClient(decoded);
+    if (!client || typeof client.name !== 'string' || !client.name.trim()) return null;
+    const logo = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    return {
+      name: client.name.trim(),
+      color: typeof client.color === 'string' && HEX.test(client.color)
+        ? client.color : '#11114e',
+      // portalLogoUrl só viaja depois do SQL cumulativo; antes dele
+      // o campo vem ausente e a principal (logoUrl, já no bundle
+      // atual) assume, como no portal — sem depender do SQL.
+      logoUrl: logo(client.portalLogoUrl) ?? logo(client.logoUrl),
+      logoBg: validLogoBg(typeof client.logoBg === 'string' ? client.logoBg : null),
+    };
   },
 );
