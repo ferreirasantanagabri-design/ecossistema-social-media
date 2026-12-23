@@ -35,9 +35,13 @@ export const DEFAULT_REMINDER_TEMPLATE =
   'Olá, {{cliente}}! Passando pra lembrar que {{quantidade}} conteúdo(s) estão aguardando sua aprovação. 🙏\n\nÉ só abrir o link, aprovar com um toque ou pedir ajuste comentando na arte:\n\n{{link}}\n\nQualquer dúvida, me chama aqui!';
 
 /* Urgência (Gabriel, 23/12): conteúdo esporádico com data/hora que ele
-   queria ter postado — prazo concreto, profissional e sucinto. */
+   queria ter postado — remete ao conteúdo em termos da data/hora mais
+   próxima: "Há N Conteúdo(s) programados para a partir de *Data e
+   Hora*", e o resto dá o alerta. Negrito do WhatsApp só na
+   quantidade/data/hora, nunca em volta do link. Texto salvo dele
+   manda; este é só o padrão de fábrica / restaurar. */
 export const DEFAULT_URGENCY_TEMPLATE =
-  'Olá, {{cliente}}! Só reforçando com carinho: {{quantidade}} conteúdo(s) estão programados para {{data}} às {{hora}} e aguardam sua aprovação. ⏰\n\nPra manter a publicação no horário, preciso da sua decisão pelo link:\n\n{{link}}\n\nSe não der tempo, a gente reagenda sem problema — só me confirma por aqui? 🙏';
+  'Olá, {{cliente}}! 🚨\n\nHá *{{quantidade}} Conteúdo(s)* programados para a partir de *{{data}} às {{hora}}* e aguardam sua aprovação. ⏰\n\nPra manter a publicação no horário, preciso da sua decisão pelo link:\n\n{{link}}\n\nSe não der tempo, a gente reagenda sem problema — só me confirma por aqui? 🙏';
 
 /* Acesso pro cliente (Gabriel, 23/12): passar/reforçar login e senha
    pelo WhatsApp com texto pronto — só copia, nada envia sozinho. */

@@ -57,7 +57,7 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
     : clients.find((c) => c.value === target)?.label ?? 'Cliente';
   const example = {
     cliente: targetName, link: 'https://…/aprovar/exemplo', quantidade: 3,
-    data: 'sexta, 26 de dezembro', hora: '18:00',
+    data: 'sexta-feira, 26 de dezembro', hora: '18:00',
     conteudos: '1. Post de Natal · 26 dez · 18:00',
     rede: 'Google / Gmail', login: 'exemplo@cliente.com.br',
     senha: 'senha-de-exemplo', email: 'exemplo@cliente.com.br',
