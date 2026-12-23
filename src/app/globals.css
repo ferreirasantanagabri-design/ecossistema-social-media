@@ -3942,7 +3942,15 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .nav button{min-width:0;max-width:100%}
 @media(min-width:1024px){
   .sidebar:not(.collapsed) .nav-indicator{width:100%;max-width:100%}
-  .sidebar:not(.collapsed) .side-foot button{width:100%;max-width:100%}
+  /* Rodapé expandido: ícones lado a lado (44px), nunca largura total
+     — width:100% aqui empilhava config/recolher/sair (Gabriel, 23/12). */
+  .sidebar:not(.collapsed) .side-foot{flex-direction:row;flex-wrap:nowrap;width:100%;max-width:100%}
+  .sidebar:not(.collapsed) .side-foot button{width:44px;height:44px;flex:none}
+  .sidebar:not(.collapsed) .side-foot .side-collapse{margin-left:auto}
+  /* Trilha dos menus contida na largura interna real (com scrollbar):
+     grip de arrastar nunca vaza pra fora da sidebar. */
+  .sidebar:not(.collapsed) .nav{width:100%;max-width:226px}
+  .sidebar:not(.collapsed) .brand{width:100%;max-width:226px}
 }
 
 /* Badge da subárea Aprovação: exatamente o rosa do sino de
@@ -3952,10 +3960,10 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 
 /* Versículo do dia no hero da Início (Gabriel, 23/12): vidro elegante
    embaixo dos botões, sem quebrar a coluna de ações. */
-.hero-verse{margin:2px 0 0;padding:14px 16px;border-radius:16px;
+.hero-verse{margin:0;padding:22px 22px 18px;border-radius:20px;
   background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);
   backdrop-filter:blur(4px)}
-.hero-verse p{margin:0;font-size:14px;line-height:1.6;font-style:italic;color:#fff}
+.hero-verse p{margin:0;font-size:16.5px;line-height:1.65;font-style:italic;color:#fff}
 .hero-verse footer{margin-top:6px;font-size:11px;font-weight:800;
   letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.72)}
 .verse-preview{margin:0;padding:14px 16px;border-radius:16px;

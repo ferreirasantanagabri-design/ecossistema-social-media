@@ -1396,7 +1396,6 @@ export default function GestorPage() {
   const adjustmentPosts = scopedPosts.filter((p) => p.status === 'Em Revisão (Ajuste Solicitado)');
   const approvalQueue = sortPosts([...pendingPosts, ...adjustmentPosts]);
   const selectedApproval = approvalQueue.find((p) => p.id === selectedApprovalId) ?? approvalQueue[0] ?? null;
-  const hasDemo = clients.some((c) => parseClientMeta(c.notes).demoKey);
   const latePosts = scopedPosts.filter(isLate);
   const bottleneck = POST_STATUSES
     .map((s) => ({ status: s, count: scopedPosts.filter((p) => p.status === s && s !== 'Publicado').length }))
@@ -2666,13 +2665,13 @@ export default function GestorPage() {
             title="Configurações" aria-label="Configurações"
             onClick={() => setView('configuracoes')}>
             <Icon name="settings" size={19} /></button>
-          <button className="side-collapse" onClick={() => setCollapsed(!collapsed)}
-            title={collapsed ? 'Expandir' : 'Recolher'} aria-label={collapsed ? 'Expandir' : 'Recolher'}>
-            <Icon name="panel" size={19} /></button>
           <button className="side-logout" title="Sair" aria-label="Sair"
             aria-hidden={collapsed} tabIndex={collapsed ? -1 : 0}
             onClick={() => run(async () => { await signOut(); setLogged(false); }, 'Você saiu.')}>
             <Icon name="logout" size={19} /></button>
+          <button className="side-collapse" onClick={() => setCollapsed(!collapsed)}
+            title={collapsed ? 'Expandir' : 'Recolher'} aria-label={collapsed ? 'Expandir' : 'Recolher'}>
+            <Icon name="panel" size={19} /></button>
         </div>
       </aside>
 
@@ -2841,32 +2840,19 @@ export default function GestorPage() {
                   </button>
                 </div>
               </div>
-              <div className="dash-hero-actions">
-                <button type="button" className="button hero-primary" disabled={busy}
-                  onClick={() => setPostModal({})}>
-                  <Icon name="plus" size={16} /> Novo post
-                </button>
-                <button type="button" className="button green" disabled={busy} onClick={openApprovalLinkFlow}>
-                  <Icon name="link" size={16} /> Gerar Link de Aprovação
-                </button>
-                <button type="button" className="button hero-ghost" onClick={() => setView('planejamento')}>
-                  Abrir planejamento
-                </button>
-                {!hasDemo ? (
-                  <button type="button" className="button hero-ghost" disabled={busy} onClick={() => run(async () => {
-                    const created = await importDemoData(clients);
-                    return created ? `${created} cliente(s) fictícios de demonstração importados.` : 'A demonstração já estava importada.';
-                  })}>Carregar demonstração</button>
-                ) : null}
-                {dailyVerse ? (
+              {/* Gabriel, 23/12: sem botões no hero — o versículo do
+                  dia ocupa o lugar deles, elegante. Desligado nas
+                  Configurações, a coluna some e o hero respira. */}
+              {dailyVerse ? (
+                <div className="dash-hero-actions">
                   <blockquote className="hero-verse">
                     <p>“{dailyVerse.text}”</p>
                     {dailyVerse.reference ? (
                       <footer>{dailyVerse.reference}{verseSettings.mode === 'auto' ? ' · NAA' : ''}</footer>
                     ) : null}
                   </blockquote>
-                ) : null}
-              </div>
+                </div>
+              ) : null}
             </div>
 
             {clients.length === 0 ? (

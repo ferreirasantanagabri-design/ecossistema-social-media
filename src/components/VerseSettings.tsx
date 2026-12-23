@@ -61,7 +61,7 @@ export default function VerseSettings({ settings, busy, onSave }: {
         <div className="grow">
           <h2>Versículo do dia</h2>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
-            Na área dos botões do hero da Início. No automático, um versículo da
+            No lugar dos botões do hero da Início. No automático, um versículo da
             Nova Almeida Atualizada (NAA) por dia, trocando à meia-noite. No manual,
             gira o seu banco de versículos daqui — ou fixe um em “Usar este”.
           </p>

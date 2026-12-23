@@ -1162,3 +1162,7 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   já compartilhado pode manter a prévia antiga.
 
 - 23/12/2026: menus da sidebar sem corte à direita; badge da subárea Aprovação rosa igual ao sino; CRM e Onboarding como subseções de Clientes; versículo do dia (NAA automático ou banco manual) no hero da Início, configurável em Configurações.
+- 23/12/2026 (tarde): rodapé da sidebar expandida corrigido (ícones
+  Configurações/Sair lado a lado, Recolher à direita; recolhida sem
+  Sair, centrada) e hero da Início sem botões — o versículo do dia
+  ocupa o lugar deles (configuração mantida em Configurações).
