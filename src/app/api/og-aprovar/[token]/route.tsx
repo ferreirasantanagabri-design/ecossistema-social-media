@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
    caber: tile igual, só a resolução cai (thumbnail do WhatsApp
    tem ~300px, 600px segue nítido). Vale pra qualquer cliente. */
 const MAX_OG_BYTES = 280 * 1024;
-const OG_SIZES = [1200, 900, 700, 500, 400, 320];
+const OG_SIZES = [1200, 900, 700, 500, 400, 320, 260];
 
 /* Prévia do link de aprovação (WhatsApp & cia.): QUADRADA 1200×1200,
    exatamente o tile do card do cliente — logo cadastrada (área do
