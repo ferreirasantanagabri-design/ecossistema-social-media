@@ -1139,3 +1139,17 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   geral. Ao gerar link, copiar texto de aprovação ou cobrar aquele
   cliente, o sistema usa automaticamente o texto dele. Prévia e
   variáveis mantidas; remover o texto próprio volta ao geral.
+- Prévia do link com a logo do cliente (23/12): ao colar o link de
+  aprovação no WhatsApp, a imagem da prévia (Open Graph) é a logo
+  daquele cliente — logo da área do cliente se houver, senão a
+  principal — composta no servidor em PNG 1200×630 na cor sólida do
+  cliente (ou na cor de fundo da logo), com nome e "Portal de
+  Aprovação"; SVG é rasterizado no servidor. Diagnóstico concreto da
+  prévia genérica ("PD"): logs de produção mostraram o RPC público
+  respondendo APPROVAL_LINK_INVALID pro token enviado (hash não
+  encontrado no banco), com envs do servidor, anon key e rota OG
+  provados corretos. Correção: gerar link agora insere, verifica pelo
+  mesmo RPC público do portal/prévia e só então revoga os anteriores —
+  link que não resolve nunca chega ao modal pra ser copiado. O
+  WhatsApp cacheia a prévia por URL: link novo nasce com a logo, link
+  já compartilhado pode manter a prévia antiga.

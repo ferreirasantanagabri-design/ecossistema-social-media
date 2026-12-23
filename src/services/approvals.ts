@@ -34,16 +34,39 @@ export async function generateApprovalLink(
   }
   const token = randomToken();
   const tokenHash = await sha256Hex(token);
-  const now = new Date().toISOString();
-  const { error: revokeError } = await supabase.from('approval_links')
-    .update({ revoked_at: now }).eq('client_id', clientId).is('revoked_at', null);
-  if (revokeError) throw revokeError;
   const expires = new Date(Date.now() + daysValid * 24 * 60 * 60 * 1000).toISOString();
-  const { error } = await supabase.from('approval_links').insert({
+  /* Insere PRIMEIRO e verifica pelo mesmo RPC público que o portal e a
+     prévia do WhatsApp usam: link que não resolve no banco nunca chega
+     ao modal pra ser copiado (em 23/12 a prévia saiu genérica porque o
+     RPC respondeu APPROVAL_LINK_INVALID pro token enviado — hash não
+     encontrado). Só depois de verificado os anteriores são revogados,
+     então uma falha no meio do caminho não mata o link vigente. */
+  const { data: inserted, error } = await supabase.from('approval_links').insert({
     owner_id: auth.user.id, client_id: clientId, token_hash: tokenHash, expires_at: expires,
     ...(selection ? { post_ids: selection } : {}),
-  });
+  }).select('id').single();
   if (error) throw error;
+  let verified = false;
+  let verifyError = '';
+  for (let attempt = 1; attempt <= 3 && !verified; attempt += 1) {
+    const { data, error: rpcError } = await supabase
+      .rpc('get_approval_bundle', { p_token: token });
+    const bundleClientId = (data as { client?: { id?: string } } | null)?.client?.id;
+    verified = !rpcError && bundleClientId === clientId;
+    verifyError = rpcError?.message ?? 'bundle sem o cliente esperado';
+    if (!verified && attempt < 3) {
+      await new Promise((resolve) => { setTimeout(resolve, 300 * attempt); });
+    }
+  }
+  if (!verified) {
+    await supabase.from('approval_links').delete().eq('id', inserted.id);
+    throw new Error(`O link gerado não foi confirmado no servidor (${verifyError}). `
+      + 'Nada foi revogado — tente gerar de novo.');
+  }
+  const { error: revokeError } = await supabase.from('approval_links')
+    .update({ revoked_at: new Date().toISOString() })
+    .eq('client_id', clientId).is('revoked_at', null).neq('id', inserted.id);
+  if (revokeError) throw revokeError;
   const base = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, '');
   return `${base}/aprovar/${token}`;
 }

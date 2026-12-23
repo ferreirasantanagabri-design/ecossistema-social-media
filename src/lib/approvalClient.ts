@@ -50,11 +50,13 @@ async function fetchBundleClient(token: string): Promise<Record<string, unknown>
         cache: 'no-store',
       });
       if (!response.ok) {
-        // Link inválido/expirado/revogado responde 4xx com código
-        // próprio: não é transitório, não adianta repetir.
         const detail = await response.text().catch(() => '');
         lastError = `HTTP ${response.status} ${detail.slice(0, 120)}`;
-        if (response.status < 500) break;
+        /* Inválido/revogado/expirado tem código próprio e não é
+           transitório — mas uma repetição curta cobre a corrida do
+           crawler do WhatsApp buscando a prévia no mesmo instante em
+           que um link novo está sendo gerado/revogado. */
+        if (response.status < 500 && attempt >= 2) break;
       } else {
         const data: unknown = await response.json().catch(() => null);
         const bundle = (typeof data === 'string'
