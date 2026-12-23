@@ -8,7 +8,23 @@ import type { Automation } from '@/types/domain';
    {{cliente}}, {{link}}, {{quantidade}} e {{conteudos}} (lista dos
    posts pendentes, só no texto de aprovação detalhado). Linha que
    ficar só com variável vazia (ex.: {{link}} sem link) é removida. */
-export interface MessageTemplates { approval: string; reminder: string }
+export interface MessageTemplates {
+  approval: string; reminder: string;
+  /* Textos próprios por cliente (23/12): cliente sem texto próprio
+     usa o geral. Guardado na mesma linha reservada, sem SQL novo. */
+  byClient?: Record<string, Partial<Pick<MessageTemplates, 'approval' | 'reminder'>>>;
+}
+
+/** Texto que vale pra um cliente: o dele, se tiver; senão o geral. */
+export function resolveTemplates(
+  t: MessageTemplates, clientId?: string | null,
+): Pick<MessageTemplates, 'approval' | 'reminder'> {
+  const own = clientId ? t.byClient?.[clientId] : undefined;
+  return {
+    approval: own?.approval?.trim() ? own.approval : t.approval,
+    reminder: own?.reminder?.trim() ? own.reminder : t.reminder,
+  };
+}
 
 export const DEFAULT_APPROVAL_TEMPLATE =
   'Olá, {{cliente}}! ✨\n\n{{quantidade}} conteúdo(s) estão prontos para aprovação, cada um separado no link. É só abrir no celular — sem senha:\n\n{{link}}\n\nLá você aprova com um toque ou pede ajuste comentando na arte. Qualquer dúvida, me chama aqui!';
@@ -34,18 +50,36 @@ export function parseMessageTemplates(automations: Automation[]): MessageTemplat
   if (!row || !row.action.startsWith(TEMPLATES_PREFIX)) return fallback;
   try {
     const raw = JSON.parse(row.action.slice(TEMPLATES_PREFIX.length)) as Partial<MessageTemplates>;
+    const byClient: MessageTemplates['byClient'] = {};
+    if (raw.byClient && typeof raw.byClient === 'object') {
+      for (const [id, own] of Object.entries(raw.byClient)) {
+        if (!own || typeof own !== 'object') continue;
+        const entry: Partial<Pick<MessageTemplates, 'approval' | 'reminder'>> = {};
+        if (typeof own.approval === 'string' && own.approval.trim()) entry.approval = own.approval.slice(0, 4000);
+        if (typeof own.reminder === 'string' && own.reminder.trim()) entry.reminder = own.reminder.slice(0, 4000);
+        if (entry.approval || entry.reminder) byClient[id] = entry;
+      }
+    }
     return {
       approval: typeof raw.approval === 'string' && raw.approval.trim()
         ? raw.approval.slice(0, 4000) : fallback.approval,
       reminder: typeof raw.reminder === 'string' && raw.reminder.trim()
         ? raw.reminder.slice(0, 4000) : fallback.reminder,
+      byClient,
     };
   } catch { return fallback; }
 }
 
 export function serializeMessageTemplates(t: MessageTemplates): string {
+  const byClient: MessageTemplates['byClient'] = {};
+  for (const [id, own] of Object.entries(t.byClient ?? {})) {
+    const entry: Partial<Pick<MessageTemplates, 'approval' | 'reminder'>> = {};
+    if (own.approval?.trim()) entry.approval = own.approval.slice(0, 4000);
+    if (own.reminder?.trim()) entry.reminder = own.reminder.slice(0, 4000);
+    if (entry.approval || entry.reminder) byClient[id] = entry;
+  }
   return TEMPLATES_PREFIX + JSON.stringify({
-    approval: t.approval.slice(0, 4000), reminder: t.reminder.slice(0, 4000),
+    approval: t.approval.slice(0, 4000), reminder: t.reminder.slice(0, 4000), byClient,
   });
 }
 

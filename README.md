@@ -1105,3 +1105,10 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   legenda completa (legenda + CTA + hashtags), só legenda ou só
   hashtags, preview/tela cheia, editar e marcar Agendado/Publicado.
   Nada é publicado sozinho nas redes.
+- Textos padrão por cliente (23/12): em Configurações > Textos
+  padrão, seletor Geral/padrão ou cliente específico — cada cliente
+  pode ter seu texto de aprovação e de cobrança, persistido na mesma
+  linha reservada (sem SQL novo); cliente sem texto próprio usa o
+  geral. Ao gerar link, copiar texto de aprovação ou cobrar aquele
+  cliente, o sistema usa automaticamente o texto dele. Prévia e
+  variáveis mantidas; remover o texto próprio volta ao geral.

@@ -37,7 +37,7 @@ import PresetSettings from '@/components/PresetSettings';
 import MessageTemplateSettings from '@/components/MessageTemplateSettings';
 import {
   MESSAGE_TEMPLATES_NAME, MESSAGE_TEMPLATES_TRIGGER, isMessageTemplatesAutomation,
-  parseMessageTemplates, renderTemplate, serializeMessageTemplates,
+  parseMessageTemplates, renderTemplate, resolveTemplates, serializeMessageTemplates,
 } from '@/lib/messageTemplates';
 import {
   BUILTIN_PRESETS, DEFAULT_PRESET, PRESETS_NAME, PRESETS_TRIGGER, isPresetsAutomation,
@@ -2390,7 +2390,8 @@ export default function GestorPage() {
     const pending = sortPosts(posts.filter((p) => p.client_id === client.id
       && p.status === 'Aguardando Aprovação'
       && (!onlyIds || onlyIds.includes(p.id))));
-    if (!pending.length) return renderTemplate(messageTemplates.approval,
+    const tpl = resolveTemplates(messageTemplates, client.id);
+    if (!pending.length) return renderTemplate(tpl.approval,
       { cliente: client.name, quantidade: 0 });
     const blocks = pending.map((p, i) => [
       `${i + 1}. ${p.title}`,
@@ -2402,17 +2403,17 @@ export default function GestorPage() {
     ].filter(Boolean).join('\n'));
     /* Texto padrão dele manda; {{conteudos}} recebe a lista detalhada.
        Sem a variável no texto, a lista entra no fim pra nada se perder. */
-    const rendered = renderTemplate(messageTemplates.approval, {
+    const rendered = renderTemplate(tpl.approval, {
       cliente: client.name, quantidade: pending.length, conteudos: blocks.join('\n\n'),
     });
-    return /\{\{\s*conteudos\s*\}\}/i.test(messageTemplates.approval)
+    return /\{\{\s*conteudos\s*\}\}/i.test(tpl.approval)
       ? rendered
       : `${rendered}\n\n${blocks.join('\n\n')}`;
   }
   function reminderText(client: Client, link?: string): string {
     const waiting = posts.filter((p) => p.client_id === client.id
       && p.status === 'Aguardando Aprovação').length;
-    return renderTemplate(messageTemplates.reminder,
+    return renderTemplate(resolveTemplates(messageTemplates, client.id).reminder,
       { cliente: client.name, quantidade: waiting, link });
   }
 
@@ -4686,7 +4687,7 @@ export default function GestorPage() {
                 } finally { setBusy(false); }
               }} />
 
-            <MessageTemplateSettings templates={messageTemplates} busy={busy}
+            <MessageTemplateSettings templates={messageTemplates} clients={clients.map(clientOption)} busy={busy}
               onSave={async (templates) => {
                 setBusy(true); setError('');
                 try {
@@ -5583,7 +5584,8 @@ export default function GestorPage() {
       {linkModal && (() => {
         const { client, url, selectedIds } = linkModal;
         const pending = posts.filter((p) => p.client_id === client.id && selectedIds.includes(p.id));
-        const whatsappMessage = renderTemplate(messageTemplates.approval,
+        const whatsappMessage = renderTemplate(
+          resolveTemplates(messageTemplates, client.id).approval,
           { cliente: client.name, quantidade: pending.length, link: url });
         const reminderMessage = reminderText(client, url);
         return (
