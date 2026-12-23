@@ -3983,3 +3983,28 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .segmented{flex-wrap:wrap}
   .segmented button{flex:1 1 42%}
 }
+
+/* Sidebar recolhida: seletor inteiro e badge sem sobrepor o ícone
+   (Gabriel, 23/12). Causa: a trilha recolhida tinha só ~36px úteis
+   (72 - paddings - calha da scrollbar) pro quadrado de 44px, então
+   o seletor vazava e cortava à direita; o badge no canto interno
+   caía sobre o desenho. Agora a recolhida respira: padding lateral
+   menor, trilha de 60px, botão/quadrado 44x44 centrado inteiro e
+   badge no canto externo do quadrado, com anel na cor da sidebar
+   separando do ícone. Expandida intacta. */
+@media(min-width:1024px){
+  .sidebar.collapsed{padding-inline:6px}
+  .sidebar.collapsed .brand{justify-content:center}
+  .sidebar.collapsed .nav{width:60px;max-width:60px;margin-inline:auto;
+    scrollbar-gutter:auto}
+  .sidebar.collapsed .nav button{width:44px;height:44px;min-height:44px;
+    margin-inline:auto;padding:0;justify-content:center;gap:0}
+  .sidebar.collapsed .nav-label{flex:none;width:0;overflow:hidden}
+  .sidebar.collapsed .nav-grip{display:none}
+  .sidebar.collapsed .nav-indicator{width:44px;max-width:44px}
+  .sidebar.collapsed .nav button::before{left:0;width:44px;height:44px}
+  .sidebar.collapsed .nav .count{position:absolute;top:-5px;right:-8px;
+    min-width:18px;height:18px;padding:0 4px;font-size:10px;z-index:2;
+    border:2px solid #11114e;box-sizing:border-box}
+  .sidebar.collapsed .side-foot{margin-inline:auto}
+}
