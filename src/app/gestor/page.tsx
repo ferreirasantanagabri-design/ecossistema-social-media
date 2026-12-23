@@ -3898,12 +3898,8 @@ export default function GestorPage() {
                         {c.name} · {waiting} aguardando{activeLink ? ' · link ativo' : ''}
                       </button>
                       <button type="button" className="button ghost small"
-                        onClick={() => copyText(approvalText(c), 'Texto de aprovação copiado!')}>
-                        Copiar texto
-                      </button>
-                      <button type="button" className="button ghost small"
-                        onClick={() => copyText(reminderText(c), 'Texto de cobrança copiado! É só colar no WhatsApp.')}>
-                        Cobrar
+                        onClick={() => copyText(reminderText(c), 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
+                        Lembrete
                       </button>
                       {activeLink ? (
                         <button type="button" className="button danger small" disabled={busy} onClick={() => {
@@ -4018,13 +4014,6 @@ export default function GestorPage() {
                             </button>
                           </div>
                         </div>
-                      ) : null}
-                    </div>
-                    <div className="row" style={{ justifyContent: 'center' }}>
-                      {clientById(selectedApproval.client_id) ? (
-                        <button className="button ghost small"
-                          onClick={() => copyText(approvalText(clientById(selectedApproval.client_id) as Client), 'Texto de aprovação copiado!')}>
-                          Copiar Texto de Aprovação para WhatsApp</button>
                       ) : null}
                     </div>
                   </>) : null}
@@ -5686,12 +5675,9 @@ export default function GestorPage() {
                 <button className="button green" style={{ borderRadius: 16, padding: '14px 12px' }}
                   onClick={() => copyText(whatsappMessage, 'Mensagem pronta copiada! É só colar no WhatsApp.')}>
                   Copiar mensagem pronta para WhatsApp</button>
-                <button className="button" style={{ borderRadius: 16, padding: '14px 12px' }}
-                  onClick={() => copyText(approvalText(client, selectedIds), 'Texto de aprovação copiado!')}>
-                  Copiar Texto de Aprovação para WhatsApp</button>
                 <button className="button ghost" style={{ borderRadius: 16, padding: '14px 12px' }}
-                  onClick={() => copyText(reminderMessage, 'Texto de cobrança copiado! É só colar no WhatsApp.')}>
-                  Copiar texto de cobrança / lembrete</button>
+                  onClick={() => copyText(reminderMessage, 'Texto de lembrete copiado! É só colar no WhatsApp.')}>
+                  Copiar texto de Lembrete</button>
                 <a className="button" href={url} target="_blank" rel="noreferrer"
                   style={{ borderRadius: 16, padding: '14px 12px', background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)' }}>
                   Abrir como cliente</a>
@@ -5704,9 +5690,7 @@ export default function GestorPage() {
                 <div className="form" style={{ marginTop: 12 }}>
                   <label>Mensagem pronta para WhatsApp
                     <textarea className="copybox" readOnly value={whatsappMessage} /></label>
-                  <label>Texto de aprovação (posts pendentes)
-                    <textarea className="copybox" readOnly value={approvalText(client, selectedIds)} /></label>
-                  <label>Texto de cobrança / lembrete
+                  <label>Texto de Lembrete
                     <textarea className="copybox" readOnly value={reminderMessage} /></label>
                 </div>
               </details>

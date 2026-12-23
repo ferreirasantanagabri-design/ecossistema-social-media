@@ -27,7 +27,7 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
   const [target, setTarget] = useState('geral');
   const isGeneral = target === 'geral';
   const own = isGeneral ? undefined : templates.byClient?.[target];
-  const hasOwn = Boolean(own?.approval?.trim() || own?.reminder?.trim());
+  const hasOwn = Boolean(own?.reminder?.trim());
   const stored = resolveTemplates(templates, isGeneral ? null : target);
   const [approval, setApproval] = useState(stored.approval);
   const [reminder, setReminder] = useState(stored.reminder);
@@ -48,18 +48,18 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
   const example = { cliente: targetName, link: 'https://…/aprovar/exemplo', quantidade: 3 };
 
   const submit = async () => {
-    if (!approval.trim() || !reminder.trim()) {
-      setError('Os dois textos precisam ter conteúdo — ou restaure o padrão.'); return;
+    if (!reminder.trim()) {
+      setError('O texto de lembrete precisa ter conteúdo — ou restaure o padrão.'); return;
     }
     setError('');
     if (isGeneral) {
-      await onSave({ ...templates, approval: approval.trim(), reminder: reminder.trim() });
+      await onSave({ ...templates, reminder: reminder.trim() });
     } else {
       await onSave({
         ...templates,
         byClient: {
           ...(templates.byClient ?? {}),
-          [target]: { approval: approval.trim(), reminder: reminder.trim() },
+          [target]: { ...(own ?? {}), reminder: reminder.trim() },
         },
       });
     }
@@ -76,17 +76,16 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
       <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <span className="auto-icon"><Icon name="message" size={20} /></span>
         <div className="grow">
-          <h2>Textos padrão — aprovação e cobrança</h2>
+          <h2>Texto padrão — Lembrete</h2>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.6 }}>
             Digite do seu jeito e salve: fica guardado e vale em todos os
             aparelhos até você digitar outra coisa. Dá pra associar um texto
-            a um cliente específico no seletor — ao gerar o link ou cobrar
+            a um cliente específico no seletor — ao lembrar
             aquele cliente, o sistema usa o texto dele automaticamente;
             cliente sem texto próprio usa o <strong>Geral / padrão</strong>.
             Variáveis automáticas: <strong>{'{{cliente}}'}</strong>,{' '}
-            <strong>{'{{link}}'}</strong>, <strong>{'{{quantidade}}'}</strong> e,
-            no texto de aprovação detalhado, <strong>{'{{conteudos}}'}</strong>{' '}
-            (lista dos posts). Nada é enviado daqui — o texto só monta a
+            <strong>{'{{link}}'}</strong> e <strong>{'{{quantidade}}'}</strong>.
+            Nada é enviado daqui — o texto só monta a
             mensagem que você copia para o WhatsApp.
           </p>
         </div>
@@ -112,14 +111,10 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
         {!isGeneral && hasOwn ? (
           <p className="muted small" style={{ margin: 0 }}>
             Este é o texto próprio de {targetName} — é ele que entra ao
-            gerar link e cobrar esse cliente.
+            lembrar esse cliente.
           </p>
         ) : null}
-        <label>{isGeneral ? 'Texto padrão de aprovação' : `Texto de aprovação — ${targetName}`}
-          <textarea className="copybox" value={approval} rows={7}
-            onChange={(e) => setApproval(e.target.value)} />
-        </label>
-        <label>{isGeneral ? 'Texto padrão de cobrança / lembrete' : `Texto de cobrança / lembrete — ${targetName}`}
+        <label>{isGeneral ? 'Texto padrão de Lembrete' : `Texto de Lembrete — ${targetName}`}
           <textarea className="copybox" value={reminder} rows={7}
             onChange={(e) => setReminder(e.target.value)} />
         </label>
@@ -128,7 +123,7 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
           <button type="button" className="button green" disabled={busy || !dirty}
             onClick={() => void submit()}>
             <Icon name="check" size={15} /> {busy ? 'Salvando…'
-              : isGeneral ? 'Salvar textos' : `Salvar textos de ${targetName}`}
+              : isGeneral ? 'Salvar lembrete' : `Salvar lembrete de ${targetName}`}
           </button>
           {!isGeneral && hasOwn ? (
             <button type="button" className="button ghost small" disabled={busy}
@@ -150,10 +145,7 @@ export default function MessageTemplateSettings({ templates, clients, busy, onSa
             Ver como fica (exemplo)
           </summary>
           <div className="form" style={{ marginTop: 12 }}>
-            <label>Aprovação
-              <textarea className="copybox" readOnly
-                value={renderTemplate(approval, example)} /></label>
-            <label>Cobrança / lembrete
+            <label>Lembrete
               <textarea className="copybox" readOnly
                 value={renderTemplate(reminder, example)} /></label>
           </div>
