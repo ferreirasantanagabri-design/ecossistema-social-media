@@ -8,6 +8,7 @@ import {
 } from '@/lib/credentials';
 import { networkIcon, networkShortLabel } from '@/lib/networks';
 import { SelectControl } from './controls';
+import { renderTemplate, resolveTemplates, type MessageTemplates } from '@/lib/messageTemplates';
 import Icon from './icons';
 import ClientLogo from './ClientLogo';
 
@@ -28,12 +29,13 @@ function accessIcon(network: string): string {
 }
 
 export default function CredentialsSection({
-  clients, focusClient, credentials, busy, onSave, onDelete, notify, fail,
+  clients, focusClient, credentials, templates, busy, onSave, onDelete, notify, fail,
 }: {
   clients: Client[];
   focusClient: Client | null;
   /** acessos já recortados pelo cliente em foco */
   credentials: Credential[];
+  templates: MessageTemplates;
   busy: boolean;
   onSave: (credential: Credential) => Promise<boolean>;
   onDelete: (credential: Credential) => void;
@@ -68,6 +70,27 @@ export default function CredentialsSection({
     try {
       await navigator.clipboard.writeText(text);
       notify(`${label} copiado.`);
+    } catch {
+      fail('Não consegui copiar automaticamente neste navegador.');
+    }
+  }
+
+  /* Passar/reforçar acesso pro cliente (Gabriel, 23/12): texto pronto
+     pro WhatsApp, só copia — nada envia sozinho, senha nunca logada. */
+  async function copyAccess(credential: Credential) {
+    const client = clientById(credential.clientId);
+    const text = renderTemplate(
+      resolveTemplates(templates, credential.clientId).access, {
+        cliente: client?.name ?? 'Cliente',
+        rede: credentialTitle(credential),
+        login: credential.login, senha: credential.password,
+        email: credential.email,
+        rotulo: credential.label ? `(${credential.label})` : '',
+        observacao: credential.notes,
+      });
+    try {
+      await navigator.clipboard.writeText(text);
+      notify('Texto do acesso copiado! É só colar no WhatsApp do cliente.');
     } catch {
       fail('Não consegui copiar automaticamente neste navegador.');
     }
@@ -162,6 +185,10 @@ export default function CredentialsSection({
                 </div>
               </div>
               <div className="script-actions">
+                <button type="button" className="button green small"
+                  onClick={() => void copyAccess(credential)}>
+                  <Icon name="send" size={14} /> Copiar texto pro WhatsApp
+                </button>
                 <button type="button" className="button small"
                   onClick={() => {
                     setEditorError(''); setShowEditorPassword(false);

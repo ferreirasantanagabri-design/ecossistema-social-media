@@ -3274,7 +3274,7 @@ export default function GestorPage() {
             </div>
             {clientTab === 'senhas' ? (
               <CredentialsSection clients={clients} focusClient={focusClient}
-                credentials={scopedCredentials} busy={busy}
+                credentials={scopedCredentials} templates={messageTemplates} busy={busy}
                 notify={(text) => { setMessage(text); setError(''); }}
                 fail={(text) => setError(text)}
                 onSave={async (credential) => {
