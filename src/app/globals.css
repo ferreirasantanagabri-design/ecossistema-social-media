@@ -3890,8 +3890,21 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .day-item>.badge{grid-column:3;justify-self:start}
   .day-item-actions{grid-column:1/-1;justify-content:flex-start}
   .day-banner-actions{margin-left:0;justify-content:flex-start;width:100%}
-  .postagem-card{grid-template-columns:104px minmax(0,1fr);gap:12px}
-  .postagem-thumb{min-height:128px}
+  /* Postagens mobile (Gabriel, 24/12): card em coluna única — arte
+     inteira na proporção do preset/formato em cima, título/badges/
+     meta/legenda embaixo e ações em grade respirável de largura
+     total. Desktop intacto (regras só neste breakpoint). */
+  .postagem-card{grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}
+  .postagem-thumb{aspect-ratio:var(--postagem-thumb-ratio,1080/1440);
+    min-height:0;max-height:min(72dvh,560px);width:100%;background:#0b0b1e}
+  .postagem-thumb img{object-fit:contain}
+  .postagem-main{gap:8px}
+  .postagem-main>.row{flex-wrap:wrap;gap:6px 10px}
+  .postagem-title{font-size:17px}
+  .postagem-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;width:100%}
+  .card.postagem-card .row.postagem-actions>*{width:100%;min-width:0;margin-left:0;justify-content:center;min-height:42px;
+    white-space:normal;text-align:center}
+  .postagem-actions>*:first-child{grid-column:1/-1}
   .postagens-search{width:100%}
 }
 

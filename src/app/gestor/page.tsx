@@ -4444,9 +4444,18 @@ export default function GestorPage() {
                     const link = winner && postOpts && !postOpts.legacy && media.kind === 'images'
                       ? (winnerImage ?? artLink(winnerPost)) : artLink(winnerPost);
                     const full = fullCaption(post);
+                    /* Miniatura mobile na proporção do preset/formato do
+                       post (Gabriel, 24/12): arte inteira, sem corte. A
+                       variável só é usada no CSS mobile — desktop intacto. */
+                    const thumbPreset = parsePostPreset(post.checklist) ?? DEFAULT_PRESET;
+                    const thumbRatio = post.format === 'Stories' || post.format === 'Reels'
+                      ? '9 / 16'
+                      : post.format === 'Vídeo' ? '16 / 9'
+                      : `${thumbPreset.width} / ${thumbPreset.height}`;
                     return (
                       <article key={post.id} className="card postagem-card">
                         <button type="button" className="postagem-thumb" title="Ver preview / tela cheia"
+                          style={{ '--postagem-thumb-ratio': thumbRatio } as React.CSSProperties}
                           onClick={() => setPreviewPost(post)}>
                           {media.kind === 'images' && (winnerImage ?? media.urls[0]) ? (
                             // eslint-disable-next-line @next/next/no-img-element
