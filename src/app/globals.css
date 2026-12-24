@@ -4074,3 +4074,11 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .portal-option-btn.chosen{border-color:var(--green);
   background:color-mix(in srgb,var(--green) 12%,var(--surface))}
 .portal-option-btn.chosen small{color:var(--green);font-weight:800}
+
+/* Cliente em foco mobile (Gabriel, 24/12): só ícone/logo do cliente +
+   seletorzinho (chevron), sem texto cortado. Desktop intacto. */
+@media(max-width:767px){
+  .topbar .focus-wrap{flex:0 0 auto}
+  .topbar .focus-pill{flex:0 0 auto;width:auto;padding:6px 9px 6px 6px;gap:5px}
+  .topbar .focus-pill .micro,.topbar .focus-pill .name{display:none}
+}
