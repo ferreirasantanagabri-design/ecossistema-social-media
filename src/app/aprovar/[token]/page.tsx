@@ -6,7 +6,8 @@ import PostPreview, { formatDateFull } from '@/components/PostPreview';
 import ClientLogo from '@/components/ClientLogo';
 import Icon from '@/components/icons';
 import { networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/lib/networks';
-import { parsePostPages } from '@/lib/media';
+import { parsePostPages, withPostPages } from '@/lib/media';
+import { activePostOptions, observationWithChoice, stripChoiceMarker, winningOption } from '@/lib/postOptions';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
 import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
 import { isScriptFormat, postScriptId } from '@/lib/scripts';
@@ -72,6 +73,9 @@ export default function ApprovalPage() {
   /* Vários apontamentos por post, cada um preso à sua página. */
   const [pins, setPins] = useState<Record<string, DraftPin[]>>({});
   const [adjustOpen, setAdjustOpen] = useState<Record<string, boolean>>({});
+  /* Post com opções de escolha: opção em exibição e vencedora escolhida. */
+  const [viewOption, setViewOption] = useState<Record<string, 1 | 2>>({});
+  const [choice, setChoice] = useState<Record<string, 1 | 2>>({});
 
   const load = useCallback(async (attempt = 0) => {
     try {
@@ -171,8 +175,16 @@ export default function ApprovalPage() {
     };
   }, [clientLogoUrl, clientColor]);
 
-  async function act(postId: string, kind: 'approve' | 'adjust'): Promise<boolean> {
+  async function act(
+    post: ApprovalBundle['pending'][number], kind: 'approve' | 'adjust',
+  ): Promise<boolean> {
+    const postId = post.id;
     const draftPins = pins[postId] ?? [];
+    const postOpts = activePostOptions(post);
+    if (kind === 'approve' && postOpts && !choice[postId]) {
+      setError('Este conteúdo tem duas opções: escolha a Opção 1 ou a Opção 2 antes de aprovar.');
+      return false;
+    }
     if (kind === 'adjust' && !(comments[postId] ?? '').trim()
       && !draftPins.some((pin) => pin.note?.trim())) {
       setError('Escreva o que precisa ajustar (no comentário geral ou num dos pontos) antes de enviar.'); return false;
@@ -180,13 +192,20 @@ export default function ApprovalPage() {
     setBusy(postId); setNotice(''); setError('');
     try {
       if (kind === 'approve') {
-        await approvePostByToken(token, postId, observations[postId]);
-        setNotice((observations[postId] ?? '').trim()
-          ? 'Post aprovado com sua observação! A equipe já foi avisada no painel.'
-          : 'Post aprovado! A equipe já foi avisada no painel.');
+        await approvePostByToken(token, postId, postOpts && choice[postId]
+          ? observationWithChoice(observations[postId] ?? '', choice[postId])
+          : observations[postId]);
+        setNotice(postOpts && choice[postId]
+          ? `Opção ${choice[postId]} aprovada! A equipe já foi avisada no painel.`
+          : (observations[postId] ?? '').trim()
+            ? 'Post aprovado com sua observação! A equipe já foi avisada no painel.'
+            : 'Post aprovado! A equipe já foi avisada no painel.');
       } else {
+        const viewed = viewOption[postId] ?? 1;
+        const body = (comments[postId] ?? '').trim()
+          || 'Ajustes apontados nos pontos marcados.';
         await requestAdjustmentByToken(token, postId,
-          (comments[postId] ?? '').trim() || 'Ajustes apontados nos pontos marcados.',
+          postOpts ? `Ajuste na Opção ${viewed}: ${body}` : body,
           draftPins);
         setNotice('Ajuste solicitado! Seu comentário já chegou para a equipe.');
       }
@@ -375,6 +394,12 @@ export default function ApprovalPage() {
               const agencyComment = portalView.comentario
                 ? visibleClientComment(post.checklist) : null;
               const adjusting = Boolean(adjustOpen[post.id]);
+              const postOpts = activePostOptions(post);
+              const viewedOption = viewOption[post.id] ?? 1;
+              const previewPost = postOpts && viewedOption === 2
+                ? { ...post, media_url: postOpts.option2Media,
+                    checklist: withPostPages(post.checklist, postOpts.option2Pages) }
+                : post;
               const savedPinCount = postComments
                 .reduce((sum, c) => sum + commentPins(c.body, c.pin_x, c.pin_y).length, 0);
               return (
@@ -457,8 +482,43 @@ export default function ApprovalPage() {
                         <strong>Aguardando sua decisão</strong></div>
                     </div>
                   </div>
+                  {postOpts ? (
+                    <div className="portal-options no-print">
+                      <p className="portal-options-title">
+                        <Icon name="sparkles" size={15} /> Este conteúdo tem 2 opções — só uma vence
+                      </p>
+                      <div className="portal-options-row" role="radiogroup"
+                        aria-label="Alternar entre Opção 1 e Opção 2">
+                        {([1, 2] as const).map((n) => (
+                          <button key={n} type="button" role="radio"
+                            aria-checked={viewedOption === n}
+                            className={`portal-option-btn${viewedOption === n ? ' viewing' : ''}${choice[post.id] === n ? ' chosen' : ''}`}
+                            onClick={() => setViewOption({ ...viewOption, [post.id]: n })}>
+                            <strong>Opção {n}</strong>
+                            <small>{choice[post.id] === n ? '🏆 escolhida'
+                              : viewedOption === n ? 'vendo agora' : 'toque pra ver'}</small>
+                          </button>
+                        ))}
+                      </div>
+                      <button type="button"
+                        className={`button ${choice[post.id] === viewedOption ? 'green' : 'ghost'} wide`}
+                        aria-pressed={choice[post.id] === viewedOption}
+                        onClick={() => setChoice({ ...choice, [post.id]: viewedOption })}>
+                        <Icon name="check" size={17} />
+                        {choice[post.id] === viewedOption
+                          ? `Opção ${viewedOption} escolhida — é só aprovar`
+                          : `Escolher a Opção ${viewedOption} como vencedora`}
+                      </button>
+                      {!choice[post.id] ? (
+                        <p className="muted small" style={{ margin: 0 }}>
+                          Compare as duas e escolha a vencedora antes de aprovar —
+                          ou peça ajuste normalmente, indicando a opção.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <div className="portal-card-preview">
-                  <PostPreview post={post} clientName={client.name} handle={client.handle} avatarUrl={clientLogoUrl ?? undefined} avatarBg={null}
+                  <PostPreview post={previewPost} clientName={client.name} handle={client.handle} avatarUrl={clientLogoUrl ?? undefined} avatarBg={null}
                     color={client.color} pinMode={adjusting} variant="portal"
                     pins={(() => {
                       const saved = postComments.flatMap((c) =>
@@ -537,7 +597,7 @@ export default function ApprovalPage() {
                         <button type="button" className="button red"
                           disabled={busy === post.id || (!(comments[post.id] ?? '').trim()
                             && !(pins[post.id] ?? []).some((pin) => pin.note?.trim()))}
-                          onClick={async () => { if (await act(post.id, 'adjust')) close(); }}>
+                          onClick={async () => { if (await act(post, 'adjust')) close(); }}>
                           <Icon name="pencil" size={16} /> {busy === post.id ? 'Enviando…'
                             : (pins[post.id] ?? []).length
                               ? `Enviar ajuste (${(pins[post.id] ?? []).length} ${(pins[post.id] ?? []).length === 1 ? 'ponto' : 'pontos'})`
@@ -561,7 +621,7 @@ export default function ApprovalPage() {
                       </div>
                       <div className="fs-decision-buttons">
                         <button type="button" className="button green" disabled={busy === post.id}
-                          onClick={async () => { if (await act(post.id, 'approve')) close(); }}>
+                          onClick={async () => { if (await act(post, 'approve')) close(); }}>
                           <Icon name="check" size={18} /> {busy === post.id ? 'Enviando…' : 'Aprovar Post'}
                         </button>
                         <button type="button" className="button red" disabled={busy === post.id}
@@ -620,7 +680,7 @@ export default function ApprovalPage() {
                             <strong style={{ fontSize: 12 }}>{c.author}</strong>
                             {c.resolved ? <span className="badge green">resolvido</span> : null}
                           </div>
-                          <p style={{ margin: 0 }}>{stripPinMarker(c.body)}</p>
+                          <p style={{ margin: 0 }}>{stripChoiceMarker(stripPinMarker(c.body))}</p>
                           {savedPins.length ? (
                             <ul className="pin-list-read">
                               {savedPins.map((pin, pinIndex) => (
@@ -692,7 +752,7 @@ export default function ApprovalPage() {
                       )}
                       <div className="decision-row">
                         <button className="button red" disabled={busy === post.id}
-                          onClick={() => act(post.id, 'adjust')}>
+                          onClick={() => act(post, 'adjust')}>
                           {busy === post.id ? 'Enviando…' : 'Enviar ajuste'}
                         </button>
                         <button className="button ghost" disabled={busy === post.id}
@@ -702,7 +762,7 @@ export default function ApprovalPage() {
                       </div>
                       <button className="button" disabled={busy === post.id}
                         style={{ background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)', borderRadius: 16, padding: 13 }}
-                        onClick={() => act(post.id, 'approve')}>
+                        onClick={() => act(post, 'approve')}>
                         Na verdade, Aprovar Post
                       </button>
                     </div>
@@ -715,9 +775,12 @@ export default function ApprovalPage() {
                         onChange={(e) => setObservations({ ...observations, [post.id]: e.target.value })} />
                     </label>
                     <div className="decision-row no-print">
-                      <button className="button green" disabled={busy === post.id}
-                        onClick={() => act(post.id, 'approve')}>
-                        <Icon name="check" size={19} /> {busy === post.id ? 'Enviando…' : 'Aprovar Post'}
+                      <button className="button green"
+                        disabled={busy === post.id || Boolean(postOpts && !choice[post.id])}
+                        onClick={() => act(post, 'approve')}>
+                        <Icon name="check" size={19} /> {busy === post.id ? 'Enviando…'
+                          : postOpts && choice[post.id] ? `Aprovar Opção ${choice[post.id]}`
+                          : postOpts ? 'Escolha uma opção pra aprovar' : 'Aprovar Post'}
                       </button>
                       <button className="button red" disabled={busy === post.id}
                         onClick={() => setAdjustOpen({ ...adjustOpen, [post.id]: true })}>
@@ -820,7 +883,18 @@ export default function ApprovalPage() {
                   <small>{networkLabel(post.network)} · {post.format} · {formatDateFull(post.scheduled_at)}</small>
                   {post.caption ? <p className="muted clamp2" style={{ margin: '6px 0 0', fontSize: 13 }}>{post.caption}</p> : null}
                 </div>
-                <span className="badge" style={{ background: `${color}22`, color }}><i />{post.status}</span>
+                <span className="row" style={{ gap: 6 }}>
+                  {(() => {
+                    const winner = activePostOptions(post)
+                      ? winningOption(bundleComments.filter((c) => c.post_id === post.id)) : null;
+                    return winner ? (
+                      <span className="badge" style={{ background: '#16a34a22', color: '#16a34a' }}>
+                        <i />🏆 Opção {winner}
+                      </span>
+                    ) : null;
+                  })()}
+                  <span className="badge" style={{ background: `${color}22`, color }}><i />{post.status}</span>
+                </span>
               </article>
             );
           });

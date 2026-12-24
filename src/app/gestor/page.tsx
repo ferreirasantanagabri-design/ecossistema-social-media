@@ -29,6 +29,7 @@ import {
   serializeScript, withPostScript, type VideoScript,
 } from '@/lib/scripts';
 import { parseClientComment, withClientComment } from '@/lib/clientComment';
+import { activePostOptions, parsePostOptions, winningOption, withPostOptions } from '@/lib/postOptions';
 import { saveDocument, saveDocumentTemplate } from '@/services/documents';
 import {
   isDocumentAsset, isTemplateAutomation, parseDocument, parseTemplate,
@@ -407,6 +408,8 @@ export interface PostDraft {
   hasClientComment: boolean; clientComment: string;
   /** Preset interno de dimensionamento (chave LxA; padrão 1080x1440) */
   preset: string;
+  /** Post com opções de escolha: Opção 1 = arte normal; Opção 2 aqui. */
+  hasOptions: boolean; option2MediaUrl: string; option2Pages: number;
 }
 
 /* Stepper de páginas: −/+ e número central digitável direto.
@@ -478,9 +481,13 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
     hasClientComment: parseClientComment(post?.checklist)?.enabled ?? false,
     clientComment: parseClientComment(post?.checklist)?.text ?? '',
     preset: (() => { const p = parsePostPreset(post?.checklist); return p ? presetKey(p) : presetKey(DEFAULT_PRESET); })(),
+    hasOptions: parsePostOptions(post?.checklist)?.enabled ?? false,
+    option2MediaUrl: parsePostOptions(post?.checklist)?.option2Media ?? '',
+    option2Pages: parsePostOptions(post?.checklist)?.option2Pages ?? 1,
     ...(post ? {} : initialDraft ?? {}),
   });
   const [formError, setFormError] = useState('');
+  const [previewOption, setPreviewOption] = useState<1 | 2>(1);
   const set = <K extends keyof PostDraft>(key: K, value: PostDraft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
 
@@ -544,6 +551,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
         if (draft.date && !draft.time) { setFormError('Escolha também a hora — ou limpe a data para deixar o post sem agendamento.'); return; }
         if (!draft.date && draft.time) { setFormError('Escolha também a data — ou limpe a hora para deixar o post sem agendamento.'); return; }
         if (draft.hasClientComment && !draft.clientComment.trim()) { setFormError('Escreva o comentário para o cliente — ou volte o seletor para Não.'); return; }
+        if (draft.hasOptions && (!draft.mediaUrl.trim() || !draft.option2MediaUrl.trim())) { setFormError('Post com opções de escolha precisa das duas artes: a Opção 1 (arte acima) e a Opção 2 — ou volte o seletor para Não.'); return; }
         setFormError('');
         onSave({
           ...draft,
@@ -649,6 +657,48 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
             </button>
           ) : null}
         </div>
+        <div className="form script-post-field" style={{ gap: 8 }}>
+          <span className="field-label">Post com opções de escolha?</span>
+          <div className="script-toggle" role="radiogroup" aria-label="Post com opções de escolha?">
+            <button type="button" role="radio" aria-checked={!draft.hasOptions}
+              className={!draft.hasOptions ? 'active' : ''}
+              onClick={() => { set('hasOptions', false); setPreviewOption(1); }}>Não</button>
+            <button type="button" role="radio" aria-checked={draft.hasOptions}
+              className={draft.hasOptions ? 'active' : ''}
+              onClick={() => set('hasOptions', true)}>Sim — Opção 1 ou 2</button>
+          </div>
+          {draft.hasOptions ? (<>
+            <p className="muted small" style={{ margin: 0 }}>
+              A arte acima é a <strong>Opção 1</strong>. Cole/envie a <strong>Opção 2</strong> abaixo —
+              no portal o cliente alterna entre as duas, escolhe a vencedora e aprova,
+              ou pede ajuste normalmente. A legenda é a mesma pras duas.
+            </p>
+            <div className="media-row">
+              <label>Arte da Opção 2 (Canva, CapCut ou URL direta)
+                <textarea name="option2MediaUrl" rows={2} value={draft.option2MediaUrl}
+                  onChange={(e) => set('option2MediaUrl', e.target.value)}
+                  placeholder="Link do Canva, CapCut ou URL da imagem da segunda opção" />
+              </label>
+              <label>Qtd. de páginas/slides
+                <PagesStepper value={draft.option2Pages}
+                  onChange={(pages) => set('option2Pages', pages)} />
+              </label>
+            </div>
+            <ImageUpload folder="posts" disabled={busy}
+              onUploaded={(url) => setDraft((d) => ({ ...d, option2MediaUrl: url, option2Pages: 1 }))} />
+            {draft.option2MediaUrl ? (
+              <button type="button" className="link-action violet" style={{ justifySelf: 'start' }}
+                onClick={() => setDraft((d) => ({ ...d, option2MediaUrl: '', option2Pages: 1 }))}>
+                Remover arte da Opção 2
+              </button>
+            ) : null}
+          </>) : draft.option2MediaUrl.trim() ? (
+            <p className="muted small" style={{ margin: 0 }}>
+              A arte da Opção 2 fica guardada e não aparece pro cliente
+              enquanto estiver no Não.
+            </p>
+          ) : null}
+        </div>
         {isScriptFormat(draft.format) ? (
           <div className="form script-post-field" style={{ gap: 8 }}>
             <span className="field-label">Possui Roteiro?</span>
@@ -722,6 +772,17 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
       </form>
       <div className="editor-preview">
         <p className="eyebrow">Preview ao vivo</p>
+        {draft.hasOptions ? (
+          <div className="script-toggle" role="radiogroup" aria-label="Ver opção no preview"
+            style={{ marginBottom: 10 }}>
+            <button type="button" role="radio" aria-checked={previewOption === 1}
+              className={previewOption === 1 ? 'active' : ''}
+              onClick={() => setPreviewOption(1)}>Opção 1</button>
+            <button type="button" role="radio" aria-checked={previewOption === 2}
+              className={previewOption === 2 ? 'active' : ''}
+              onClick={() => setPreviewOption(2)}>Opção 2</button>
+          </div>
+        ) : null}
         <PostPreview
           post={{
             id: post?.id ?? 'novo', owner_id: post?.owner_id ?? '', client_id: draft.clientId,
@@ -733,7 +794,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
               : 'A legenda que o cliente vai aprovar aparece aqui.'),
             hashtags: draft.format === 'Stories' ? '' : draft.hashtags.trim() || '#socialmedia',
             cta: draft.format === 'Stories' ? '' : draft.cta.trim() || 'Chame no WhatsApp',
-            media_url: draft.mediaUrl.trim() || null,
+            media_url: (draft.hasOptions && previewOption === 2 ? draft.option2MediaUrl : draft.mediaUrl).trim() || null,
             checklist: withPostPreset(withPostPages(
               draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
               effectivePages,
@@ -741,7 +802,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
             created_at: post?.created_at ?? '', updated_at: post?.updated_at ?? '',
           }}
           variant="editor"
-          pagesOverride={effectivePages}
+          pagesOverride={draft.hasOptions && previewOption === 2 ? draft.option2Pages : effectivePages}
           dateLabel={previewDateLabel}
           clientName={previewClient?.name ?? 'Cliente'}
           handle={previewClient?.handle}
@@ -2537,6 +2598,12 @@ export default function GestorPage() {
           </span>
           <span className="meta">
             <span className="net-chip">{networkLabel(post.network)} · {post.format}</span>
+            {activePostOptions(post) ? (
+              <span className="net-chip">
+                {(() => { const w = winningOption(comments.filter((c) => c.post_id === post.id));
+                  return w ? `🏆 Opção ${w} venceu` : 'Opção 1 ou 2'; })()}
+              </span>
+            ) : null}
             <span className={isLate(post) ? 'late' : undefined}>
               {formatDate(post.scheduled_at)}{isLate(post) ? ' · atrasado' : ''}
             </span>
@@ -4381,8 +4448,14 @@ export default function GestorPage() {
                 <div className="postagens-grid">
                   {list.map((post) => {
                     const client = clientById(post.client_id);
-                    const media = resolvePostMedia(post.media_url, post.checklist);
-                    const link = artLink(post);
+                    const postOpts = activePostOptions(post);
+                    const winner = postOpts
+                      ? winningOption(comments.filter((c) => c.post_id === post.id)) : null;
+                    const winnerPost = winner === 2 && postOpts
+                      ? { ...post, media_url: postOpts.option2Media } : post;
+                    const media = resolvePostMedia(winnerPost.media_url,
+                      winner === 2 ? withPostPages(post.checklist, postOpts!.option2Pages) : post.checklist);
+                    const link = artLink(winnerPost);
                     const full = fullCaption(post);
                     return (
                       <article key={post.id} className="card postagem-card">
@@ -4408,7 +4481,16 @@ export default function GestorPage() {
                         <div className="postagem-main">
                           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                             <strong className="postagem-title">{post.title}</strong>
-                            <StatusBadge status={post.status} />
+                            <span className="row" style={{ gap: 6 }}>
+                              {postOpts ? (
+                                <span className="badge" style={winner
+                                  ? { background: '#16a34a22', color: '#16a34a' }
+                                  : { background: '#d9770622', color: '#d97706' }}>
+                                  <i />{winner ? `🏆 Opção ${winner} venceu` : 'Opção 1 ou 2'}
+                                </span>
+                              ) : null}
+                              <StatusBadge status={post.status} />
+                            </span>
                           </div>
                           <small className="muted">
                             {client?.name ?? 'Cliente'} · {formatDate(post.scheduled_at)} · {post.format} · {networkLabel(post.network)}
@@ -5639,9 +5721,10 @@ export default function GestorPage() {
                     ? new Date(`${draft.date}T${draft.time}:00`).toISOString() : null,
                   caption: draft.caption.trim(), hashtags: draft.hashtags.trim(),
                   cta: draft.cta.trim(), media_url: draft.mediaUrl.trim(),
-                  checklist: withClientComment(
+                  checklist: withPostOptions(withClientComment(
                     withPostScript(draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean), scriptId),
                     { enabled: draft.hasClientComment, text: draft.clientComment }),
+                    { enabled: draft.hasOptions, option2Media: draft.option2MediaUrl, option2Pages: draft.option2Pages }),
                 });
                 if (!post && linkedPlanning && linkedItem) {
                   /* Vínculo anti-duplicação gravado só agora, ao salvar:
