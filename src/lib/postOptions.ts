@@ -1,12 +1,21 @@
+import { resolvePostMedia } from './media';
+
 /**
- * Post com opções de escolha (24/12, Gabriel): ex. post natalino com
- * 2 artes possíveis — só uma vence. O cliente alterna Opção 1/2 no
- * portal, escolhe a vencedora e aprova, ou pede ajuste normalmente.
+ * Post com opções de escolha (24/12, Gabriel): UM link só — cada
+ * página do design é uma opção enumerada automaticamente
+ * (página 1 = Opção 1, página 2 = Opção 2, …). Ex.: design com
+ * 3 páginas = 3 opções, só uma vence. O cliente alterna as opções
+ * no portal, escolhe a vencedora e aprova, ou pede ajuste
+ * normalmente indicando a opção.
  *
- * Sem SQL novo: a Opção 1 é a arte normal do post (media_url +
- * páginas); a Opção 2 viaja num item técnico do checklist (mesmo
- * padrão de comentário/preset), e o bundle do portal já leva o
- * checklist — as opções chegam ao cliente sem SQL.
+ * Sem SQL novo: o liga/desliga viaja num item técnico do checklist
+ * (mesmo padrão de comentário/preset) e a quantidade de opções é a
+ * quantidade de páginas já gravada do post — o bundle do portal já
+ * leva o checklist, então as opções chegam ao cliente sem SQL.
+ *
+ * Legado (primeira versão, mesmo dia): Opção 2 em arte separada
+ * (`media2`). Post antigo assim continua valendo como 2 opções e o
+ * dado é preservado ao salvar; post novo usa as páginas do link.
  *
  * A escolha vencedora volta na observação da aprovação (marcador
  * decodificável + texto visível "🏆 Opção X escolhida"), mesmo
@@ -17,8 +26,16 @@ export const POST_OPTIONS_PREFIX = '__ECOSSISTEMA_OPCOES_V1__:';
 
 export interface PostOptions {
   enabled: boolean;
+  /** Legado: arte separada da Opção 2 (preservada, não editável). */
   option2Media: string;
   option2Pages: number;
+}
+
+export interface ActivePostOptions extends PostOptions {
+  /** Quantidade de opções enumeradas (páginas do design). */
+  count: number;
+  /** true = modelo antigo, Opção 2 em arte separada. */
+  legacy: boolean;
 }
 
 export function parsePostOptions(
@@ -43,7 +60,7 @@ export function parsePostOptions(
   return null;
 }
 
-/** Checklist pronto para salvar; arte da Opção 2 preservada no Não. */
+/** Checklist pronto para salvar; arte legada da Opção 2 preservada. */
 export function withPostOptions(checklist: string[], options: PostOptions): string[] {
   const kept = checklist.filter((item) => !item.startsWith(POST_OPTIONS_PREFIX));
   if (!options.enabled && !options.option2Media.trim()) return kept;
@@ -54,27 +71,36 @@ export function withPostOptions(checklist: string[], options: PostOptions): stri
   })}`];
 }
 
-/** Post realmente com escolha pro cliente: ligado e com as 2 artes. */
+/**
+ * Post realmente com escolha pro cliente: ligado, com arte e com
+ * pelo menos 2 páginas no mesmo link (cada página = uma opção) —
+ * ou o legado com arte separada da Opção 2.
+ */
 export function activePostOptions(
   post: { media_url: string | null; checklist: string[] | null },
-): PostOptions | null {
+): ActivePostOptions | null {
   const options = parsePostOptions(post.checklist);
-  if (!options?.enabled || !options.option2Media.trim() || !post.media_url?.trim()) return null;
-  return options;
+  if (!options?.enabled || !post.media_url?.trim()) return null;
+  const pages = resolvePostMedia(post.media_url, post.checklist).totalPages;
+  if (pages >= 2) return { ...options, count: pages, legacy: false };
+  if (options.option2Media.trim()) return { ...options, count: 2, legacy: true };
+  return null;
 }
 
-const CHOICE_MARKER = /⟦ECOSSISTEMA_ESCOLHA_V1:([12])⟧/;
+const CHOICE_MARKER = /⟦ECOSSISTEMA_ESCOLHA_V1:(\d{1,2})⟧/;
 
 /** Observação da aprovação com a opção vencedora codificada + visível. */
-export function observationWithChoice(text: string, choice: 1 | 2): string {
+export function observationWithChoice(text: string, choice: number): string {
   const clean = text.trim();
   const head = `🏆 Opção ${choice} escolhida`;
   return `${head}${clean ? `\n${clean}` : ''}\n\n⟦ECOSSISTEMA_ESCOLHA_V1:${choice}⟧`;
 }
 
-export function parseChoice(body: string | null | undefined): 1 | 2 | null {
+export function parseChoice(body: string | null | undefined): number | null {
   const match = (body ?? '').match(CHOICE_MARKER);
-  return match ? (Number(match[1]) as 1 | 2) : null;
+  if (!match) return null;
+  const n = Number(match[1]);
+  return n >= 1 && n <= 20 ? n : null;
 }
 
 export function stripChoiceMarker(text: string | null | undefined): string {
@@ -84,7 +110,7 @@ export function stripChoiceMarker(text: string | null | undefined): string {
 /** Opção vencedora a partir dos comentários do post (mais recente). */
 export function winningOption(
   comments: { body: string; created_at?: string }[],
-): 1 | 2 | null {
+): number | null {
   const sorted = [...comments].sort((a, b) =>
     (b.created_at ?? '').localeCompare(a.created_at ?? ''));
   for (const comment of sorted) {

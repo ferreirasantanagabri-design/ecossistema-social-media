@@ -1175,3 +1175,5 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   qualquer momento. Link gerado antes do cofre: gerar um novo uma
   vez. Modal alto não corta mais o título (casca limitada à viewport,
   rolagem interna).
+
+- Post com opções de escolha (24/12): seletor Sim/Não no editor; um link só — cada página do design vira uma opção enumerada automaticamente no portal (3 páginas = Opções 1 a 3), cliente escolhe a vencedora ou pede ajuste indicando a opção. Post antigo com arte separada da Opção 2 continua valendo.

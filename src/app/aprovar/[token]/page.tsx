@@ -74,8 +74,8 @@ export default function ApprovalPage() {
   const [pins, setPins] = useState<Record<string, DraftPin[]>>({});
   const [adjustOpen, setAdjustOpen] = useState<Record<string, boolean>>({});
   /* Post com opções de escolha: opção em exibição e vencedora escolhida. */
-  const [viewOption, setViewOption] = useState<Record<string, 1 | 2>>({});
-  const [choice, setChoice] = useState<Record<string, 1 | 2>>({});
+  const [viewOption, setViewOption] = useState<Record<string, number>>({});
+  const [choice, setChoice] = useState<Record<string, number>>({});
 
   const load = useCallback(async (attempt = 0) => {
     try {
@@ -182,7 +182,7 @@ export default function ApprovalPage() {
     const draftPins = pins[postId] ?? [];
     const postOpts = activePostOptions(post);
     if (kind === 'approve' && postOpts && !choice[postId]) {
-      setError('Este conteúdo tem duas opções: escolha a Opção 1 ou a Opção 2 antes de aprovar.');
+      setError(`Este conteúdo tem ${postOpts.count} opções: escolha a vencedora antes de aprovar.`);
       return false;
     }
     if (kind === 'adjust' && !(comments[postId] ?? '').trim()
@@ -396,7 +396,7 @@ export default function ApprovalPage() {
               const adjusting = Boolean(adjustOpen[post.id]);
               const postOpts = activePostOptions(post);
               const viewedOption = viewOption[post.id] ?? 1;
-              const previewPost = postOpts && viewedOption === 2
+              const previewPost = postOpts?.legacy && viewedOption === 2
                 ? { ...post, media_url: postOpts.option2Media,
                     checklist: withPostPages(post.checklist, postOpts.option2Pages) }
                 : post;
@@ -485,11 +485,11 @@ export default function ApprovalPage() {
                   {postOpts ? (
                     <div className="portal-options no-print">
                       <p className="portal-options-title">
-                        <Icon name="sparkles" size={15} /> Este conteúdo tem 2 opções — só uma vence
+                        <Icon name="sparkles" size={15} /> Este conteúdo tem {postOpts.count} opções — só uma vence
                       </p>
                       <div className="portal-options-row" role="radiogroup"
-                        aria-label="Alternar entre Opção 1 e Opção 2">
-                        {([1, 2] as const).map((n) => (
+                        aria-label={`Alternar entre as ${postOpts.count} opções`}>
+                        {Array.from({ length: postOpts.count }, (_, i) => i + 1).map((n) => (
                           <button key={n} type="button" role="radio"
                             aria-checked={viewedOption === n}
                             className={`portal-option-btn${viewedOption === n ? ' viewing' : ''}${choice[post.id] === n ? ' chosen' : ''}`}
@@ -511,7 +511,7 @@ export default function ApprovalPage() {
                       </button>
                       {!choice[post.id] ? (
                         <p className="muted small" style={{ margin: 0 }}>
-                          Compare as duas e escolha a vencedora antes de aprovar —
+                          Compare as opções e escolha a vencedora antes de aprovar —
                           ou peça ajuste normalmente, indicando a opção.
                         </p>
                       ) : null}
@@ -520,6 +520,9 @@ export default function ApprovalPage() {
                   <div className="portal-card-preview">
                   <PostPreview post={previewPost} clientName={client.name} handle={client.handle} avatarUrl={clientLogoUrl ?? undefined} avatarBg={null}
                     color={client.color} pinMode={adjusting} variant="portal"
+                    pageOverride={postOpts && !postOpts.legacy ? viewedOption : undefined}
+                    onPageChange={postOpts && !postOpts.legacy
+                      ? (page) => setViewOption((v) => ({ ...v, [post.id]: page })) : undefined}
                     pins={(() => {
                       const saved = postComments.flatMap((c) =>
                         commentPins(c.body, c.pin_x, c.pin_y)

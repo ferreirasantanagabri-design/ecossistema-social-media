@@ -487,7 +487,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
     ...(post ? {} : initialDraft ?? {}),
   });
   const [formError, setFormError] = useState('');
-  const [previewOption, setPreviewOption] = useState<1 | 2>(1);
+  const [previewOption, setPreviewOption] = useState(1);
   const set = <K extends keyof PostDraft>(key: K, value: PostDraft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
 
@@ -551,7 +551,8 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
         if (draft.date && !draft.time) { setFormError('Escolha também a hora — ou limpe a data para deixar o post sem agendamento.'); return; }
         if (!draft.date && draft.time) { setFormError('Escolha também a data — ou limpe a hora para deixar o post sem agendamento.'); return; }
         if (draft.hasClientComment && !draft.clientComment.trim()) { setFormError('Escreva o comentário para o cliente — ou volte o seletor para Não.'); return; }
-        if (draft.hasOptions && (!draft.mediaUrl.trim() || !draft.option2MediaUrl.trim())) { setFormError('Post com opções de escolha precisa das duas artes: a Opção 1 (arte acima) e a Opção 2 — ou volte o seletor para Não.'); return; }
+        if (draft.hasOptions && !draft.mediaUrl.trim()) { setFormError('Post com opções de escolha precisa do link da arte — cada página do design vira uma opção.'); return; }
+        if (draft.hasOptions && effectivePages < 2 && !draft.option2MediaUrl.trim()) { setFormError('Post com opções de escolha precisa de pelo menos 2 páginas no design — confira a quantidade de páginas/slides acima (cada página é uma opção).'); return; }
         setFormError('');
         onSave({
           ...draft,
@@ -665,37 +666,18 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
               onClick={() => { set('hasOptions', false); setPreviewOption(1); }}>Não</button>
             <button type="button" role="radio" aria-checked={draft.hasOptions}
               className={draft.hasOptions ? 'active' : ''}
-              onClick={() => set('hasOptions', true)}>Sim — Opção 1 ou 2</button>
+              onClick={() => set('hasOptions', true)}>Sim</button>
           </div>
-          {draft.hasOptions ? (<>
+          {draft.hasOptions ? (
             <p className="muted small" style={{ margin: 0 }}>
-              A arte acima é a <strong>Opção 1</strong>. Cole/envie a <strong>Opção 2</strong> abaixo —
-              no portal o cliente alterna entre as duas, escolhe a vencedora e aprova,
-              ou pede ajuste normalmente. A legenda é a mesma pras duas.
-            </p>
-            <div className="media-row">
-              <label>Arte da Opção 2 (Canva, CapCut ou URL direta)
-                <textarea name="option2MediaUrl" rows={2} value={draft.option2MediaUrl}
-                  onChange={(e) => set('option2MediaUrl', e.target.value)}
-                  placeholder="Link do Canva, CapCut ou URL da imagem da segunda opção" />
-              </label>
-              <label>Qtd. de páginas/slides
-                <PagesStepper value={draft.option2Pages}
-                  onChange={(pages) => set('option2Pages', pages)} />
-              </label>
-            </div>
-            <ImageUpload folder="posts" disabled={busy}
-              onUploaded={(url) => setDraft((d) => ({ ...d, option2MediaUrl: url, option2Pages: 1 }))} />
-            {draft.option2MediaUrl ? (
-              <button type="button" className="link-action violet" style={{ justifySelf: 'start' }}
-                onClick={() => setDraft((d) => ({ ...d, option2MediaUrl: '', option2Pages: 1 }))}>
-                Remover arte da Opção 2
-              </button>
-            ) : null}
-          </>) : draft.option2MediaUrl.trim() ? (
-            <p className="muted small" style={{ margin: 0 }}>
-              A arte da Opção 2 fica guardada e não aparece pro cliente
-              enquanto estiver no Não.
+              Um link só: <strong>cada página do design vira uma opção</strong> enumerada
+              automaticamente{effectivePages >= 2
+                ? <> — este design tem <strong>{effectivePages} páginas</strong>, então serão
+                  as <strong>Opções 1 a {effectivePages}</strong></>
+                : <> — ajuste a <strong>quantidade de páginas/slides</strong> acima
+                  (mínimo 2)</>}.
+              No portal o cliente alterna entre elas, escolhe a vencedora e aprova,
+              ou pede ajuste normalmente. A legenda é a mesma pra todas.
             </p>
           ) : null}
         </div>
@@ -772,15 +754,14 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
       </form>
       <div className="editor-preview">
         <p className="eyebrow">Preview ao vivo</p>
-        {draft.hasOptions ? (
-          <div className="script-toggle" role="radiogroup" aria-label="Ver opção no preview"
+        {draft.hasOptions && effectivePages >= 2 ? (
+          <div className="script-toggle options-preview-toggle" role="radiogroup" aria-label="Ver opção no preview"
             style={{ marginBottom: 10 }}>
-            <button type="button" role="radio" aria-checked={previewOption === 1}
-              className={previewOption === 1 ? 'active' : ''}
-              onClick={() => setPreviewOption(1)}>Opção 1</button>
-            <button type="button" role="radio" aria-checked={previewOption === 2}
-              className={previewOption === 2 ? 'active' : ''}
-              onClick={() => setPreviewOption(2)}>Opção 2</button>
+            {Array.from({ length: effectivePages }, (_, i) => i + 1).map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={previewOption === n}
+                className={previewOption === n ? 'active' : ''}
+                onClick={() => setPreviewOption(n)}>Opção {n}</button>
+            ))}
           </div>
         ) : null}
         <PostPreview
@@ -794,7 +775,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
               : 'A legenda que o cliente vai aprovar aparece aqui.'),
             hashtags: draft.format === 'Stories' ? '' : draft.hashtags.trim() || '#socialmedia',
             cta: draft.format === 'Stories' ? '' : draft.cta.trim() || 'Chame no WhatsApp',
-            media_url: (draft.hasOptions && previewOption === 2 ? draft.option2MediaUrl : draft.mediaUrl).trim() || null,
+            media_url: draft.mediaUrl.trim() || null,
             checklist: withPostPreset(withPostPages(
               draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean),
               effectivePages,
@@ -802,7 +783,9 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
             created_at: post?.created_at ?? '', updated_at: post?.updated_at ?? '',
           }}
           variant="editor"
-          pagesOverride={draft.hasOptions && previewOption === 2 ? draft.option2Pages : effectivePages}
+          pagesOverride={effectivePages}
+          pageOverride={draft.hasOptions && effectivePages >= 2 ? Math.min(previewOption, effectivePages) : undefined}
+          onPageChange={draft.hasOptions ? setPreviewOption : undefined}
           dateLabel={previewDateLabel}
           clientName={previewClient?.name ?? 'Cliente'}
           handle={previewClient?.handle}
@@ -2601,7 +2584,7 @@ export default function GestorPage() {
             {activePostOptions(post) ? (
               <span className="net-chip">
                 {(() => { const w = winningOption(comments.filter((c) => c.post_id === post.id));
-                  return w ? `🏆 Opção ${w} venceu` : 'Opção 1 ou 2'; })()}
+                  return w ? `🏆 Opção ${w} venceu` : `Opções 1–${activePostOptions(post)!.count}`; })()}
               </span>
             ) : null}
             <span className={isLate(post) ? 'late' : undefined}>
@@ -4451,19 +4434,23 @@ export default function GestorPage() {
                     const postOpts = activePostOptions(post);
                     const winner = postOpts
                       ? winningOption(comments.filter((c) => c.post_id === post.id)) : null;
-                    const winnerPost = winner === 2 && postOpts
+                    const legacyWinner = winner === 2 && postOpts?.legacy;
+                    const winnerPost = legacyWinner
                       ? { ...post, media_url: postOpts.option2Media } : post;
                     const media = resolvePostMedia(winnerPost.media_url,
-                      winner === 2 ? withPostPages(post.checklist, postOpts!.option2Pages) : post.checklist);
-                    const link = artLink(winnerPost);
+                      legacyWinner ? withPostPages(post.checklist, postOpts!.option2Pages) : post.checklist);
+                    const winnerImage = winner && postOpts && !postOpts.legacy && media.kind === 'images'
+                      ? media.urls[winner - 1] : undefined;
+                    const link = winner && postOpts && !postOpts.legacy && media.kind === 'images'
+                      ? (winnerImage ?? artLink(winnerPost)) : artLink(winnerPost);
                     const full = fullCaption(post);
                     return (
                       <article key={post.id} className="card postagem-card">
                         <button type="button" className="postagem-thumb" title="Ver preview / tela cheia"
                           onClick={() => setPreviewPost(post)}>
-                          {media.kind === 'images' && media.urls[0] ? (
+                          {media.kind === 'images' && (winnerImage ?? media.urls[0]) ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={media.urls[0]} alt="" loading="lazy" />
+                            <img src={winnerImage ?? media.urls[0]} alt="" loading="lazy" />
                           ) : media.kind === 'canva' && media.canvaUrl ? (
                             <CanvaThumb url={media.canvaUrl} variant="postagem"
                               color={client?.color ?? '#11114e'} />
@@ -4486,7 +4473,7 @@ export default function GestorPage() {
                                 <span className="badge" style={winner
                                   ? { background: '#16a34a22', color: '#16a34a' }
                                   : { background: '#d9770622', color: '#d97706' }}>
-                                  <i />{winner ? `🏆 Opção ${winner} venceu` : 'Opção 1 ou 2'}
+                                  <i />{winner ? `🏆 Opção ${winner} venceu` : `Opções 1–${postOpts.count}`}
                                 </span>
                               ) : null}
                               <StatusBadge status={post.status} />

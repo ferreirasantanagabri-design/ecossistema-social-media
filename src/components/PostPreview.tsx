@@ -487,7 +487,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
 
 export default function PostPreview({
   post, clientName, handle, color, pin, pins, pinMode, onPin, onPinRemove, dateLabel, avatarUrl, avatarBg,
-  variant = 'manager', pagesOverride, fullscreenActions,
+  variant = 'manager', pagesOverride, fullscreenActions, pageOverride, onPageChange,
 }: {
   post: Post; clientName: string; handle?: string | null; color: string;
   dateLabel?: string; avatarUrl?: string | null; avatarBg?: string | null;
@@ -502,6 +502,10 @@ export default function PostPreview({
   onPinRemove?: (id: string) => void;
   variant?: 'editor' | 'manager' | 'portal';
   pagesOverride?: number;
+  /** Página controlada de fora (post com opções: página = opção).
+      Sem isso, a página é interna como sempre. */
+  pageOverride?: number;
+  onPageChange?: (page: number) => void;
   /** Ações (aprovar/ajustar) exibidas no rodapé da tela cheia do portal. */
   fullscreenActions?: (close: () => void) => React.ReactNode;
 }) {
@@ -509,7 +513,14 @@ export default function PostPreview({
   const networksKey = networks.join('|');
   const media = resolvePostMedia(post.media_url, post.checklist, pagesOverride);
   const total = media.totalPages;
-  const [page, setPage] = useState(1);
+  const [internalPage, setInternalPage] = useState(1);
+  const page = Math.min(Math.max(1, pageOverride ?? internalPage), Math.max(1, total));
+  const setPage = (next: number | ((p: number) => number)) => {
+    const value = typeof next === 'function' ? next(page) : next;
+    const clamped = Math.min(Math.max(1, value), Math.max(1, total));
+    setInternalPage(clamped);
+    if (pageOverride !== undefined && clamped !== pageOverride) onPageChange?.(clamped);
+  };
   const [broken, setBroken] = useState<Record<number, boolean>>({});
   const [dragX, setDragX] = useState(0);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -818,7 +829,7 @@ export default function PostPreview({
     : canvaArtStyle;
 
   // Trocar de post/arte/formato volta para a primeira página.
-  useEffect(() => { setPage(1); setBroken({}); setDragX(0); setVideoProgress(0); },
+  useEffect(() => { if (pageOverride === undefined) setInternalPage(1); setBroken({}); setDragX(0); setVideoProgress(0); },
     [post.id, post.media_url, post.format]);
   useEffect(() => { setPage((p) => Math.min(Math.max(1, p), maxPage)); }, [maxPage]);
   // Redes mudaram (editor): mantém a ativa se ela continuar selecionada.

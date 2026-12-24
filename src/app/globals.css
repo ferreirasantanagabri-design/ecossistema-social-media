@@ -4047,7 +4047,9 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .portal-options-title{display:flex;align-items:center;gap:7px;margin:0;
   font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;
   color:color-mix(in srgb,var(--portal-client,#6c5cff) 72%,var(--text))}
-.portal-options-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.portal-options-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
+.options-preview-toggle{flex-wrap:wrap}
+.options-preview-toggle button{flex:1 1 auto;min-width:76px}
 .portal-option-btn{display:grid;gap:2px;justify-items:center;padding:12px 8px;
   border-radius:16px;border:2px solid var(--border);background:var(--surface);
   color:var(--text);cursor:pointer;font:inherit;min-width:0;
