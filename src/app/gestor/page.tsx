@@ -2565,8 +2565,8 @@ export default function GestorPage() {
 
   /** Card de post na linha do interno: ponto do cliente, chip rede·formato,
    *  comentário do cliente, barra de checklist na cor da etapa. */
-  function PostCard({ post, showFoot = true, variant = 'full' }: {
-    post: Post; showFoot?: boolean; variant?: 'full' | 'kanban';
+  function PostCard({ post, showFoot = true, variant = 'full', statusChip = false }: {
+    post: Post; showFoot?: boolean; variant?: 'full' | 'kanban'; statusChip?: boolean;
   }) {
     const client = clientById(post.client_id);
     if (variant === 'kanban') {
@@ -2643,6 +2643,9 @@ export default function GestorPage() {
                 {winner ? `🏆 Opção ${winner} venceu` : `Opções 1–${opts.count}`}
               </span>
             </span>
+          ) : null}
+          {statusChip ? (
+            <span className="kanban-status-row"><StatusBadge status={post.status} /></span>
           ) : null}
         </button>
       );
@@ -3948,7 +3951,10 @@ export default function GestorPage() {
                                 </span>
                               </button>
                             ))}
-                            {dayPosts.map((post) => <PostCard key={post.id} post={post} />)}
+                            {dayPosts.map((post) => (
+                              <PostCard key={post.id} post={post} showFoot={false}
+                                variant="kanban" statusChip />
+                            ))}
                             <span className="row" style={{ gap: 6 }}>
                               <button className="button ghost small"
                                 onClick={() => setPostModal({ date: toLocalInput(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10).toISOString()) })}>
@@ -4000,13 +4006,31 @@ export default function GestorPage() {
                                   📸 {capture.startTime ? `${capture.startTime} · ` : ''}{capture.title}
                                 </button>
                               ))}
-                              {dayPosts.slice(0, Math.max(0, 3 - Math.min(2, dayCaptures.length))).map((post) => (
-                                <button key={post.id} type="button" className="cal-post" title={`${post.title} — ${post.status}`}
-                                  style={{ background: clientById(post.client_id)?.color ?? '#11114e' }}
-                                  onClick={(e) => { e.stopPropagation(); setPostModal({ post }); }}>
-                                  {new Date(post.scheduled_at as string).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · {post.title}
-                                </button>
-                              ))}
+                              {dayPosts.slice(0, Math.max(0, 3 - Math.min(2, dayCaptures.length))).map((post) => {
+                                const client = clientById(post.client_id);
+                                const meta = client ? parseClientMeta(client.notes) : null;
+                                return (
+                                  <button key={post.id} type="button" className="cal-post cal-chip"
+                                    title={`${post.title} — ${client?.name ?? ''} · ${networkLabel(post.network)} · ${post.format} — ${post.status}`}
+                                    aria-label={`${post.title}, ${client?.name ?? ''}, ${networkLabel(post.network)}, às ${new Date(post.scheduled_at as string).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
+                                    style={{ background: client?.color ?? '#11114e' }}
+                                    onClick={(e) => { e.stopPropagation(); setPostModal({ post }); }}>
+                                    <span className="cal-chip-logo" aria-hidden="true">
+                                      {meta?.logoUrl
+                                        ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} />
+                                        : initials(client?.name ?? '?')}
+                                    </span>
+                                    <span className="cal-chip-nets" aria-hidden="true">
+                                      {parseNetworks(post.network).map((n) => (
+                                        <Icon key={n} name={networkIcon(n)} size={13} />
+                                      ))}
+                                    </span>
+                                    <span className="cal-chip-time">
+                                      {new Date(post.scheduled_at as string).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                  </button>
+                                );
+                              })}
                               {dayPosts.length + dayCaptures.length > 3
                                 ? <span className="cal-more">+{dayPosts.length + dayCaptures.length - 3} item(ns)</span> : null}
                             </div>

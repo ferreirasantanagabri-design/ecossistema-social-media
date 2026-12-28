@@ -4302,3 +4302,50 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 @media(max-width:767px){
   .kanban-card-foot{column-gap:8px;row-gap:4px}
 }
+
+/* Calendário rico (Gabriel, 28/12): semanal com card igual ao do
+   Kanban (miniatura, título, cliente, redes, formato, data) e
+   colunas maiores; mensal com células maiores e chip logo do
+   cliente à esquerda + ícones das redes + horário. Sem
+   sobreposição: chip quebra/adapta, nada encolhe por cima. */
+.week-grid{gap:10px}
+.week-col{min-height:300px;padding:10px;border-radius:20px;gap:10px}
+.week-col .kanban-status-row{display:flex;min-width:0}
+.week-col .kanban-status-row .badge{max-width:100%;white-space:normal;
+  overflow-wrap:break-word;line-height:1.3}
+.week-col .row{flex-wrap:wrap}
+@media(min-width:900px){
+  .week-col{min-height:460px}
+}
+.cal-day{min-height:118px;padding:8px;gap:6px}
+@media(min-width:1024px){.cal-day{min-height:152px}}
+.cal-post.cal-chip{display:flex;align-items:center;gap:6px;
+  white-space:normal;overflow:visible;text-overflow:clip;
+  padding:4px 7px;border-radius:999px;min-width:0}
+.cal-chip-logo{width:20px;height:20px;border-radius:50%;flex:none;
+  display:grid;place-items:center;overflow:hidden;background:#ffffff26;
+  font-size:8.5px;font-weight:800;color:#fff}
+.cal-chip-logo img{width:100%;height:100%;object-fit:cover;display:block}
+.cal-chip-nets{display:inline-flex;align-items:center;gap:3px;
+  flex:1 1 auto;min-width:0;flex-wrap:wrap}
+.cal-chip-nets svg{flex:none}
+.cal-chip-time{flex:none;font-variant-numeric:tabular-nums;margin-left:auto}
+@media(max-width:767px){
+  .week-col{min-height:0;padding:12px}
+  .cal-day{min-height:98px;padding:4px 3px;gap:4px}
+  .cal-post.cal-chip{gap:3px;padding:3px 4px;border-radius:10px;
+    flex-wrap:wrap}
+  .cal-chip-logo{width:16px;height:16px;font-size:7px}
+  .cal-chip-nets{gap:2px}
+  .cal-chip-nets svg{width:11px;height:11px}
+  .cal-chip-time{font-size:9.5px;margin-left:0}
+}
+.week-col .kanban-client-row{gap:6px}
+.week-col .avatar.small.kanban-avatar{width:24px;height:24px}
+.week-col .kanban-client-row .kanban-client{font-size:11.5px;
+  overflow-wrap:break-word;line-height:1.3}
+.week-col .kanban-card{padding:8px}
+@media(max-width:767px){
+  .week-col .kanban-card{padding:10px}
+  .week-col .kanban-client-row .kanban-client{font-size:12.5px}
+}
