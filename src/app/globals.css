@@ -4082,3 +4082,66 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .topbar .focus-pill{flex:0 0 auto;width:auto;padding:6px 9px 6px 6px;gap:5px}
   .topbar .focus-pill .micro,.topbar .focus-pill .name{display:none}
 }
+
+/* ---------- Kanban Gestão de tarefas (Gabriel, 28/12) ----------
+   Board com rolamento horizontal intencional (única exceção à regra
+   sem rolagem horizontal): colunas de etapa com ícone/cor/contagem,
+   Ideia e Publicado recolhidas nas laterais, cards ricos com
+   miniatura/logo do cliente/redes/data. CRM intacto. */
+.stage-columns.kanban.kanban-board{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;
+  padding:6px 6px 16px;margin:0 -6px;scroll-snap-type:x proximity;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent;max-width:calc(100% + 12px)}
+.kanban-board::-webkit-scrollbar{height:8px}
+.kanban-board::-webkit-scrollbar-thumb{background:var(--border);border-radius:999px}
+.kanban-board::-webkit-scrollbar-track{background:transparent}
+.stage-columns.kanban .stage-col{flex:0 0 272px;scroll-snap-align:start;
+  max-height:calc(100dvh - 300px);overflow-y:auto;scrollbar-width:thin;
+  scrollbar-color:var(--border) transparent}
+.stage-columns.kanban .stage-col::-webkit-scrollbar{width:6px}
+.stage-columns.kanban .stage-col::-webkit-scrollbar-thumb{background:var(--border);border-radius:999px}
+@media(max-width:767px){
+  .stage-columns.kanban .stage-col{flex-basis:min(80vw,300px);max-height:calc(100dvh - 330px)}
+}
+.kanban-col-head{display:flex;align-items:center;gap:9px;padding-bottom:10px;
+  border-bottom:2.5px solid var(--stage-color,#94a3b8);position:sticky;top:-10px;
+  background:color-mix(in srgb,var(--surface2) 50%,var(--bg));z-index:2;padding-top:4px}
+.kanban-stage-icon{width:28px;height:28px;border-radius:50%;flex:none;display:grid;
+  place-items:center;color:#fff}
+.kanban-col-title{font-size:13.5px;font-weight:800;flex:1;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kanban-count{min-width:24px;height:24px;padding:0 7px;border-radius:999px;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:var(--surface);border:1px solid var(--border);
+  font-size:12px;font-weight:800;color:var(--dim)}
+.kanban-collapse{border:0;background:transparent;color:var(--dim);width:28px;height:28px;
+  border-radius:9px;display:grid;place-items:center;cursor:pointer;flex:none;padding:0}
+.kanban-collapse:hover{background:var(--surface);color:var(--text)}
+.stage-columns.kanban .stage-col.kanban-rail{flex:0 0 54px;padding:10px 6px;
+  align-content:start;overflow:hidden}
+.kanban-rail-button{border:0;background:transparent;color:var(--text);cursor:pointer;
+  display:grid;justify-items:center;gap:12px;padding:6px 2px;width:100%;border-radius:14px}
+.kanban-rail-button:hover{background:var(--surface)}
+.kanban-rail-label{writing-mode:vertical-rl;transform:rotate(180deg);
+  font-size:13px;font-weight:800;letter-spacing:.04em;white-space:nowrap;
+  max-height:220px;overflow:hidden;text-overflow:ellipsis}
+.post-mini.kanban-card{padding:10px;gap:8px;border-radius:16px}
+.kanban-thumb{position:relative;display:block;border-radius:12px;overflow:hidden;
+  aspect-ratio:16/10;background:var(--surface2)}
+.kanban-thumb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.kanban-thumb .postagem-thumb-fill{position:absolute;inset:0}
+.kanban-thumb .postagem-thumb-fill img{width:100%;height:100%;object-fit:cover;display:block}
+.kanban-thumb-badge{position:absolute;left:8px;top:8px;z-index:2;background:#000000a8;
+  color:#fff;font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px}
+.kanban-client-row{display:flex;align-items:center;gap:8px;min-width:0}
+.avatar.small.kanban-avatar{width:28px;height:28px;border-radius:50%;font-size:11px;overflow:hidden;flex:none}
+.kanban-client-row .kanban-client{font-size:12.5px;font-weight:700;color:var(--dim);
+  flex:1;min-width:0}
+.kanban-card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  border-top:1px solid var(--border);padding-top:8px}
+.kanban-networks{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.kanban-net{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
+  background:var(--surface2);color:var(--dim);flex:none}
+.kanban-format{font-size:11.5px;font-weight:700;color:var(--dim);white-space:nowrap}
+.kanban-date{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;
+  font-weight:700;color:var(--dim);white-space:nowrap}
+.kanban-date.late{color:var(--red)}

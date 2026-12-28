@@ -49,7 +49,7 @@ export default function CanvaThumb({ url, color, variant }: {
   url: string;
   /** cor do cliente pro placeholder enquanto carrega */
   color: string;
-  variant: 'postagem' | 'day';
+  variant: 'postagem' | 'day' | 'kanban';
 }) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [thumb, setThumb] = useState<string | null>(null);

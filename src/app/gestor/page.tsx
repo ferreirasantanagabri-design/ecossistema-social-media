@@ -143,6 +143,13 @@ const STAGE_COLOR: Record<string, string> = {
   Lead: '#94a3b8', Onboarding: '#f59e0b', 'Produção': '#8b5cf6',
   'Aprovação': '#db2777', Ativo: '#16a34a', 'Renovação': '#dc2626',
 };
+/* Ícone de cada etapa do Kanban (referência Gestão de tarefas, Gabriel 28/12). */
+const STATUS_ICON: Record<string, string> = {
+  Ideia: 'sparkles', 'Roteiro/Copy': 'fileText', 'Design/Vídeo': 'clapper',
+  'Revisão Interna': 'eye', 'Aguardando Aprovação': 'send',
+  'Em Revisão (Ajuste Solicitado)': 'message', Aprovado: 'thumbsUp',
+  Agendado: 'calendar', Publicado: 'check',
+};
 function StatusBadge({ status }: { status: string }) {
   const color = STATUS_COLOR[status] ?? '#94a3b8';
   return <span className="badge" style={{ background: `${color}22`, color }}><i />{status}</span>;
@@ -1018,6 +1025,16 @@ export default function GestorPage() {
   const dashBlocksRef = useRef<HTMLDivElement | null>(null);
   const [crmHighlight, setCrmHighlight] = useState('');
   const [kanbanHighlight, setKanbanHighlight] = useState('');
+  /* Kanban (Gabriel, 28/12): Ideia e Publicado nascem recolhidas nas
+     laterais, como Rascunho/Concluídos da referência; qualquer coluna
+     recolhe/expande pelo cabeçalho. */
+  const [kanbanCollapsed, setKanbanCollapsed] = useState<ReadonlySet<string>>(
+    () => new Set(['Ideia', 'Publicado']));
+  const toggleKanbanColumn = (status: string) => setKanbanCollapsed((prev) => {
+    const next = new Set(prev);
+    if (next.has(status)) next.delete(status); else next.add(status);
+    return next;
+  });
   const [planDayHighlight, setPlanDayHighlight] = useState('');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [message, setMessage] = useState('');
@@ -1554,6 +1571,10 @@ export default function GestorPage() {
     setView(tab === 'crm' ? 'crm' : tab === 'onboarding' ? 'onboarding' : 'clientes');
   }
   function openKanbanStatus(status: string) {
+    setKanbanCollapsed((prev) => {
+      if (!prev.has(status)) return prev;
+      const next = new Set(prev); next.delete(status); return next;
+    });
     setKanbanHighlight(status); setPlanMode('kanban'); setView('planejamento');
   }
   function openPlanDay(iso: string) {
@@ -2067,6 +2088,15 @@ export default function GestorPage() {
       setDragOver(over ? `${drag.kind}:${over}` : '');
       if (e.clientY < 120) document.querySelector('.content-scroll')?.scrollBy(0, -16);
       else if (e.clientY > window.innerHeight - 150) document.querySelector('.content-scroll')?.scrollBy(0, 16);
+      /* Kanban horizontal: perto da borda do board, rola pro lado. */
+      const board = document.querySelector('.kanban-board');
+      if (board) {
+        const r = board.getBoundingClientRect();
+        if (e.clientY > r.top && e.clientY < r.bottom) {
+          if (e.clientX < r.left + 64) board.scrollBy(-18, 0);
+          else if (e.clientX > r.right - 64) board.scrollBy(18, 0);
+        }
+      }
     }
     function activateDrag() {
       const drag = dragRef.current;
@@ -2543,27 +2573,80 @@ export default function GestorPage() {
   }) {
     const client = clientById(post.client_id);
     if (variant === 'kanban') {
-      // Kanban despoluído: só o primordial. O resto vive na edição/preview.
+      /* Card rico do Kanban (referência Gestão de tarefas, Gabriel
+         28/12): miniatura da arte, cliente com logo, redes com ícone,
+         data e formato — só dado que existe, sem responsável inventado. */
+      const media = resolvePostMedia(post.media_url, post.checklist);
+      const meta = client ? parseClientMeta(client.notes) : null;
+      const opts = activePostOptions(post);
+      const winner = opts ? winningOption(comments.filter((c) => c.post_id === post.id)) : null;
+      const hasThumb = media.kind === 'images' || media.kind === 'canva'
+        || media.kind === 'capcut' || media.kind === 'video';
       return (
         <button type="button" className={`post-mini kanban-card${landedId === post.id ? ' landed' : ''}`}
           onClick={(e) => { guardClick(e); if (Date.now() >= suppressClickRef.current) setPostModal({ post }); }}
           onPointerDown={(e) => startDrag(e, 'post', post.id, post.title, post.format)}>
+          {hasThumb ? (
+            <span className="kanban-thumb" aria-hidden="true">
+              {media.kind === 'images' && media.urls[0] ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={media.urls[0]} alt="" loading="lazy" decoding="async" />
+              ) : media.kind === 'canva' && media.canvaUrl ? (
+                <CanvaThumb url={media.canvaUrl} variant="kanban"
+                  color={client?.color ?? '#11114e'} />
+              ) : (
+                <span className="postagem-thumb-tile"
+                  style={{ background: client?.color ?? '#11114e' }}>
+                  <Icon name="clapper" size={26} />
+                  <small>{media.kind === 'capcut' ? 'Vídeo no CapCut' : 'Vídeo'}</small>
+                </span>
+              )}
+              {opts ? (
+                <span className="kanban-thumb-badge">
+                  {winner ? `🏆 Opção ${winner} venceu` : `Opções 1–${opts.count}`}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
           <span className="title-row">
             <span className="title grow">{post.title}</span>
             <span className="drag-handle" data-drag-handle aria-hidden="true" title="Arrastar para outra etapa">⠿</span>
           </span>
-          <span className="meta">
-            {!focusClient && client ? (
-              <span className="kanban-client">
-                <span className="client-dot" style={{ background: client.color, marginTop: 0 }} />
-                {client.name}
+          {client ? (
+            <span className="kanban-client-row">
+              <span className="avatar small kanban-avatar" style={{ background: client.color }}>
+                {meta?.logoUrl ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} /> : initials(client.name)}
               </span>
-            ) : null}
+              <span className="kanban-client">{client.name}</span>
+              {postScriptId(post.checklist) ? (
+                <span className="net-chip script-chip"><Icon name="clapper" size={12} /> Roteiro</span>
+              ) : null}
+            </span>
+          ) : null}
+          <span className="kanban-card-foot">
+            <span className="kanban-networks" title={networkLabel(post.network)}>
+              {parseNetworks(post.network).map((n) => (
+                <span key={n} className="kanban-net" title={n}>
+                  <Icon name={networkIcon(n)} size={15} />
+                </span>
+              ))}
+              <span className="kanban-format">{post.format}</span>
+            </span>
             {post.scheduled_at ? (
-              <span className={isLate(post) ? 'late' : undefined}>{formatDate(post.scheduled_at)}</span>
-            ) : null}
-            <span>{networkLabel(post.network)} · {post.format}</span>
+              <span className={`kanban-date${isLate(post) ? ' late' : ''}`}>
+                <Icon name="calendar" size={13} /> {formatDate(post.scheduled_at)}
+              </span>
+            ) : (
+              <span className="kanban-date muted">Sem data</span>
+            )}
           </span>
+          {!hasThumb && opts ? (
+            <span className="meta">
+              <span className="net-chip">
+                {winner ? `🏆 Opção ${winner} venceu` : `Opções 1–${opts.count}`}
+              </span>
+            </span>
+          ) : null}
         </button>
       );
     }
@@ -3735,16 +3818,50 @@ export default function GestorPage() {
 
               if (planMode === 'kanban') return (<>
                 <p className="muted small" style={{ margin: '0 0 12px' }}>
-                  Arraste pela alça ⠿ para mudar de etapa · toque no card para editar.
+                  Arraste pela alça ⠿ para mudar de etapa · toque no card para editar ·
+                  role pro lado pra ver todas as etapas.
                 </p>
-                <div className="stage-columns kanban">
+                <div className="stage-columns kanban kanban-board">
                   {POST_STATUSES.map((status) => {
                     const column = visible.filter((p) => p.status === status);
+                    const color = STATUS_COLOR[status] ?? '#94a3b8';
+                    const collapsed = kanbanCollapsed.has(status);
+                    if (collapsed) {
+                      return (
+                        <section key={status} data-drop-kind="post" data-drop-value={status}
+                          data-kanban-status={status}
+                          className={`stage-col kanban-rail ${dragOver === `post:${status}` ? 'over' : ''}${kanbanHighlight === status ? ' highlight' : ''}`}
+                          style={{ '--stage-color': color } as React.CSSProperties}>
+                          <button type="button" className="kanban-rail-button"
+                            aria-label={`Expandir etapa ${status} (${column.length} post(s))`}
+                            title={`Expandir ${status}`}
+                            onClick={() => toggleKanbanColumn(status)}>
+                            <span className="kanban-stage-icon" style={{ background: color }}>
+                              <Icon name={STATUS_ICON[status] ?? 'kanban'} size={15} />
+                            </span>
+                            <span className="kanban-rail-label">{status}</span>
+                            <span className="kanban-count">{column.length}</span>
+                          </button>
+                        </section>
+                      );
+                    }
                     return (
                       <section key={status} data-drop-kind="post" data-drop-value={status}
                         data-kanban-status={status}
-                        className={`stage-col ${dragOver === `post:${status}` ? 'over' : ''}${kanbanHighlight === status ? ' highlight' : ''}`}>
-                        <header><StatusBadge status={status} /><span className="badge">{column.length}</span></header>
+                        className={`stage-col ${dragOver === `post:${status}` ? 'over' : ''}${kanbanHighlight === status ? ' highlight' : ''}`}
+                        style={{ '--stage-color': color } as React.CSSProperties}>
+                        <header className="kanban-col-head">
+                          <span className="kanban-stage-icon" style={{ background: color }}>
+                            <Icon name={STATUS_ICON[status] ?? 'kanban'} size={15} />
+                          </span>
+                          <strong className="kanban-col-title">{status}</strong>
+                          <span className="kanban-count">{column.length}</span>
+                          <button type="button" className="kanban-collapse"
+                            aria-label={`Recolher etapa ${status}`} title="Recolher coluna"
+                            onClick={() => toggleKanbanColumn(status)}>
+                            <Icon name="chevronLeft" size={15} />
+                          </button>
+                        </header>
                         {column.length === 0
                           ? <div className="stage-empty">Solte posts aqui</div>
                           : column.map((post) => (

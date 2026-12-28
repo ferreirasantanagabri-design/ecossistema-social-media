@@ -1,3 +1,16 @@
+> **Kanban estilo Gestão de tarefas (28/12/2026):** o Kanban do
+> Planejamento virou board com rolamento horizontal (autorizado por
+> Gabriel só aqui): colunas de etapa com ícone colorido, nome,
+> contagem e linha da cor da etapa; Ideia e Publicado nascem
+> recolhidas nas laterais (rótulo vertical, clique expande; qualquer
+> coluna recolhe pelo cabeçalho e continua recebendo arrastar).
+> Cards ricos: miniatura real da arte (Canva via thumbnail oEmbed,
+> imagem direta, tile CapCut/vídeo), cliente com logo/iniciais,
+> redes com ícone, formato, data (atrasado em vermelho) e selo de
+> opções/vencedora. Sem responsável inventado (o post não tem esse
+> campo). Arrastar perto da borda do board rola pro lado; CRM,
+> Cliente em foco e drag de etapa intactos.
+>
 > **Prévia do link com a logo do cliente (23/12/2026):** ao colar o
 > link de aprovação no WhatsApp, a prévia (Open Graph) mostra a logo
 > daquele cliente — logo da área do cliente se houver, senão a
