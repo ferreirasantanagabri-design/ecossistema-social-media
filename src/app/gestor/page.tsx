@@ -36,6 +36,7 @@ import {
   type BusinessDocument, type DocKind, type DocumentTemplate,
 } from '@/lib/documents';
 import PushSettings from '@/components/PushSettings';
+import MetricsConnect from '@/components/MetricsConnect';
 import PresetSettings from '@/components/PresetSettings';
 import MessageTemplateSettings from '@/components/MessageTemplateSettings';
 import VerseSettings from '@/components/VerseSettings';
@@ -4843,6 +4844,15 @@ export default function GestorPage() {
 
         {view === 'metricas' && (
           <section className="reveal" key="metricas">
+            <MetricsConnect clients={clients} focusClientId={focusId}
+              notify={(text) => { setMessage(text); setError(''); }}
+              fail={(text) => setError(text)}
+              onSynced={() => { void load(); }} />
+            <h2 style={{ margin: '28px 0 4px' }}>Relatório mensal (portal do cliente)</h2>
+            <p className="hint" style={{ fontSize: 14, marginTop: 0 }}>
+              O mês sincronizado da Meta alimenta este relatório e o portal.
+              Lançamento manual continua valendo pra cliques/leads e ajustes.
+            </p>
             {(() => {
               const months = [...new Set(scopedMetrics.map((m) => m.month))].sort().reverse();
               const latestMonth = months[0]; const previousMonth = months[1];

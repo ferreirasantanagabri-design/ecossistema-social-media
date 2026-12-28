@@ -1208,3 +1208,23 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
 - Kanban topo fixo (28/12): cabeçalho de cada coluna parado no topo,
   cards rolando logo abaixo dele em corpo próprio, título da etapa
   inteiro sem corte quando a coluna está completa (quebra em linhas).
+
+## Métricas sincronizadas Meta (28/12)
+
+Métricas & Relatórios → Conectar contas: OAuth oficial da Meta
+(Instagram profissional + Página do Facebook), vínculo do ativo ao
+cliente, sincronização manual/automática (ao abrir e a cada 15 min
+com a tela aberta), snapshots datados e posts recentes. O mês
+sincronizado alimenta o relatório mensal e o portal do cliente.
+Métrica que a API não entregar fica marcada como não entregue —
+nunca inventada. TikTok/YouTube/LinkedIn: fase própria, OAuth de
+cada rede.
+
+Pré-requisitos (uma vez): rodar `supabase/metricas-meta-2026-12-28.sql`
+no Supabase e cadastrar na Vercel `META_APP_ID`, `META_APP_SECRET`,
+`META_REDIRECT_URI` (`https://SEU-SITE/api/metrics/meta/callback`) e
+`METRICS_ENCRYPTION_KEY` (`openssl rand -base64 32`). Tokens ficam
+criptografados AES-256-GCM no banco; a chave vive só na Vercel.
+A própria tela mostra o passo a passo de criação do app da Meta e
+das permissões (`pages_show_list`, `pages_read_engagement`,
+`read_insights`, `instagram_basic`, `instagram_manage_insights`).
