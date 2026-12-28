@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Client, Post } from '@/types/domain';
-import { parseClientMeta } from '@/types/domain';
+import { parseClientMeta, postStatusLabel } from '@/types/domain';
 import {
   emptyScript, isScriptFormat, newSection, postScriptId, scriptText,
   type VideoScript,
@@ -170,7 +170,7 @@ export default function ScriptsSection({
                     onChange={(v) => setAssocPost((m) => ({ ...m, [script.id ?? '']: v }))}
                     options={[{ value: '', label: 'Sem post associado' },
                       ...candidates.map((p) => ({
-                        value: p.id, label: p.title, hint: `${p.format} · ${p.status}`,
+                        value: p.id, label: p.title, hint: `${p.format} · ${postStatusLabel(p.status)}`,
                       }))]} />
                   <button type="button" className="button ghost small" disabled={busy || chosen === (linked?.id ?? '')}
                     onClick={async () => {

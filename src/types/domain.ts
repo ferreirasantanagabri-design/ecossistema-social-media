@@ -2,6 +2,11 @@ export type ClientStage = 'Lead' | 'Onboarding' | 'Produção' | 'Aprovação' |
 export const CLIENT_STAGES: ClientStage[] = ['Lead', 'Onboarding', 'Produção', 'Aprovação', 'Ativo', 'Renovação'];
 export type PostStatus = 'Ideia' | 'Roteiro/Copy' | 'Design/Vídeo' | 'Revisão Interna' | 'Aguardando Aprovação' | 'Aprovado' | 'Em Revisão (Ajuste Solicitado)' | 'Agendado' | 'Publicado';
 export const POST_STATUSES: PostStatus[] = ['Ideia', 'Roteiro/Copy', 'Design/Vídeo', 'Revisão Interna', 'Aguardando Aprovação', 'Aprovado', 'Em Revisão (Ajuste Solicitado)', 'Agendado', 'Publicado'];
+/** Rótulo de exibição da etapa (Gabriel, 28/12): o valor interno/dado
+ *  continua 'Em Revisão (Ajuste Solicitado)', na tela é só 'Revisão'. */
+export function postStatusLabel(status: string): string {
+  return status === 'Em Revisão (Ajuste Solicitado)' ? 'Revisão' : status;
+}
 export const NETWORKS = ['Instagram', 'TikTok', 'LinkedIn', 'YouTube', 'Shorts (YouTube)', 'Facebook'];
 export const FORMATS = ['Post', 'Carrossel', 'Mini-carrossel', 'Reels', 'Stories', 'Vídeo', 'Live'];
 export interface OnboardingItem { label: string; done: boolean }

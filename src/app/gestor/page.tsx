@@ -81,7 +81,7 @@ import { ColorControl, DateControl, MonthControl, MultiSelectControl, SelectCont
 import { joinNetworks, networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/lib/networks';
 import {
   AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, CLIENT_STAGES, DEFAULT_ONBOARDING, FORMATS, NETWORKS,
-  POST_STATUSES, parseClientMeta, validLogoBg, resolvePortalView, serializeClientMeta, type PortalView,
+  POST_STATUSES, parseClientMeta, postStatusLabel, validLogoBg, resolvePortalView, serializeClientMeta, type PortalView,
   type Activity, type Asset, type Automation, type Client, type ClientMeta, type Metric, type Post, type PostStatus,
 } from '@/types/domain';
 
@@ -152,7 +152,7 @@ const STATUS_ICON: Record<string, string> = {
 };
 function StatusBadge({ status }: { status: string }) {
   const color = STATUS_COLOR[status] ?? '#94a3b8';
-  return <span className="badge" style={{ background: `${color}22`, color }}><i />{status}</span>;
+  return <span className="badge" style={{ background: `${color}22`, color }}><i />{postStatusLabel(status)}</span>;
 }
 function StageBadge({ stage }: { stage: string }) {
   const color = STAGE_COLOR[stage] ?? '#94a3b8';
@@ -580,7 +580,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
               ...clients.map(clientOption)]} /></label>
           <label>Etapa<SelectControl ariaLabel="Etapa" value={draft.status}
             onChange={(v) => set('status', v as PostStatus)}
-            options={POST_STATUSES.map((status) => ({ value: status, label: status, color: STATUS_COLOR[status] }))} /></label>
+            options={POST_STATUSES.map((status) => ({ value: status, label: postStatusLabel(status), color: STATUS_COLOR[status] }))} /></label>
         </div>
         <div className="row">
           <label>Redes sociais<MultiSelectControl ariaLabel="Redes sociais do post"
@@ -974,7 +974,7 @@ function CaptureEditor({ capture, initialDate, prefill, clients, focusClient, sc
           <div className="link-select-list" style={{ maxHeight: 180 }}>
             {clientPosts.map((post) => checkRow(
               postIds.includes(post.id), post.title,
-              `${post.format} · ${post.status}`,
+              `${post.format} · ${postStatusLabel(post.status)}`,
               () => toggle(postIds, setPostIds, post.id)))}
           </div>
         </div>
@@ -1951,12 +1951,12 @@ export default function GestorPage() {
       await logActivity(
         manual ? 'post_manual_decision' : 'post_status_changed',
         manual
-          ? `Decisão manual do gestor (não foi o cliente pelo link): “${post.title}” → ${status}`
-          : `“${post.title}” → ${status}`,
+          ? `Decisão manual do gestor (não foi o cliente pelo link): “${post.title}” → ${postStatusLabel(status)}`
+          : `“${post.title}” → ${postStatusLabel(status)}`,
         post.client_id, post.id);
       const updated = { ...post, status };
       let fired = await runAutomations(realAutomations, 'post_status_changed',
-        { clientId: post.client_id, post: updated, detail: `“${post.title}” mudou para ${status}` });
+        { clientId: post.client_id, post: updated, detail: `“${post.title}” mudou para ${postStatusLabel(status)}` });
       if (status === 'Aprovado') {
         fired = [...fired, ...await runAutomations(realAutomations, 'post_approved',
           { clientId: post.client_id, post: updated, detail: `“${post.title}” foi aprovado${manual ? ' manualmente pelo gestor' : ''}` })];
@@ -1983,13 +1983,13 @@ export default function GestorPage() {
       setLandedId(id);
       window.clearTimeout(landedTimer.current);
       landedTimer.current = window.setTimeout(() => setLandedId(''), 780);
-      setError(''); setMessage(`“${post.title}” → ${status}`);
+      setError(''); setMessage(`“${post.title}” → ${postStatusLabel(status)}`);
       try {
         await updatePostFields(post.id, { status });
-        await logActivity('post_status_changed', `“${post.title}” → ${status} (arrastado no Kanban)`, post.client_id, post.id);
+        await logActivity('post_status_changed', `“${post.title}” → ${postStatusLabel(status)} (arrastado no Kanban)`, post.client_id, post.id);
         const updated = { ...post, status };
         let fired = await runAutomations(realAutomations, 'post_status_changed',
-          { clientId: post.client_id, post: updated, detail: `“${post.title}” mudou para ${status}` });
+          { clientId: post.client_id, post: updated, detail: `“${post.title}” mudou para ${postStatusLabel(status)}` });
         if (status === 'Aprovado') {
           fired = [...fired, ...await runAutomations(realAutomations, 'post_approved',
             { clientId: post.client_id, post: updated, detail: `“${post.title}” foi aprovado` })];
@@ -2587,13 +2587,13 @@ export default function GestorPage() {
         <span className="week-card-pills">
           {time ? <span className="week-pill time">{time}</span> : null}
           <span className="week-pill status" style={{ color: statusColor }}>
-            <i style={{ background: statusColor }} />{post.status}
+            <i style={{ background: statusColor }} />{postStatusLabel(post.status)}
           </span>
         </span>
       );
       return (
         <button type="button" className={`post-mini week-card${landedId === post.id ? ' landed' : ''}`}
-          title={`${post.title} — ${client?.name ?? ''} · ${networkLabel(post.network)} · ${post.format} — ${post.status}`}
+          title={`${post.title} — ${client?.name ?? ''} · ${networkLabel(post.network)} · ${post.format} — ${postStatusLabel(post.status)}`}
           onClick={(e) => { guardClick(e); if (Date.now() >= suppressClickRef.current) setPostModal({ post }); }}
           onPointerDown={(e) => startDrag(e, 'post', post.id, post.title, post.format)}>
           <span className="week-card-top">
@@ -2754,7 +2754,7 @@ export default function GestorPage() {
             </span>
           ) : null}
           {checklist.length ? (
-            <span className="check-meta"><span>Checklist · {checklist.length} item(ns)</span><span>{post.status}</span></span>
+            <span className="check-meta"><span>Checklist · {checklist.length} item(ns)</span><span>{postStatusLabel(post.status)}</span></span>
           ) : null}
         </button>
         {showFoot ? (
@@ -3155,7 +3155,7 @@ export default function GestorPage() {
                     <strong>Atenção ao fluxo:</strong>{' '}
                     {[latePosts.length ? `${latePosts.length} atrasado(s)` : '',
                       adjustmentPosts.length ? `${adjustmentPosts.length} ajuste(s) esperando você` : '',
-                      bottleneck && bottleneck.count >= 3 ? `gargalo em “${bottleneck.status}” (${bottleneck.count} posts)` : '']
+                      bottleneck && bottleneck.count >= 3 ? `gargalo em “${postStatusLabel(bottleneck.status)}” (${bottleneck.count} posts)` : '']
                       .filter(Boolean).join(' · ')}
                   </span>
                   <span className="dash-alert-cta">Resolver →</span>
@@ -3229,16 +3229,16 @@ export default function GestorPage() {
                   <p className="muted small" style={{ margin: '0 0 14px' }}>
                     {scopedPosts.length} post(s) no fluxo · {pendingPosts.length} aguardando aprovação
                     {adjustmentPosts.length ? ` · ${adjustmentPosts.length} ajuste(s) solicitado(s)` : ''}
-                    {bottleneck?.count ? ` · gargalo: ${bottleneck.status}` : ''}
+                    {bottleneck?.count ? ` · gargalo: ${postStatusLabel(bottleneck.status)}` : ''}
                   </p>
                   <div className="mini-pipeline">
                     {kanbanCounts.map(({ status, count }) => (
                       <button key={status} type="button" className="mini-stage"
-                        aria-label={`${status}: ${count} post(s). Abrir Kanban nesta etapa`}
+                        aria-label={`${postStatusLabel(status)}: ${count} post(s). Abrir Kanban nesta etapa`}
                         onClick={() => openKanbanStatus(status)}>
                         <span className="bar" style={{ display: 'block', background: STATUS_COLOR[status] }} />
                         <strong>{count}</strong>
-                        <span>{status}</span>
+                        <span>{postStatusLabel(status)}</span>
                         <span className="mini-track">
                           <span className="graph-fill" style={{
                             width: `${count ? Math.max(9, (count / kanbanMax) * 100) : 0}%`,
@@ -3876,13 +3876,13 @@ export default function GestorPage() {
                           className={`stage-col kanban-rail ${dragOver === `post:${status}` ? 'over' : ''}${kanbanHighlight === status ? ' highlight' : ''}`}
                           style={{ '--stage-color': color } as React.CSSProperties}>
                           <button type="button" className="kanban-rail-button"
-                            aria-label={`Focar na etapa ${status} (${column.length} post(s))`}
-                            title={`Focar em ${status}`}
+                            aria-label={`Focar na etapa ${postStatusLabel(status)} (${column.length} post(s))`}
+                            title={`Focar em ${postStatusLabel(status)}`}
                             onClick={() => setKanbanFocus(status)}>
                             <span className="kanban-stage-icon" style={{ background: color }}>
                               <Icon name={STATUS_ICON[status] ?? 'kanban'} size={15} />
                             </span>
-                            <span className="kanban-rail-label">{status}</span>
+                            <span className="kanban-rail-label">{postStatusLabel(status)}</span>
                             <span className="kanban-count">{column.length}</span>
                           </button>
                         </section>
@@ -3895,14 +3895,14 @@ export default function GestorPage() {
                         style={{ '--stage-color': color } as React.CSSProperties}>
                         <header className="kanban-col-head">
                           <button type="button" className="kanban-head-button"
-                            aria-label={isFocus ? `Etapa ${status} selecionada` : `Focar na etapa ${status}`}
+                            aria-label={isFocus ? `Etapa ${postStatusLabel(status)} selecionada` : `Focar na etapa ${postStatusLabel(status)}`}
                             aria-pressed={isFocus}
-                            title={isFocus ? status : `Focar em ${status}`}
+                            title={isFocus ? postStatusLabel(status) : `Focar em ${postStatusLabel(status)}`}
                             onClick={() => setKanbanFocus(status)}>
                             <span className="kanban-stage-icon" style={{ background: color }}>
                               <Icon name={STATUS_ICON[status] ?? 'kanban'} size={15} />
                             </span>
-                            <strong className="kanban-col-title">{status}</strong>
+                            <strong className="kanban-col-title">{postStatusLabel(status)}</strong>
                             <span className="kanban-count">{column.length}</span>
                           </button>
                         </header>
@@ -4082,7 +4082,7 @@ export default function GestorPage() {
                                 const meta = client ? parseClientMeta(client.notes) : null;
                                 return (
                                   <button key={post.id} type="button" className="cal-post cal-chip"
-                                    title={`${post.title} — ${client?.name ?? ''} · ${networkLabel(post.network)} · ${post.format} — ${post.status}`}
+                                    title={`${post.title} — ${client?.name ?? ''} · ${networkLabel(post.network)} · ${post.format} — ${postStatusLabel(post.status)}`}
                                     aria-label={`${post.title}, ${client?.name ?? ''}, ${networkLabel(post.network)}, ${post.format}, às ${new Date(post.scheduled_at as string).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
                                     style={{ background: client?.color ?? '#11114e' }}
                                     onClick={(e) => { e.stopPropagation(); setPostModal({ post }); }}>
@@ -5948,7 +5948,7 @@ export default function GestorPage() {
                       : `Post criado. Automação: ${fired.join(', ')}.`;
                   }
                   if (linkedItem) {
-                    return `Post “${saved.title}” criado a partir do planejamento destrinchado (${saved.status}${saved.scheduled_at ? '' : ', sem data'}). O item agora mostra “Abrir post”.`;
+                    return `Post “${saved.title}” criado a partir do planejamento destrinchado (${postStatusLabel(saved.status)}${saved.scheduled_at ? '' : ', sem data'}). O item agora mostra “Abrir post”.`;
                   }
                 }
                 return post ? 'Post atualizado.' : 'Post criado.';
@@ -6155,7 +6155,7 @@ export default function GestorPage() {
                             </small>
                           ) : null}
                         </span>
-                        <span className={`badge ${inReview ? 'amber' : 'pink'}`}><i />{post.status}</span>
+                        <span className={`badge ${inReview ? 'amber' : 'pink'}`}><i />{postStatusLabel(post.status)}</span>
                       </button>
                     );
                   })}

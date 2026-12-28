@@ -9,7 +9,7 @@ import { networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/l
 import { parsePostPages, withPostPages } from '@/lib/media';
 import { activePostOptions, observationWithChoice, stripChoiceMarker, winningOption } from '@/lib/postOptions';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
-import { resolvePortalView, type ApprovalBundle } from '@/types/domain';
+import { postStatusLabel, resolvePortalView, type ApprovalBundle } from '@/types/domain';
 import { isScriptFormat, postScriptId } from '@/lib/scripts';
 import { visibleClientComment } from '@/lib/clientComment';
 import { commentPins, stripPinMarker, type AdjustmentPin } from '@/lib/pins';
@@ -896,7 +896,7 @@ export default function ApprovalPage() {
                       </span>
                     ) : null;
                   })()}
-                  <span className="badge" style={{ background: `${color}22`, color }}><i />{post.status}</span>
+                  <span className="badge" style={{ background: `${color}22`, color }}><i />{postStatusLabel(post.status)}</span>
                 </span>
               </article>
             );

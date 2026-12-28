@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Icon from './icons';
 import { SelectControl } from './controls';
-import { parseClientMeta, type Client, type Post } from '@/types/domain';
+import { parseClientMeta, postStatusLabel, type Client, type Post } from '@/types/domain';
 import {
   PLANNING_FORMATS, PLANNING_MONTH_NAMES, PLANNING_STATUS_COLOR, PLANNING_STATUS_LABEL,
   itemBrief, parsePlanningText, planningCounts, planningMarkdown, planningTitle,
@@ -357,7 +357,7 @@ export default function PlanningsSection(props: PlanningsProps) {
             <small>Semana {item.weekNumber}
               {item.priorityRank ? ` · prioridade de captação #${item.priorityRank}` : ''}
               {item.pendingDetail ? ' · a detalhar' : ''}
-              {post ? ` · post já criado (${post.status})` : ''}</small>
+              {post ? ` · post já criado (${postStatusLabel(post.status)})` : ''}</small>
           </span>
           {formatBadge(item)}
           {statusBadge(item.status)}
@@ -1015,7 +1015,7 @@ function GenerateModal({ planning, posts, busy, onClose, onOpenPost, onConfirm }
                 <span className="check-box" aria-hidden="true"><Icon name="check" size={15} /></span>
                 <span className="grow">
                   <strong>{item.code ? `${item.code} · ` : ''}{item.title}</strong>
-                  <small>Semana {item.weekNumber} · {item.format} · já gerado ({post.status})</small>
+                  <small>Semana {item.weekNumber} · {item.format} · já gerado ({postStatusLabel(post.status)})</small>
                 </span>
                 <button type="button" className="button ghost small"
                   onClick={() => onOpenPost(post)}>Abrir post</button>
