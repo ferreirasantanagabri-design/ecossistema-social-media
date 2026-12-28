@@ -1,9 +1,11 @@
 /**
  * Relatório de métricas em PDF direto (download, sem tela de impressão).
- * Gerador vetorial próprio, A4, paginação limpa sem recortes: capa com
- * cliente/cor/logoBg, KPIs com variação, gráficos desenhados, por
- * conta/rede, Stories, posts em destaque e rodapé com data de geração.
- * Só números entregues pela Meta — o que não veio aparece como "—".
+ * Linha visual de relatório Canva pedida por Gabriel (2026-12-28):
+ * capa impactante na cor do cliente, formas orgânicas, números grandes,
+ * páginas de seção numeradas e gráficos amplos — com identidade do
+ * cliente (cor/logoBg) e Kaules discreta. Páginas: capa, visão geral,
+ * audiência, engajamento + Stories, por conta/rede, posts em destaque
+ * e fechamento. Só números entregues pela Meta; o que não veio é "—".
  */
 
 import type { DashboardData } from './metricsDashboard';
@@ -22,7 +24,7 @@ export interface MetricsPdfInput {
 
 const W = 595.28;
 const H = 841.89;
-const MARGIN = 42;
+const MARGIN = 44;
 const CONTENT_W = W - MARGIN * 2;
 
 type RGB = [number, number, number];
@@ -33,8 +35,9 @@ const TEAL: RGB = [0.051, 0.58, 0.533];
 const PINK: RGB = [0.859, 0.153, 0.467];
 const INK: RGB = [0.09, 0.09, 0.18];
 const DIM: RGB = [0.42, 0.43, 0.52];
-const LINE: RGB = [0.87, 0.87, 0.92];
-const SOFT: RGB = [0.955, 0.955, 0.98];
+const LINE: RGB = [0.88, 0.87, 0.9];
+const CREAM: RGB = [0.98, 0.965, 0.94];
+const SOFT: RGB = [0.955, 0.945, 0.985];
 const GREEN: RGB = [0.086, 0.639, 0.29];
 const RED: RGB = [0.863, 0.149, 0.149];
 const WHITE: RGB = [1, 1, 1];
@@ -45,11 +48,14 @@ function hexToRgb(hex: string | null | undefined, fallback: RGB): RGB {
   const value = parseInt(match[1], 16);
   return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
 }
+const mix = (a: RGB, b: RGB, t: number): RGB =>
+  [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const luminance = ([r, g, b]: RGB) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 const num = (v: number) => new Intl.NumberFormat('pt-BR').format(Math.round(v));
 const dayLabel = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
+const pct = (v: number) => `${v >= 0 ? '+' : '-'}${Math.abs(v).toFixed(1).replace('.', ',')}%`;
 
-/** Texto em WinAnsi (latin1) escapado pro stream do PDF. */
 function pdfText(text: string): string {
   return text
     .replace(/[▲]/g, '+').replace(/[▼]/g, '-').replace(/[·•]/g, '-')
@@ -57,12 +63,26 @@ function pdfText(text: string): string {
     .replace(/[^\x20-\xFF]/g, '')
     .replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
+const textW = (value: string, size: number, bold = false) =>
+  value.length * size * (bold ? 0.58 : 0.52);
+
+function wrap(value: string, size: number, maxW: number, bold = false): string[] {
+  const words = value.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (textW(next, size, bold) > maxW && current) { lines.push(current); current = word; }
+    else current = next;
+  }
+  if (current) lines.push(current);
+  return lines.length ? lines : [''];
+}
 
 class PdfBuilder {
   pages: string[] = [];
   private ops: string[] = [];
   y = H - MARGIN;
-
   private footerNote: string;
   constructor(footerNote: string) { this.footerNote = footerNote; }
 
@@ -73,10 +93,7 @@ class PdfBuilder {
   rect(x: number, yTop: number, w: number, h: number, fill: RGB, radius = 0) {
     this.color(fill);
     const y = yTop - h;
-    if (radius <= 0) {
-      this.ops.push(`${x} ${y} ${w} ${h} re f`);
-      return;
-    }
+    if (radius <= 0) { this.ops.push(`${x} ${y} ${w} ${h} re f`); return; }
     const r = Math.min(radius, w / 2, h / 2);
     this.ops.push(
       `${x + r} ${y} m ${x + w - r} ${y} l ${x + w} ${y} ${x + w} ${y + r} ${x + w} ${y + r} c `
@@ -86,6 +103,11 @@ class PdfBuilder {
     );
   }
 
+  polygon(points: Array<[number, number]>, fill: RGB) {
+    this.color(fill);
+    this.ops.push(points.map(([x, y], i) => `${x.toFixed(1)} ${y.toFixed(1)} ${i === 0 ? 'm' : 'l'}`).join(' ') + ' h f');
+  }
+
   line(x1: number, y1: number, x2: number, y2: number, color: RGB, width = 1) {
     this.color(color, true);
     this.ops.push(`${width} w ${x1} ${y1} m ${x2} ${y2} l S`);
@@ -93,7 +115,7 @@ class PdfBuilder {
 
   polyline(points: Array<[number, number]>, color: RGB, width = 2) {
     if (points.length < 2) {
-      if (points.length === 1) this.circle(points[0][0], points[0][1], 3, color);
+      if (points.length === 1) this.circle(points[0][0], points[0][1], 3.5, color);
       return;
     }
     this.color(color, true);
@@ -113,50 +135,54 @@ class PdfBuilder {
     );
   }
 
+  ring(cx: number, cy: number, r: number, color: RGB, width = 2) {
+    this.color(color, true);
+    const k = r * 0.5523;
+    this.ops.push(
+      `${width} w ${cx + r} ${cy} m ${cx + r} ${cy + k} ${cx + k} ${cy + r} ${cx} ${cy + r} c `
+      + `${cx - k} ${cy + r} ${cx - r} ${cy + k} ${cx - r} ${cy} c `
+      + `${cx - r} ${cy - k} ${cx - k} ${cy - r} ${cx} ${cy - r} c `
+      + `${cx + k} ${cy - r} ${cx + r} ${cy - k} ${cx + r} ${cy} c S`,
+    );
+  }
+
   text(
     value: string, x: number, yTop: number,
     size = 11, bold = false, color: RGB = INK, align: 'left' | 'right' | 'center' = 'left',
   ) {
-    const approxWidth = value.length * size * (bold ? 0.56 : 0.52);
-    const tx = align === 'right' ? x - approxWidth
-      : align === 'center' ? x - approxWidth / 2 : x;
+    const w = textW(value, size, bold);
+    const tx = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
     this.color(color);
     this.ops.push(
       `BT /${bold ? 'F2' : 'F1'} ${size} Tf ${tx.toFixed(1)} ${(yTop - size).toFixed(1)} Td (${pdfText(value)}) Tj ET`,
     );
   }
 
-  /** Garante espaço vertical; senão fecha a página e abre outra. */
   ensure(height: number) {
-    if (this.y - height < MARGIN + 26) this.newPage();
+    if (this.y - height < MARGIN + 30) this.newPage(true);
   }
 
-  newPage() {
+  newPage(withBg = false) {
     this.pages.push(this.ops.join('\n'));
     this.ops = [];
     this.y = H - MARGIN;
+    if (withBg) this.rect(0, H, W, H, CREAM);
   }
 
   finish(): Uint8Array {
     if (this.ops.length) this.newPage();
     const pageCount = this.pages.length;
     const objects: string[] = [];
-    const add = (body: string) => { objects.push(body); return objects.length; };
-    // 1 catálogo, 2 páginas, 3/4 fontes; páginas e conteúdos depois.
-    const fontRegular = 3;
-    const fontBold = 4;
     const pageIds: number[] = [];
-    const contentIds: number[] = [];
     this.pages.forEach((ops, index) => {
-      const footer = [
-        `BT /F1 8.5 Tf ${MARGIN} ${MARGIN - 8} Td (${pdfText(this.footerNote)}) Tj ET`,
-        `BT /F1 8.5 Tf ${W - MARGIN - 70} ${MARGIN - 8} Td (Página ${index + 1} de ${pageCount}) Tj ET`,
+      const footer = index === 0 ? '' : [
+        `0.42 0.43 0.52 rg BT /F1 8.5 Tf ${MARGIN} ${MARGIN - 10} Td (${pdfText(this.footerNote)}) Tj ET`,
+        `BT /F1 8.5 Tf ${W - MARGIN - 76} ${MARGIN - 10} Td (Página ${index + 1} de ${pageCount}) Tj ET`,
       ].join('\n');
       const stream = `${ops}\n${footer}`;
-      contentIds.push(5 + index * 2 + 1);
       pageIds.push(5 + index * 2);
       objects[5 + index * 2 - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] `
-        + `/Resources << /Font << /F1 ${fontRegular} 0 R /F2 ${fontBold} 0 R >> >> `
+        + `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> `
         + `/Contents ${5 + index * 2 + 1} 0 R >>`;
       objects[5 + index * 2] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
     });
@@ -173,9 +199,7 @@ class PdfBuilder {
     });
     const xref = pdf.length;
     pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-    offsets.forEach((offset) => {
-      pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
-    });
+    offsets.forEach((offset) => { pdf += `${String(offset).padStart(10, '0')} 00000 n \n`; });
     pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
     const bytes = new Uint8Array(pdf.length);
     for (let i = 0; i < pdf.length; i += 1) bytes[i] = pdf.charCodeAt(i) & 0xff;
@@ -183,100 +207,123 @@ class PdfBuilder {
   }
 }
 
-function sectionTitle(pdf: PdfBuilder, title: string, subtitle?: string) {
-  pdf.ensure(44);
-  pdf.text(title, MARGIN, pdf.y, 15, true, NAVY);
-  if (subtitle) pdf.text(subtitle, W - MARGIN, pdf.y - 1, 9.5, false, DIM, 'right');
-  pdf.y -= 22;
+function sectionHeader(pdf: PdfBuilder, index: string, title: string, subtitle: string, accent: RGB) {
+  pdf.text(index, MARGIN, pdf.y, 13, true, accent);
+  pdf.text(title, MARGIN + 34, pdf.y + 2, 24, true, NAVY);
+  pdf.text(subtitle, MARGIN + 34, pdf.y - 26, 10.5, false, DIM);
+  pdf.circle(W - MARGIN - 16, pdf.y - 8, 16, mix(accent, WHITE, 0.82));
+  pdf.circle(W - MARGIN - 16, pdf.y - 8, 6, accent);
+  pdf.y -= 52;
   pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y, LINE, 1);
-  pdf.y -= 14;
+  pdf.y -= 22;
+}
+
+function chip(pdf: PdfBuilder, x: number, yTop: number, label: string, fill: RGB, color: RGB) {
+  const w = textW(label, 10, true) + 26;
+  pdf.rect(x, yTop, w, 26, fill, 13);
+  pdf.text(label, x + w / 2, yTop - 7, 10, true, color, 'center');
+  return w;
 }
 
 function lineChart(
   pdf: PdfBuilder,
   days: string[],
   series: Array<{ label: string; color: RGB; values: Array<number | null> }>,
-  height = 150,
+  height = 190,
 ) {
-  pdf.ensure(height + 30);
   const top = pdf.y;
-  const left = MARGIN + 44;
-  const width = CONTENT_W - 56;
+  const left = MARGIN + 48;
+  const width = CONTENT_W - 60;
   const all = series.flatMap((s) => s.values).filter((v): v is number => v !== null);
   if (!all.length || all.every((v) => v === 0)) {
-    pdf.rect(MARGIN, top, CONTENT_W, 44, SOFT, 10);
-    pdf.text('Sem números da Meta neste recorte.', MARGIN + 14, top - 14, 10.5, false, DIM);
-    pdf.y = top - 58;
+    pdf.rect(MARGIN, top, CONTENT_W, 52, SOFT, 14);
+    pdf.text('Sem números da Meta neste recorte.', MARGIN + 16, top - 18, 11, false, DIM);
+    pdf.y = top - 68;
     return;
   }
   const maxRaw = Math.max(...all);
   const minRaw = Math.min(...all);
   const span = Math.max(1, maxRaw - minRaw);
   const yMin = series.length === 1 && minRaw > span * 2
-    ? Math.max(0, minRaw - span * 0.25) : 0;
-  const yMax = yMin + Math.max(1, (maxRaw - yMin) * 1.12);
+    ? Math.max(0, minRaw - span * 0.3) : 0;
+  const yMax = yMin + Math.max(1, (maxRaw - yMin) * 1.15);
   const x = (i: number) => left + (days.length <= 1 ? width / 2 : (i / (days.length - 1)) * width);
   const y = (v: number) => top - height + ((v - yMin) / (yMax - yMin)) * height;
   const ticks = [...new Set([0, 0.25, 0.5, 0.75, 1]
     .map((f) => Math.round(yMin + (yMax - yMin) * f)))];
   for (const tick of ticks) {
     pdf.line(left, y(tick), left + width, y(tick), LINE, 0.7);
-    pdf.text(num(tick), left - 6, y(tick) + 4, 8.5, false, DIM, 'right');
+    pdf.text(num(tick), left - 7, y(tick) + 4, 8.5, false, DIM, 'right');
   }
   const labelEvery = Math.max(1, Math.ceil(days.length / 7));
   days.forEach((day, i) => {
     if (i % labelEvery === 0 || i === days.length - 1) {
-      pdf.text(dayLabel(day), x(i), top - height - 4, 8.5, false, DIM, 'center');
+      pdf.text(dayLabel(day), x(i), top - height - 5, 8.5, false, DIM, 'center');
     }
   });
-  for (const s of series) {
+  for (const s of [...series].reverse()) {
+    // Área suave sob a linha (segmentos contínuos).
     let segment: Array<[number, number]> = [];
-    const flush = () => { pdf.polyline(segment, s.color, 2.2); segment = []; };
+    const flush = () => {
+      if (segment.length > 1) {
+        pdf.polygon(
+          [...segment, [segment[segment.length - 1][0], top - height], [segment[0][0], top - height]],
+          mix(s.color, WHITE, 0.86),
+        );
+      }
+      pdf.polyline(segment, s.color, 2.6);
+      segment = [];
+    };
     s.values.forEach((value, i) => {
       if (value === null) flush();
       else segment.push([x(i), y(value)]);
     });
     flush();
+    const peakIdx = s.values.indexOf(Math.max(...s.values.map((v) => v ?? -1)));
+    if (peakIdx >= 0 && s.values[peakIdx] !== null) {
+      pdf.circle(x(peakIdx), y(s.values[peakIdx] as number), 4.5, s.color);
+      pdf.text(num(s.values[peakIdx] as number), x(peakIdx),
+        y(s.values[peakIdx] as number) + 16, 9.5, true, s.color, 'center');
+    }
   }
-  pdf.y = top - height - 26;
+  pdf.y = top - height - 30;
 }
 
-function barChart(pdf: PdfBuilder, days: string[], values: Array<number | null>) {
-  const height = 140;
-  pdf.ensure(height + 48);
-  const top = pdf.y - 14;
-  const left = MARGIN + 44;
-  const width = CONTENT_W - 56;
+function barChart(pdf: PdfBuilder, days: string[], values: Array<number | null>, height = 180) {
+  const top = pdf.y - 16;
+  const left = MARGIN + 48;
+  const width = CONTENT_W - 60;
   const max = Math.max(1, ...values.map((v) => v ?? 0));
   if (!values.some((v) => v !== null && v > 0)) {
-    pdf.rect(MARGIN, top, CONTENT_W, 44, SOFT, 10);
-    pdf.text('Sem engajamento entregue neste recorte.', MARGIN + 14, top - 14, 10.5, false, DIM);
-    pdf.y = top - 58;
+    pdf.rect(MARGIN, top + 16, CONTENT_W, 52, SOFT, 14);
+    pdf.text('Sem engajamento entregue neste recorte.', MARGIN + 16, top - 2, 11, false, DIM);
+    pdf.y = top - 52;
     return;
   }
   for (const tick of [...new Set([max, Math.round(max / 2), 0])]) {
     const ty = top - height + (tick / max) * height;
     pdf.line(left, ty, left + width, ty, LINE, 0.7);
-    pdf.text(num(tick), left - 6, ty + 4, 8.5, false, DIM, 'right');
+    pdf.text(num(tick), left - 7, ty + 4, 8.5, false, DIM, 'right');
   }
   const slot = width / Math.max(1, days.length);
   const peak = Math.max(...values.map((v) => v ?? -1));
   values.forEach((value, i) => {
     if (value === null || value <= 0) return;
-    const barH = Math.max(2, (value / max) * height);
-    pdf.rect(left + i * slot + 1, top - height + barH, Math.max(2, slot - 2), barH, PINK, 2);
+    const barH = Math.max(3, (value / max) * height);
+    pdf.rect(left + i * slot + 1, top - height + barH, Math.max(2, slot - 2), barH,
+      value === peak ? PINK : mix(PINK, WHITE, 0.35), 3);
     if (value === peak || value >= max * 0.35) {
-      pdf.text(num(value), left + i * slot + slot / 2, top - height + barH + 12,
-        value === peak ? 10 : 8.5, value === peak, INK, 'center');
+      pdf.text(num(value), left + i * slot + slot / 2, top - height + barH + 13,
+        value === peak ? 10.5 : 8.5, value === peak, INK, 'center');
     }
   });
   const labelEvery = Math.max(1, Math.ceil(days.length / 7));
   days.forEach((day, i) => {
     if (i % labelEvery === 0 || i === days.length - 1) {
-      pdf.text(dayLabel(day), left + i * slot + slot / 2, top - height - 4, 8.5, false, DIM, 'center');
+      pdf.text(dayLabel(day), left + i * slot + slot / 2, top - height - 5, 8.5, false, DIM, 'center');
     }
   });
-  pdf.y = top - height - 26;
+  pdf.y = top - height - 30;
 }
 
 export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
@@ -285,51 +332,9 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
   const pdf = new PdfBuilder(`Kaules Marketing · gerado em ${generated} · dados sincronizados da Meta`);
   const clientColor = hexToRgb(input.clientColor, NAVY);
   const tileColor = hexToRgb(input.logoBg, clientColor);
+  const onClient = luminance(clientColor) > 0.55 ? NAVY : WHITE;
   const initials = input.clientName.split(/\s+/).slice(0, 2)
     .map((word) => word[0]).join('').toUpperCase() || 'K';
-
-  // Capa/cabeçalho
-  pdf.rect(0, H, W, 148, clientColor);
-  pdf.rect(MARGIN, H - 34, 64, 64, tileColor, 16);
-  pdf.text(initials, MARGIN + 32, H - 58, 24, true, WHITE, 'center');
-  pdf.text('Relatório de Métricas', MARGIN + 82, H - 40, 24, true, WHITE);
-  pdf.text(input.clientName, MARGIN + 82, H - 72, 15, true, WHITE);
-  pdf.text(`${input.networkLabel} · ${input.periodLabel} · ${input.rangeLabel}`,
-    MARGIN + 82, H - 94, 11, false, WHITE);
-  pdf.text(`Gerado em ${generated}`, MARGIN + 82, H - 114, 10, false, WHITE);
-  pdf.text('Kaules Marketing', W - MARGIN, H - 40, 11, true, WHITE, 'right');
-  pdf.y = H - 148 - 28;
-
-  // KPIs
-  sectionTitle(pdf, 'Resumo do período', input.rangeLabel);
-  const kpis: Array<[string, string, string]> = [
-    ['Seguidores', data.followers.value === null ? '-' : num(data.followers.value),
-      data.followers.deltaAbs === null ? 'sem base anterior'
-        : `${data.followers.deltaAbs >= 0 ? '+' : '-'}${num(Math.abs(data.followers.deltaAbs))} líquido no período`],
-    ['Alcance', data.reach.value === null ? '-' : num(data.reach.value),
-      data.reach.deltaPct === null ? 'sem base anterior' : `${data.reach.deltaPct >= 0 ? '+' : '-'}${Math.abs(data.reach.deltaPct).toFixed(1).replace('.', ',')}% vs período anterior`],
-    ['Visualizações', data.views.value === null ? '-' : num(data.views.value),
-      data.views.deltaPct === null ? 'sem base anterior' : `${data.views.deltaPct >= 0 ? '+' : '-'}${Math.abs(data.views.deltaPct).toFixed(1).replace('.', ',')}% vs período anterior`],
-    ['Engajamento', data.engagement.value === null ? '-' : num(data.engagement.value),
-      data.engagement.deltaPct === null ? 'sem base anterior' : `${data.engagement.deltaPct >= 0 ? '+' : '-'}${Math.abs(data.engagement.deltaPct).toFixed(1).replace('.', ',')}% vs período anterior`],
-    ['Posts no período', data.postsInPeriod.value === null ? '-' : num(data.postsInPeriod.value),
-      'publicações no recorte'],
-    ['Taxa de engajamento',
-      data.engagementRate.value === null ? '-' : `${data.engagementRate.value.toFixed(1).replace('.', ',')}%`,
-      'engajamento / alcance'],
-  ];
-  const cardW = (CONTENT_W - 24) / 3;
-  kpis.forEach(([label, value, hint], index) => {
-    const col = index % 3;
-    if (col === 0) pdf.ensure(86);
-    const x = MARGIN + col * (cardW + 12);
-    pdf.rect(x, pdf.y, cardW, 74, SOFT, 12);
-    pdf.text(label.toUpperCase(), x + 12, pdf.y - 12, 8.5, true, DIM);
-    pdf.text(value, x + 12, pdf.y - 30, 20, true, NAVY);
-    pdf.text(hint, x + 12, pdf.y - 56, 8.5, false, DIM);
-    if (col === 2 || index === kpis.length - 1) pdf.y -= 86;
-  });
-
   const days = data.daily.map((d) => d.date);
   const summaryLine = (label: string, summary: typeof data.summaries.reach) =>
     summary.total === null ? `${label}: não veio da Meta neste recorte`
@@ -338,29 +343,136 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
         + (summary.peak !== null && summary.peakDate
           ? ` · pico ${num(summary.peak)} em ${dayLabel(summary.peakDate)}` : '');
 
-  pdf.ensure(250);
-  sectionTitle(pdf, 'Alcance x Visualizações');
-  pdf.text(summaryLine('Alcance', data.summaries.reach), MARGIN, pdf.y, 10, false, DIM);
-  pdf.y -= 15;
-  pdf.text(summaryLine('Visualizações', data.summaries.views), MARGIN, pdf.y, 10, false, DIM);
-  pdf.y -= 18;
+  /* ---------- Capa ---------- */
+  pdf.rect(0, H, W, H, clientColor);
+  pdf.circle(W - 40, H - 90, 190, mix(clientColor, WHITE, 0.14));
+  pdf.circle(W - 40, H - 90, 120, mix(clientColor, WHITE, 0.22));
+  pdf.ring(70, 210, 120, mix(clientColor, WHITE, 0.35), 2);
+  pdf.circle(120, H - 150, 7, AMBER);
+  pdf.circle(W - 150, 300, 6, PINK);
+  pdf.circle(90, 430, 5, TEAL);
+  pdf.rect(MARGIN, H - 52, 72, 72, mix(tileColor, WHITE, 0.18), 20);
+  pdf.text(initials, MARGIN + 36, H - 78, 27, true,
+    luminance(tileColor) > 0.55 ? NAVY : WHITE, 'center');
+  pdf.text('KAULES MARKETING', MARGIN + 90, H - 66, 11, true, mix(onClient, clientColor, 0.25));
+  pdf.text('Relatório de performance', MARGIN + 90, H - 88, 13, false, onClient);
+  pdf.text('RELATÓRIO', MARGIN, H - 210, 58, true, onClient);
+  pdf.text('DE MÉTRICAS', MARGIN, H - 272, 58, true, mix(onClient, AMBER, 0.55));
+  const clientLines = wrap(input.clientName, 26, CONTENT_W, true).slice(0, 2);
+  clientLines.forEach((line, i) => pdf.text(line, MARGIN, H - 348 - i * 32, 26, true, onClient));
+  let chipX = MARGIN;
+  chipX += chip(pdf, chipX, H - 430, input.rangeLabel, mix(clientColor, WHITE, 0.18), onClient) + 10;
+  chipX += chip(pdf, chipX, H - 430, input.periodLabel, mix(clientColor, WHITE, 0.18), onClient) + 10;
+  chip(pdf, chipX, H - 430, input.networkLabel, mix(clientColor, WHITE, 0.18), onClient);
+  const hero: Array<[string, string]> = [
+    ['Seguidores', data.followers.value === null ? '-' : num(data.followers.value)],
+    ['Alcance', data.reach.value === null ? '-' : num(data.reach.value)],
+    ['Engajamento', data.engagement.value === null ? '-' : num(data.engagement.value)],
+  ];
+  const heroW = (CONTENT_W - 24) / 3;
+  hero.forEach(([label, value], i) => {
+    const x = MARGIN + i * (heroW + 12);
+    pdf.rect(x, 300, heroW, 104, mix(clientColor, WHITE, 0.12), 18);
+    pdf.text(label.toUpperCase(), x + 16, 278, 9, true, mix(onClient, clientColor, 0.3));
+    pdf.text(value, x + 16, 246, 27, true, onClient);
+  });
+  pdf.polygon([[0, 130], [W, 190], [W, 0], [0, 0]], CREAM);
+  pdf.text(`Gerado em ${generated} · dados sincronizados da Meta`, MARGIN, 96, 10.5, false, DIM);
+  pdf.text('Instagram e Facebook · números reais do recorte, sem estimativas',
+    MARGIN, 74, 10.5, false, DIM);
+
+  /* ---------- 01 Visão geral ---------- */
+  pdf.newPage(true);
+  sectionHeader(pdf, '01', 'Visão geral', `${input.clientName} · ${input.rangeLabel} · ${input.networkLabel}`, clientColor);
+  const kpis: Array<[string, string, string, RGB]> = [
+    ['Seguidores', data.followers.value === null ? '-' : num(data.followers.value),
+      data.followers.deltaAbs === null ? 'sem base anterior'
+        : `${data.followers.deltaAbs >= 0 ? '+' : '-'}${num(Math.abs(data.followers.deltaAbs))} líquido no período`, TEAL],
+    ['Alcance', data.reach.value === null ? '-' : num(data.reach.value),
+      data.reach.deltaPct === null ? 'sem base anterior' : `${pct(data.reach.deltaPct)} vs período anterior`, VIOLET],
+    ['Visualizações', data.views.value === null ? '-' : num(data.views.value),
+      data.views.deltaPct === null ? 'sem base anterior' : `${pct(data.views.deltaPct)} vs período anterior`, AMBER],
+    ['Engajamento', data.engagement.value === null ? '-' : num(data.engagement.value),
+      data.engagement.deltaPct === null ? 'sem base anterior' : `${pct(data.engagement.deltaPct)} vs período anterior`, PINK],
+    ['Posts no período', data.postsInPeriod.value === null ? '-' : num(data.postsInPeriod.value),
+      'publicações no recorte', NAVY],
+    ['Taxa de engajamento',
+      data.engagementRate.value === null ? '-' : `${data.engagementRate.value.toFixed(1).replace('.', ',')}%`,
+      'engajamento / alcance', clientColor],
+  ];
+  const cardW = (CONTENT_W - 16) / 2;
+  kpis.forEach(([label, value, hint, color], index) => {
+    const col = index % 2;
+    if (col === 0) pdf.ensure(118);
+    const x = MARGIN + col * (cardW + 16);
+    pdf.rect(x, pdf.y, cardW, 104, WHITE, 18);
+    pdf.circle(x + 24, pdf.y - 24, 9, color);
+    pdf.text(label.toUpperCase(), x + 42, pdf.y - 17, 9.5, true, DIM);
+    pdf.text(value, x + 18, pdf.y - 48, 30, true, NAVY);
+    const positive = hint.startsWith('+');
+    const negative = hint.startsWith('-') && /\d/.test(hint[1] ?? '');
+    pdf.text(hint, x + 18, pdf.y - 84, 10, positive || negative,
+      positive ? GREEN : negative ? RED : DIM);
+    if (col === 1 || index === kpis.length - 1) pdf.y -= 120;
+  });
+  pdf.y -= 6;
+  pdf.text('Destaques do período', MARGIN, pdf.y, 16, true, NAVY);
+  pdf.y -= 28;
+  const highlights: string[] = [];
+  if (data.summaries.reach.peak !== null && data.summaries.reach.peakDate) {
+    highlights.push(`Maior alcance em um dia: ${num(data.summaries.reach.peak)} pessoas em ${dayLabel(data.summaries.reach.peakDate)}.`);
+  }
+  if (data.summaries.engagement.peak !== null && data.summaries.engagement.peakDate) {
+    highlights.push(`Dia mais engajado: ${dayLabel(data.summaries.engagement.peakDate)}, com ${num(data.summaries.engagement.peak)} interações.`);
+  }
+  if (data.followers.deltaAbs !== null) {
+    highlights.push(`Base de seguidores ${data.followers.deltaAbs >= 0 ? 'cresceu' : 'variou'} ${num(Math.abs(data.followers.deltaAbs))} no recorte (variação líquida).`);
+  }
+  if (data.ranking[0]?.score) {
+    highlights.push(`Post campeão: ${num(data.ranking[0].score)} interações somadas.`);
+  }
+  if (data.stories.count > 0) {
+    highlights.push(`${data.stories.count} Stories sincronizados${data.stories.reach !== null ? ` alcançando ${num(data.stories.reach)} pessoas` : ''}.`);
+  }
+  if (!highlights.length) highlights.push('Sincronize as contas para os destaques aparecerem aqui.');
+  for (const item of highlights.slice(0, 5)) {
+    pdf.ensure(40);
+    pdf.circle(MARGIN + 7, pdf.y - 7, 5, AMBER);
+    wrap(item, 11.5, CONTENT_W - 30).forEach((line, i) => {
+      pdf.text(line, MARGIN + 26, pdf.y - i * 16, 11.5, false, INK);
+    });
+    pdf.y -= 34;
+  }
+
+  /* ---------- 02 Audiência ---------- */
+  pdf.newPage(true);
+  sectionHeader(pdf, '02', 'Audiência', 'alcance, visualizações e evolução de seguidores', VIOLET);
+  pdf.text('Alcance x Visualizações', MARGIN, pdf.y, 16, true, NAVY);
+  pdf.circle(W - MARGIN - 150, pdf.y - 7, 5, VIOLET);
+  pdf.text('Alcance', W - MARGIN - 138, pdf.y, 10, false, DIM);
+  pdf.circle(W - MARGIN - 62, pdf.y - 7, 5, AMBER);
+  pdf.text('Visualizações', W - MARGIN - 50, pdf.y, 10, false, DIM);
+  pdf.y -= 26;
+  pdf.text(summaryLine('Alcance', data.summaries.reach), MARGIN, pdf.y, 10.5, false, DIM);
+  pdf.y -= 17;
+  pdf.text(summaryLine('Visualizações', data.summaries.views), MARGIN, pdf.y, 10.5, false, DIM);
+  pdf.y -= 22;
   lineChart(pdf, days, [
     { label: 'Alcance', color: VIOLET, values: data.daily.map((d) => d.reach) },
     { label: 'Visualizações', color: AMBER, values: data.daily.map((d) => d.views) },
-  ]);
-
-  pdf.ensure(250);
-  sectionTitle(pdf, 'Seguidores');
+  ], 210);
+  pdf.y -= 14;
+  pdf.text('Seguidores', MARGIN, pdf.y, 16, true, NAVY);
+  pdf.y -= 26;
   const followers = data.summaries.followers;
   if (followers.readings <= 1) {
-    pdf.rect(MARGIN, pdf.y, CONTENT_W, 76, SOFT, 12);
-    pdf.text(followers.end === null ? '-' : num(followers.end),
-      W / 2, pdf.y - 16, 28, true, NAVY, 'center');
+    pdf.rect(MARGIN, pdf.y, CONTENT_W, 96, WHITE, 18);
+    pdf.text(followers.end === null ? '-' : num(followers.end), W / 2, pdf.y - 22, 34, true, NAVY, 'center');
     pdf.text(followers.end === null
       ? 'Seguidores não vieram da Meta neste recorte ainda.'
       : `seguidores${followers.lastDate ? ` em ${dayLabel(followers.lastDate)}` : ''} - o histórico acumula a cada sincronização.`,
-    W / 2, pdf.y - 54, 10, false, DIM, 'center');
-    pdf.y -= 92;
+    W / 2, pdf.y - 68, 10.5, false, DIM, 'center');
+    pdf.y -= 112;
   } else {
     pdf.text(
       `${followers.start !== null ? num(followers.start) : '-'}`
@@ -369,58 +481,49 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
       + `${followers.lastDate ? ` em ${dayLabel(followers.lastDate)}` : ''}`
       + (followers.delta !== null
         ? ` · ${followers.delta >= 0 ? '+' : '-'}${num(Math.abs(followers.delta))} líquido` : ''),
-      MARGIN, pdf.y, 10.5, false, DIM,
+      MARGIN, pdf.y, 11, false, DIM,
     );
-    pdf.y -= 18;
+    pdf.y -= 22;
     lineChart(pdf, days, [
       { label: 'Seguidores', color: TEAL, values: data.daily.map((d) => d.followers) },
-    ], 130);
+    ], 170);
   }
 
-  pdf.ensure(250);
-  sectionTitle(pdf, 'Engajamento por dia');
-  pdf.text(summaryLine('Interações', data.summaries.engagement), MARGIN, pdf.y, 10, false, DIM);
-  pdf.y -= 18;
-  barChart(pdf, days, data.daily.map((d) => d.engagement));
-
-  sectionTitle(pdf, 'Por conta', 'separadas por rede e cliente');
-  for (const account of data.byAccount) {
-    pdf.ensure(64);
-    const { conn } = account;
-    pdf.rect(MARGIN, pdf.y, CONTENT_W, 52, SOFT, 12);
-    pdf.text(`${conn.asset_name} · ${conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook'}`
-      + `${conn.asset_handle ? ` · ${conn.asset_handle}` : ''}`
-      + ` · ${input.accountClientName(conn.client_id)}`,
-    MARGIN + 14, pdf.y - 10, 11, true, INK);
-    pdf.text(account.empty
-      ? 'Sem movimento neste período (sincronizou, a Meta não entregou números).'
-      : `Seguidores ${account.followers === null ? '-' : num(account.followers)}`
-        + ` · Alcance ${account.reach === null ? '-' : num(account.reach)}`
-        + ` · Visualizações ${account.views === null ? '-' : num(account.views)}`
-        + ` · Engajamento ${account.engagement === null ? '-' : num(account.engagement)}`
-        + (account.engagementRate !== null
-          ? ` (${account.engagementRate.toFixed(1).replace('.', ',')}% do alcance)` : ''),
-    MARGIN + 14, pdf.y - 30, 10, false, DIM);
-    pdf.y -= 62;
-  }
-
-  sectionTitle(pdf, 'Stories', 'insights guardados da sincronização');
+  /* ---------- 03 Engajamento + Stories ---------- */
+  pdf.newPage(true);
+  sectionHeader(pdf, '03', 'Engajamento e Stories', 'interações por dia e o que os Stories entregaram', PINK);
+  pdf.text('Engajamento por dia', MARGIN, pdf.y, 16, true, NAVY);
+  pdf.y -= 26;
+  pdf.text(summaryLine('Interações', data.summaries.engagement), MARGIN, pdf.y, 10.5, false, DIM);
+  pdf.y -= 24;
+  barChart(pdf, days, data.daily.map((d) => d.engagement), 200);
+  pdf.y -= 12;
+  pdf.text('Stories', MARGIN, pdf.y, 16, true, NAVY);
+  pdf.y -= 28;
   if (data.stories.count === 0) {
-    pdf.text('Nenhum Story sincronizado neste recorte. Story expira em 24h e a Meta só',
-      MARGIN, pdf.y, 10.5, false, DIM);
-    pdf.y -= 15;
-    pdf.text('entrega os insights enquanto ele está ativo; o sincronizado fica guardado.',
-      MARGIN, pdf.y, 10.5, false, DIM);
-    pdf.y -= 24;
+    pdf.rect(MARGIN, pdf.y, CONTENT_W, 72, WHITE, 16);
+    wrap('Nenhum Story sincronizado neste recorte. Story expira em 24h e a Meta só entrega os insights enquanto ele está ativo; o que for sincronizado fica guardado aqui.',
+      11, CONTENT_W - 36).forEach((line, i) => {
+      pdf.text(line, MARGIN + 18, pdf.y - 16 - i * 16, 11, false, DIM);
+    });
+    pdf.y -= 88;
   } else {
-    pdf.text(`${data.stories.count} Stories no período`
-      + (data.stories.reach !== null ? ` · alcance ${num(data.stories.reach)}` : '')
-      + (data.stories.views !== null ? ` · visualizações ${num(data.stories.views)}` : '')
-      + (data.stories.replies !== null ? ` · respostas ${num(data.stories.replies)}` : ''),
-    MARGIN, pdf.y, 10.5, true, INK);
-    pdf.y -= 20;
-    for (const story of data.stories.items.slice(0, 12)) {
-      pdf.ensure(30);
+    const storyStats: Array<[string, string]> = [
+      ['Stories', num(data.stories.count)],
+      ['Alcance', data.stories.reach === null ? '-' : num(data.stories.reach)],
+      ['Visualizações', data.stories.views === null ? '-' : num(data.stories.views)],
+      ['Respostas', data.stories.replies === null ? '-' : num(data.stories.replies)],
+    ];
+    const sw = (CONTENT_W - 36) / 4;
+    storyStats.forEach(([label, value], i) => {
+      const x = MARGIN + i * (sw + 12);
+      pdf.rect(x, pdf.y, sw, 78, WHITE, 16);
+      pdf.text(label.toUpperCase(), x + 14, pdf.y - 14, 8.5, true, DIM);
+      pdf.text(value, x + 14, pdf.y - 38, 22, true, NAVY);
+    });
+    pdf.y -= 96;
+    for (const story of data.stories.items.slice(0, 10)) {
+      pdf.ensure(28);
       const when = story.published_at
         ? new Date(story.published_at).toLocaleString('pt-BR') : '';
       const parts: string[] = [];
@@ -430,43 +533,121 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
       if (story.tapsForward !== null) parts.push(`avançou ${num(story.tapsForward)}`);
       if (story.tapsBack !== null) parts.push(`voltou ${num(story.tapsBack)}`);
       if (story.exits !== null) parts.push(`saídas ${num(story.exits)}`);
+      pdf.circle(MARGIN + 6, pdf.y - 6, 4, PINK);
       pdf.text(`${when} · ${parts.length ? parts.join(' · ') : 'insights não vieram da Meta'}`,
-        MARGIN + 6, pdf.y, 10, false, INK);
-      pdf.y -= 17;
+        MARGIN + 20, pdf.y, 10.5, false, INK);
+      pdf.y -= 20;
     }
-    pdf.y -= 8;
   }
 
-  sectionTitle(pdf, 'Posts em destaque', 'por engajamento no período');
-  if (data.ranking.length === 0) {
-    pdf.text('Nenhum post sincronizado neste período.', MARGIN, pdf.y, 10.5, false, DIM);
+  /* ---------- 04 Por conta ---------- */
+  pdf.newPage(true);
+  sectionHeader(pdf, '04', 'Por conta', 'cada rede separada, vinculada ao seu cliente', TEAL);
+  if (!data.byAccount.length) {
+    pdf.text('Nenhuma conta conectada neste recorte.', MARGIN, pdf.y, 11.5, false, DIM);
     pdf.y -= 24;
   }
-  data.ranking.forEach((post, index) => {
-    pdf.ensure(46);
-    pdf.circle(MARGIN + 13, pdf.y - 13, 12, index < 3 ? NAVY : SOFT);
-    pdf.text(String(index + 1), MARGIN + 13, pdf.y - 8, 10, true,
+  for (const account of data.byAccount) {
+    pdf.ensure(142);
+    const { conn } = account;
+    const isIg = conn.asset_type === 'instagram';
+    pdf.rect(MARGIN, pdf.y, CONTENT_W, 126, WHITE, 18);
+    pdf.rect(MARGIN, pdf.y, 8, 126, isIg ? PINK : VIOLET, 4);
+    pdf.circle(MARGIN + 42, pdf.y - 34, 20, isIg ? mix(PINK, WHITE, 0.85) : mix(VIOLET, WHITE, 0.85));
+    pdf.text(isIg ? 'IG' : 'FB', MARGIN + 42, pdf.y - 28, 11, true, isIg ? PINK : VIOLET, 'center');
+    pdf.text(conn.asset_name, MARGIN + 76, pdf.y - 20, 15, true, INK);
+    pdf.text(`${isIg ? 'Instagram' : 'Facebook'}${conn.asset_handle ? ` · ${conn.asset_handle}` : ''}`
+      + ` · ${input.accountClientName(conn.client_id)}`,
+    MARGIN + 76, pdf.y - 42, 10.5, false, DIM);
+    if (account.empty) {
+      pdf.text('Sem movimento neste período (sincronizou, a Meta não entregou números).',
+        MARGIN + 24, pdf.y - 78, 11, false, DIM);
+    } else {
+      const stats: Array<[string, string]> = [
+        ['Seguidores', account.followers === null ? '-' : num(account.followers)],
+        ['Alcance', account.reach === null ? '-' : num(account.reach)],
+        ['Visualizações', account.views === null ? '-' : num(account.views)],
+        ['Engajamento', account.engagement === null ? '-' : num(account.engagement)],
+      ];
+      const sw = (CONTENT_W - 48 - 36) / 4;
+      stats.forEach(([label, value], i) => {
+        const x = MARGIN + 24 + i * (sw + 12);
+        pdf.text(label.toUpperCase(), x, pdf.y - 66, 8, true, DIM);
+        pdf.text(value, x, pdf.y - 84, 16, true, NAVY);
+      });
+      if (account.engagementRate !== null) {
+        pdf.text(`Taxa de engajamento ${account.engagementRate.toFixed(1).replace('.', ',')}% do alcance`,
+          MARGIN + 24, pdf.y - 104, 9.5, false, DIM);
+      }
+    }
+    pdf.y -= 142;
+  }
+
+  /* ---------- 05 Posts em destaque ---------- */
+  pdf.newPage(true);
+  sectionHeader(pdf, '05', 'Posts em destaque', 'ranking por engajamento no período', AMBER);
+  if (data.ranking.length === 0) {
+    pdf.text('Nenhum post sincronizado neste período.', MARGIN, pdf.y, 11.5, false, DIM);
+    pdf.y -= 24;
+  }
+  const maxScore = Math.max(1, ...data.ranking.map((p) => p.score ?? 0));
+  data.ranking.slice(0, 12).forEach((post, index) => {
+    pdf.ensure(72);
+    pdf.rect(MARGIN, pdf.y, CONTENT_W, 60, WHITE, 16);
+    pdf.circle(MARGIN + 30, pdf.y - 30, 17, index < 3 ? NAVY : SOFT);
+    pdf.text(String(index + 1), MARGIN + 30, pdf.y - 24, 12, true,
       index < 3 ? WHITE : DIM, 'center');
-    const caption = (post.caption?.split('\n')[0] || post.media_type || 'Post').slice(0, 78);
-    pdf.text(caption, MARGIN + 36, pdf.y - 4, 10.5, true, INK);
+    const caption = (post.caption?.split('\n')[0] || post.media_type || 'Post');
+    const captionLines = wrap(caption, 11, CONTENT_W - 190, true).slice(0, 1);
+    pdf.text(captionLines[0], MARGIN + 60, pdf.y - 16, 11, true, INK);
     const nums: string[] = [];
     if (post.likes !== null) nums.push(`${num(post.likes)} curtidas`);
     if (post.comments !== null) nums.push(`${num(post.comments)} comentários`);
     if (post.shares !== null) nums.push(`${num(post.shares)} compartilhamentos`);
     pdf.text(`${post.published_at ? new Date(post.published_at).toLocaleDateString('pt-BR') : ''}`
       + `${nums.length ? ` · ${nums.join(' · ')}` : ' · engajamento não veio da Meta'}`,
-    MARGIN + 36, pdf.y - 21, 9.5, false, DIM);
-    pdf.y -= 42;
+    MARGIN + 60, pdf.y - 36, 9.5, false, DIM);
+    if (post.score !== null) {
+      pdf.text(num(post.score), W - MARGIN - 18, pdf.y - 18, 18, true, NAVY, 'right');
+      pdf.text('interações', W - MARGIN - 18, pdf.y - 38, 8.5, false, DIM, 'right');
+      pdf.rect(MARGIN + 60, pdf.y - 50, CONTENT_W - 180, 5, SOFT, 2.5);
+      pdf.rect(MARGIN + 60, pdf.y - 50,
+        Math.max(6, (CONTENT_W - 180) * (post.score / maxScore)), 5, AMBER, 2.5);
+    }
+    pdf.y -= 72;
   });
 
+  /* ---------- Fechamento ---------- */
+  pdf.newPage(true);
+  sectionHeader(pdf, '06', 'Fechamento', 'transparência sobre os números deste relatório', clientColor);
+  pdf.rect(MARGIN, pdf.y, CONTENT_W, 118, WHITE, 18);
+  pdf.text('Como ler este relatório', MARGIN + 20, pdf.y - 18, 14, true, NAVY);
+  wrap('Todos os números vêm da sincronização oficial com a Meta (Instagram e Facebook), no recorte escolhido. Variação é sempre contra o período anterior de mesma duração, e só aparece quando há base real dos dois lados. Seguidores é variação líquida entre leituras, nunca estimativa bruta.',
+    11, CONTENT_W - 40).forEach((line, i) => {
+    pdf.text(line, MARGIN + 20, pdf.y - 42 - i * 16, 11, false, DIM);
+  });
+  pdf.y -= 140;
   if (data.unavailable.length) {
-    sectionTitle(pdf, 'O que a Meta não entregou');
+    pdf.text('O que a Meta não entregou', MARGIN, pdf.y, 15, true, NAVY);
+    pdf.y -= 28;
     for (const item of [...new Set(data.unavailable)]) {
-      pdf.ensure(20);
-      pdf.text(`- ${item.split(' — detalhe:')[0]}`, MARGIN + 6, pdf.y, 10, false, DIM);
-      pdf.y -= 16;
+      const lines = wrap(item.split(' — detalhe:')[0], 10.5, CONTENT_W - 30);
+      pdf.ensure(16 * lines.length + 8);
+      pdf.circle(MARGIN + 6, pdf.y - 6, 4, AMBER);
+      lines.forEach((line, i) => pdf.text(line, MARGIN + 20, pdf.y - i * 15, 10.5, false, DIM));
+      pdf.y -= 16 * lines.length + 6;
     }
+    pdf.y -= 10;
   }
+  pdf.ensure(150);
+  pdf.rect(MARGIN, pdf.y, CONTENT_W, 132, clientColor, 20);
+  pdf.circle(W - MARGIN - 64, pdf.y - 46, 52, mix(clientColor, WHITE, 0.16));
+  pdf.text('Obrigado pela parceria,', MARGIN + 24, pdf.y - 26, 15, false, onClient);
+  wrap(input.clientName, 22, CONTENT_W - 90, true).slice(0, 2).forEach((line, i) => {
+    pdf.text(line, MARGIN + 24, pdf.y - 56 - i * 26, 22, true, onClient);
+  });
+  pdf.text('Kaules Marketing · relatório gerado automaticamente do Ecossistema',
+    MARGIN + 24, pdf.y - 112, 10, false, mix(onClient, clientColor, 0.25));
 
   return pdf.finish();
 }
