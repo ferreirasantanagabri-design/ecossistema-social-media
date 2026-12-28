@@ -2566,9 +2566,79 @@ export default function GestorPage() {
   /** Card de post na linha do interno: ponto do cliente, chip rede·formato,
    *  comentário do cliente, barra de checklist na cor da etapa. */
   function PostCard({ post, showFoot = true, variant = 'full', statusChip = false }: {
-    post: Post; showFoot?: boolean; variant?: 'full' | 'kanban'; statusChip?: boolean;
+    post: Post; showFoot?: boolean; variant?: 'full' | 'kanban' | 'week'; statusChip?: boolean;
   }) {
     const client = clientById(post.client_id);
+    if (variant === 'week') {
+      /* Card semanal na linha da referência (Gabriel, 28/12): topo com
+         ícone da rede + formato + cliente/@, miniatura grande da arte
+         com horário e status em pills sobre a base, compacto e
+         empilhado no dia. @ só quando cadastrado — sem inventar. */
+      const media = resolvePostMedia(post.media_url, post.checklist);
+      const opts = activePostOptions(post);
+      const winner = opts ? winningOption(comments.filter((c) => c.post_id === post.id)) : null;
+      const hasThumb = media.kind === 'images' || media.kind === 'canva'
+        || media.kind === 'capcut' || media.kind === 'video';
+      const time = post.scheduled_at
+        ? new Date(post.scheduled_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        : null;
+      const statusColor = STATUS_COLOR[post.status] ?? '#94a3b8';
+      const pills = (
+        <span className="week-card-pills">
+          {time ? <span className="week-pill time">{time}</span> : null}
+          <span className="week-pill status" style={{ color: statusColor }}>
+            <i style={{ background: statusColor }} />{post.status}
+          </span>
+        </span>
+      );
+      return (
+        <button type="button" className={`post-mini week-card${landedId === post.id ? ' landed' : ''}`}
+          title={`${post.title} — ${client?.name ?? ''} · ${networkLabel(post.network)} · ${post.format} — ${post.status}`}
+          onClick={(e) => { guardClick(e); if (Date.now() >= suppressClickRef.current) setPostModal({ post }); }}
+          onPointerDown={(e) => startDrag(e, 'post', post.id, post.title, post.format)}>
+          <span className="week-card-top">
+            <span className="week-card-nets" title={networkLabel(post.network)}>
+              {parseNetworks(post.network).map((n) => (
+                <Icon key={n} name={networkIcon(n)} size={15} />
+              ))}
+            </span>
+            <strong className="week-card-format">{post.format}</strong>
+            <span className="week-card-client">{client?.handle || client?.name || ''}</span>
+          </span>
+          {hasThumb ? (
+            <span className="week-thumb" aria-hidden="true">
+              {media.kind === 'images' && media.urls[0] ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={media.urls[0]} alt="" loading="lazy" decoding="async" />
+              ) : media.kind === 'canva' && media.canvaUrl ? (
+                <CanvaThumb url={media.canvaUrl} variant="kanban"
+                  color={client?.color ?? '#11114e'} />
+              ) : (
+                <span className="postagem-thumb-tile"
+                  style={{ background: client?.color ?? '#11114e' }}>
+                  <Icon name="clapper" size={26} />
+                  <small>{media.kind === 'capcut' ? 'Vídeo no CapCut' : 'Vídeo'}</small>
+                </span>
+              )}
+              {opts ? (
+                <span className="kanban-thumb-badge week-opts-badge">
+                  {winner ? `🏆 Opção ${winner} venceu` : `Opções 1–${opts.count}`}
+                </span>
+              ) : null}
+              {pills}
+            </span>
+          ) : (
+            <span className="week-card-text">
+              <span className="week-card-excerpt">
+                {post.caption?.trim() || post.title}
+              </span>
+              {pills}
+            </span>
+          )}
+          <span className="week-card-title">{post.title}</span>
+        </button>
+      );
+    }
     if (variant === 'kanban') {
       /* Card rico do Kanban (referência Gestão de tarefas, Gabriel
          28/12): miniatura da arte, cliente com logo, redes com ícone,
@@ -3932,8 +4002,9 @@ export default function GestorPage() {
                             data-cal-day={dayKey}
                             onClick={() => setSelectedDay(dayKey)}
                             className={`week-col ${today ? 'today' : ''}${(selectedDay ?? todayKey()) === dayKey ? ' selected' : ''}${planDayHighlight === dayKey ? ' highlight' : ''}`}>
-                            <strong style={{ fontSize: 13, textTransform: 'capitalize' }}>
-                              {new Intl.DateTimeFormat('pt-BR', { weekday: 'short' }).format(day).replace('.', '')} · {day.getDate()}
+                            <strong className="week-col-head">
+                              <span>{new Intl.DateTimeFormat('pt-BR', { weekday: 'short' }).format(day).replace('.', '')}</span>
+                              <span className={`week-day-num${today ? ' today' : ''}`}>{day.getDate()}</span>
                             </strong>
                             {dayCaptures.map((capture) => (
                               <button key={capture.id} type="button"
@@ -3953,7 +4024,7 @@ export default function GestorPage() {
                             ))}
                             {dayPosts.map((post) => (
                               <PostCard key={post.id} post={post} showFoot={false}
-                                variant="kanban" statusChip />
+                                variant="week" />
                             ))}
                             <span className="row" style={{ gap: 6 }}>
                               <button className="button ghost small"
@@ -4021,9 +4092,17 @@ export default function GestorPage() {
                                         : initials(client?.name ?? '?')}
                                     </span>
                                     <span className="cal-chip-nets" aria-hidden="true">
-                                      {parseNetworks(post.network).map((n) => (
-                                        <Icon key={n} name={networkIcon(n)} size={13} />
-                                      ))}
+                                      {(() => {
+                                        const nets = parseNetworks(post.network);
+                                        return (
+                                          <>
+                                            {nets[0] ? <Icon name={networkIcon(nets[0])} size={13} /> : null}
+                                            {nets.length > 1 ? (
+                                              <span className="cal-chip-more">+{nets.length - 1}</span>
+                                            ) : null}
+                                          </>
+                                        );
+                                      })()}
                                     </span>
                                     <span className={`cal-chip-format${post.format.length > 9 ? ' long' : post.format.length > 6 ? ' mid' : ''}`}>
                                       {post.format}
