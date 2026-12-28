@@ -4247,3 +4247,41 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 @media(prefers-reduced-motion:reduce){
   .stage-columns.kanban .stage-col{transition:none}
 }
+
+/* Kanban topo fixo (Gabriel, 28/12 soma): cabeçalho da coluna fica
+   parado no topo, os cards rolam logo abaixo dele (corpo próprio com
+   rolagem), e o título da etapa aparece inteiro, sem corte, quando a
+   coluna está completa — quebra em linhas em vez de reticências. */
+.stage-columns.kanban .stage-col:not(.kanban-rail){
+  display:flex;flex-direction:column;overflow:hidden;
+  height:calc(100dvh - 300px);max-height:calc(100dvh - 300px)}
+.stage-columns.kanban .kanban-col-head{flex:none;position:relative;top:auto;
+  z-index:2}
+.kanban-head-button{align-items:flex-start}
+.kanban-head-button .kanban-stage-icon{margin-top:1px}
+.kanban-head-button .kanban-count{margin-top:2px}
+.stage-columns.kanban .kanban-col-title{white-space:normal;overflow:visible;
+  text-overflow:clip;line-height:1.25;overflow-wrap:break-word;padding-top:3px}
+.kanban-rail-label{max-height:100%}
+.kanban-col-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;
+  display:grid;gap:8px;align-content:start;padding:2px 2px 4px 0;
+  overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:transparent transparent}
+.kanban-col-body::-webkit-scrollbar{width:4px}
+.kanban-col-body::-webkit-scrollbar-track{background:transparent}
+.kanban-col-body::-webkit-scrollbar-thumb{background:transparent;
+  border-radius:999px;transition:background .25s ease}
+.stage-columns.kanban .stage-col:hover .kanban-col-body,
+.stage-columns.kanban .stage-col:focus-within .kanban-col-body{
+  scrollbar-color:color-mix(in srgb,var(--border) 80%,transparent) transparent}
+.stage-columns.kanban .stage-col:hover .kanban-col-body::-webkit-scrollbar-thumb,
+.stage-columns.kanban .stage-col:focus-within .kanban-col-body::-webkit-scrollbar-thumb{
+  background:color-mix(in srgb,var(--border) 80%,transparent)}
+@media(max-width:767px){
+  .stage-columns.kanban .stage-col:not(.kanban-rail){
+    height:38dvh;max-height:38dvh}
+  .stage-columns.kanban .stage-col.kanban-focus{
+    height:52dvh;max-height:52dvh}
+  .stage-columns.kanban .stage-col.kanban-focus .kanban-col-title{
+    white-space:normal;overflow:visible;text-overflow:clip}
+}

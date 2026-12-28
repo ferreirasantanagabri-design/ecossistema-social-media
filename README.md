@@ -1205,3 +1205,6 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   topo do Planejamento, aproveitando melhor o espaço. Gerar link segue
   no botão do topo (cliente em foco) e nas áreas próprias; fila de
   aprovação intacta.
+- Kanban topo fixo (28/12): cabeçalho de cada coluna parado no topo,
+  cards rolando logo abaixo dele em corpo próprio, título da etapa
+  inteiro sem corte quando a coluna está completa (quebra em linhas).

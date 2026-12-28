@@ -3833,11 +3833,13 @@ export default function GestorPage() {
                             <span className="kanban-count">{column.length}</span>
                           </button>
                         </header>
-                        {column.length === 0
-                          ? <div className="stage-empty">Solte posts aqui</div>
-                          : column.map((post) => (
-                            <PostCard key={post.id} post={post} showFoot={false} variant="kanban" />
-                          ))}
+                        <div className="kanban-col-body">
+                          {column.length === 0
+                            ? <div className="stage-empty">Solte posts aqui</div>
+                            : column.map((post) => (
+                              <PostCard key={post.id} post={post} showFoot={false} variant="kanban" />
+                            ))}
+                        </div>
                       </section>
                     );
                   })}
