@@ -5,10 +5,13 @@ import test from 'node:test';
 import {
   buildMetaOAuthUrl,
   dedupeMetaAssets,
+  exchangeCodeForLongLivedToken,
   listAuthorizedAssets,
   metaEnvStatus,
   parseAssignedInstagramAccounts,
   parseAssignedPages,
+  storeMetaOAuthError,
+  takeMetaOAuthError,
 } from './metaMetrics.ts';
 
 const baseEnv = {
@@ -202,4 +205,77 @@ test('todas as fontes recusadas propagam o erro', async () => {
     'me/assigned_instagram_accounts': { __error: 'token inválido', __code: 190 },
   });
   await assert.rejects(() => listAuthorizedAssets('user-token', fetchFn), /token inválido/);
+});
+
+test('config_id: token do sistema usado direto, SEM fb_exchange_token', async () => {
+  const calls = [];
+  const fetchFn = async (url) => {
+    calls.push(new URL(url));
+    return { ok: true, status: 200, json: async () => ({ access_token: 'system-token' }) };
+  };
+  const result = await exchangeCodeForLongLivedToken(
+    { ...baseEnv, configId: 'cfg-999' }, 'code-1', fetchFn,
+  );
+  assert.equal(result.accessToken, 'system-token');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].searchParams.get('code'), 'code-1');
+  assert.equal(calls.some((u) => u.searchParams.get('grant_type') === 'fb_exchange_token'), false);
+});
+
+test('clássico sem config_id: troca longa com fb_exchange_token', async () => {
+  const calls = [];
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    calls.push(parsed);
+    const token = parsed.searchParams.get('grant_type') === 'fb_exchange_token'
+      ? 'long-token' : 'short-token';
+    return { ok: true, status: 200, json: async () => ({ access_token: token, expires_in: 5184000 }) };
+  };
+  const result = await exchangeCodeForLongLivedToken(baseEnv, 'code-1', fetchFn);
+  assert.equal(result.accessToken, 'long-token');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].searchParams.get('fb_exchange_token'), 'short-token');
+});
+
+test('assigned com campo recusado cai pro conjunto mínimo', async () => {
+  const fetchFn = mockFetch({
+    'me/accounts': { __error: 'sem páginas clássicas', __code: 200 },
+    'me/assigned_pages': (url) => {
+      const fields = url.searchParams.get('fields') ?? '';
+      if (fields !== 'id,name' && fields !== 'id') {
+        return { __error: `campo inválido: ${fields}`, __code: 100 };
+      }
+      return { data: [{ id: 'page-9', name: 'Cliente' }] };
+    },
+    'me/assigned_instagram_accounts': (url) => {
+      const fields = url.searchParams.get('fields') ?? '';
+      if (fields !== 'id,username' && fields !== 'id') {
+        return { __error: `campo inválido: ${fields}`, __code: 100 };
+      }
+      return { data: [{ id: 'ig-9', username: 'clienteoficial' }] };
+    },
+    'ig-9': (url) => {
+      const fields = url.searchParams.get('fields') ?? '';
+      if (fields !== 'id,username') return { __error: 'campo inválido', __code: 100 };
+      return { id: 'ig-9', username: 'clienteoficial' };
+    },
+  });
+  const assets = await listAuthorizedAssets('system-token', fetchFn);
+  const keys = assets.map((a) => `${a.assetType}:${a.assetId}`).sort();
+  assert.deepEqual(keys, ['facebook_page:page-9', 'instagram:ig-9']);
+  assert.equal(assets.find((a) => a.assetId === 'ig-9').assetHandle, '@clienteoficial');
+  assert.equal(assets.find((a) => a.assetId === 'page-9').pageAccessToken, 'system-token');
+});
+
+test('banner: erro guardado é lido uma vez só, sem duplicar', () => {
+  const map = new Map();
+  const storage = {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => map.set(k, v),
+    removeItem: (k) => map.delete(k),
+  };
+  storeMetaOAuthError(storage, 'nenhuma conta veio');
+  assert.equal(takeMetaOAuthError(storage), 'nenhuma conta veio');
+  // Remontagem/StrictMode: segunda leitura não repete o banner.
+  assert.equal(takeMetaOAuthError(storage), '');
 });

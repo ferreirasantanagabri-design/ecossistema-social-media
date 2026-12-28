@@ -29,7 +29,13 @@ function backToManager(error?: string): Response {
   const target = error
     ? `/gestor?view=metricas&meta_error=${encodeURIComponent(error)}`
     : '/gestor?view=metricas&meta_connected=1';
-  return page(`location.replace(${JSON.stringify(target)});`, 'Voltando pro Ecossistema…');
+  // O erro também fica em sessionStorage antes do redirect: se o
+  // parâmetro da URL se perder numa remontagem, o banner persistente
+  // da tela ainda mostra o motivo (leitura única, sem duplicar).
+  const store = error
+    ? `try{sessionStorage.setItem('ecossistema-meta-error',${JSON.stringify(error)});}catch(e){}`
+    : '';
+  return page(`${store}location.replace(${JSON.stringify(target)});`, 'Voltando pro Ecossistema…');
 }
 
 export async function GET(request: Request) {

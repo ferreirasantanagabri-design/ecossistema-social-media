@@ -105,7 +105,15 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   useEffect(() => {
     (async () => {
       const params = new URLSearchParams(window.location.search);
-      const returnedError = params.get('meta_error');
+      // Erro guardado pelo callback em sessionStorage (sobrevive a
+      // remontagem/StrictMode; leitura única — a chave sai na hora,
+      // então não duplica) + parâmetro da URL como reserva.
+      let storedError = '';
+      try {
+        storedError = sessionStorage.getItem('ecossistema-meta-error') ?? '';
+        if (storedError) sessionStorage.removeItem('ecossistema-meta-error');
+      } catch { /* sem storage */ }
+      const returnedError = storedError || params.get('meta_error');
       if (returnedError) {
         setMetaError(returnedError);
         setTab('conectar');
@@ -128,8 +136,16 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           method: 'POST', body: JSON.stringify({ blob: pending }),
         });
         setBusy('');
-        if (body.ok) {
+        if (body.ok && Number(body.saved ?? 0) > 0) {
+          setMetaError('');
           notify(`Meta conectada: ${body.saved} ativo(s) autorizado(s). Vincule cada um ao cliente e sincronize.`);
+          setTab('conectar');
+        } else if (body.ok) {
+          setMetaError(
+            'A autorização voltou da Meta, mas nenhuma conta foi salva. '
+            + 'Clique em Conectar Meta de novo e confira se Página/Instagram '
+            + 'foram selecionados no menuzinho da Meta.',
+          );
           setTab('conectar');
         } else if (typeof body.message === 'string') {
           setMetaError(body.message);
@@ -324,7 +340,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
                   <li>No app da Meta: <strong>Login do Facebook para empresas</strong> →{' '}
                     <strong>Configurações</strong> (o segundo Configurações) →{' '}
                     <strong>Criar configuração</strong>.</li>
-                  <li>Tipo de token: <strong>token de acesso do usuário</strong>. Ativos:{' '}
+                  <li>Tipo de token: <strong>token de acesso do usuário do sistema</strong> (expiração Nunca). Ativos:{' '}
                     <strong>Página</strong> + <strong>Conta do Instagram</strong>{' '}
                     (e portfólio empresarial, se a tela pedir).</li>
                   <li>Permissões: <strong>pages_show_list</strong>,{' '}
@@ -371,11 +387,15 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
             <article className="card">
               <h2 style={{ marginTop: 0 }}>Ativos autorizados</h2>
               <p className="hint" style={{ fontSize: 14 }}>
-                Vincule cada ativo ao cliente do Ecossistema. O dashboard recorta pelo
-                Cliente em foco e o portal do cliente passa a mostrar o mês sincronizado.
+                Vincule cada ativo ao cliente do Ecossistema. Ativo recém-conectado
+                sem vínculo aparece aqui independente do Cliente em foco. O dashboard
+                recorta pelo Cliente em foco e o portal do cliente passa a mostrar o
+                mês sincronizado.
               </p>
               <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
-                {(status?.connections ?? []).map((conn) => (
+                {[...(status?.connections ?? [])]
+                  .sort((a, b) => Number(Boolean(a.client_id)) - Number(Boolean(b.client_id)))
+                  .map((conn) => (
                   <div key={conn.id} className="row"
                     style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
                     <div className="row" style={{ gap: 10, alignItems: 'center', minWidth: 0 }}>

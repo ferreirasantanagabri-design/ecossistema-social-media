@@ -58,5 +58,14 @@ export async function POST(request: Request) {
     }
     saved += 1;
   }
+  if (saved === 0) {
+    return metricsJson({
+      ok: false,
+      error: 'NO_ASSETS_SAVED',
+      message: 'A autorização voltou da Meta, mas nenhuma conta veio nela pra salvar. '
+        + 'Clique em Conectar Meta de novo e confira se Página/Instagram foram '
+        + 'selecionados no menuzinho da Meta.',
+    }, 400);
+  }
   return metricsJson({ ok: true, saved });
 }

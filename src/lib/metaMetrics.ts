@@ -8,7 +8,9 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, 
  * nunca inventar número.
  */
 
-export const META_GRAPH_VERSION = 'v21.0';
+// v21.0 sai em 2027-01-21; v25.0 é suportada e já conhece
+// /me/assigned_pages e /me/assigned_instagram_accounts.
+export const META_GRAPH_VERSION = 'v25.0';
 export const META_SCOPES = [
   'pages_show_list',
   'pages_read_engagement',
@@ -195,17 +197,26 @@ export function friendlyMetaError(err: unknown): string {
 export async function exchangeCodeForLongLivedToken(
   env: MetaEnv, code: string, fetchFn: FetchFn = defaultFetch,
 ): Promise<{ accessToken: string; expiresIn: number | null }> {
-  const short = await graphGet<{ access_token: string }>('oauth/access_token', {
+  const first = await graphGet<{ access_token: string; expires_in?: number }>('oauth/access_token', {
     client_id: env.appId,
     client_secret: env.appSecret,
     redirect_uri: env.redirectUri,
     code,
   }, fetchFn);
+  if (env.configId) {
+    // Login for Business: o code já devolve o token da configuração
+    // (usuário do sistema/integração empresarial, expiração escolhida
+    // na configuração — no teste real, Nunca). Passar esse token por
+    // fb_exchange_token pode falhar e derrubar o callback inteiro,
+    // então ele é usado direto, sem segunda troca.
+    return { accessToken: first.access_token, expiresIn: first.expires_in ?? null };
+  }
+  // Login clássico: troca o token curto por um de longa duração.
   const long = await graphGet<{ access_token: string; expires_in?: number }>('oauth/access_token', {
     grant_type: 'fb_exchange_token',
     client_id: env.appId,
     client_secret: env.appSecret,
-    fb_exchange_token: short.access_token,
+    fb_exchange_token: first.access_token,
   }, fetchFn);
   return { accessToken: long.access_token, expiresIn: long.expires_in ?? null };
 }
@@ -377,7 +388,11 @@ async function graphGetWithFieldFallbacks<T>(
   let lastError: unknown = null;
   for (const fields of fieldSets) {
     try {
-      return await graphGet<T>(path, { fields, limit: '100', access_token: token }, fetchFn);
+      return await graphGet<T>(path, {
+        fields,
+        ...(path.startsWith('me/') ? { limit: '100' } : {}),
+        access_token: token,
+      }, fetchFn);
     } catch (err) {
       lastError = err;
     }
@@ -393,20 +408,22 @@ export async function listAuthorizedAssets(
   // os ativos dos portfólios dos clientes. Endpoint recusado não
   // derruba os demais; só falha tudo se nenhuma fonte responder.
   const sources: Array<Promise<MetaAsset[]>> = [
-    graphGet<AccountsResponse>('me/accounts', {
-      fields: 'id,name,access_token,followers_count,fan_count,instagram_business_account{id,username,name,followers_count}',
-      limit: '100',
-      access_token: userToken,
-    }, fetchFn).then(parseAccounts),
+    graphGetWithFieldFallbacks<AccountsResponse>('me/accounts', [
+      'id,name,access_token,followers_count,fan_count,instagram_business_account{id,username,name,followers_count}',
+      'id,name,access_token',
+      'id,name',
+    ], userToken, fetchFn).then((body) => parseAssignedPages(body, userToken)),
     graphGetWithFieldFallbacks<AccountsResponse>('me/assigned_pages', [
       'id,name,access_token,followers_count,fan_count,instagram_business_account{id,username,name,followers_count}',
       'id,name,access_token,followers_count,fan_count',
       'id,name',
+      'id',
     ], userToken, fetchFn).then((body) => parseAssignedPages(body, userToken)),
     graphGetWithFieldFallbacks<AssignedInstagramResponse>('me/assigned_instagram_accounts', [
       'id,username,name,followers_count,media_count',
       'id,username,name',
       'id,username',
+      'id',
     ], userToken, fetchFn).then((body) => parseAssignedInstagramAccounts(body, userToken)),
   ];
 
@@ -431,12 +448,13 @@ export async function listAuthorizedAssets(
     if (asset.assetType !== 'instagram') continue;
     if (asset.pageId && asset.assetHandle && asset.followers !== null) continue;
     try {
-      const detail = await graphGet<{
+      const detail = await graphGetWithFieldFallbacks<{
         username?: string; name?: string; followers_count?: number; media_count?: number;
-      }>(asset.assetId, {
-        fields: 'id,username,name,followers_count,media_count',
-        access_token: asset.pageAccessToken,
-      }, fetchFn);
+      }>(asset.assetId, [
+        'id,username,name,followers_count,media_count',
+        'id,username,name',
+        'id,username',
+      ], asset.pageAccessToken, fetchFn);
       if (detail.username) asset.assetHandle = `@${detail.username}`;
       if (detail.name) asset.assetName = detail.name;
       else if (detail.username && asset.assetName === 'Instagram') asset.assetName = detail.username;
@@ -654,4 +672,30 @@ export async function syncFacebookPageAsset(
     posts,
     unavailable,
   };
+}
+
+
+/* ------------- Erro do OAuth guardado pra tela (banner) ------------- */
+
+export const META_ERROR_STORAGE_KEY = 'ecossistema-meta-error';
+
+/**
+ * Guarda o erro da volta do OAuth antes do redirect e lê/limpa uma
+ * única vez na tela: sobrevive a remontagem/StrictMode sem duplicar
+ * (a segunda leitura já encontra a chave removida).
+ */
+export function storeMetaOAuthError(
+  storage: Pick<Storage, 'setItem'>, message: string,
+): void {
+  try { storage.setItem(META_ERROR_STORAGE_KEY, message); } catch { /* sem storage */ }
+}
+
+export function takeMetaOAuthError(
+  storage: Pick<Storage, 'getItem' | 'removeItem'>,
+): string {
+  try {
+    const message = storage.getItem(META_ERROR_STORAGE_KEY) ?? '';
+    if (message) storage.removeItem(META_ERROR_STORAGE_KEY);
+    return message;
+  } catch { return ''; }
 }
