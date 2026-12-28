@@ -38,6 +38,26 @@ interface StatusPayload {
 }
 
 const num = (v: number) => new Intl.NumberFormat('pt-BR').format(v);
+const NETWORKS = [
+  { value: 'all', label: 'Todas as redes' },
+  { value: 'instagram', label: 'Instagram' },
+  { value: 'facebook_page', label: 'Facebook' },
+];
+const METRIC_LABELS: Record<string, string> = {
+  reach: 'Alcance', views: 'Visualizações', total_interactions: 'Interações',
+  page_total_media_view_unique: 'Alcance', page_media_view: 'Visualizações',
+  page_views_total: 'Visualizações da Página', page_post_engagements: 'Engajamento',
+  page_impressions_unique: 'Alcance', page_impressions: 'Visualizações',
+  'posts recentes': 'Posts recentes',
+};
+/** Frase curta pra tela; o erro cru fica só no title do item. */
+function summarizeUnavailable(item: string): string {
+  const clean = item.split(' — detalhe:')[0];
+  const label = METRIC_LABELS[clean.split(':')[0]?.trim() ?? ''];
+  if (label) return `${label}: a Meta não entregou nesta conta`;
+  if (/não entregou nesta conta/.test(clean)) return clean;
+  return clean.length > 90 ? `${clean.slice(0, 90)}…` : clean;
+}
 const PERIODS = [
   { value: '7', label: '7 dias' },
   { value: '28', label: '28 dias' },
@@ -70,6 +90,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   const [status, setStatus] = useState<StatusPayload | null>(null);
   const [busy, setBusy] = useState('');
   const [period, setPeriod] = useState('28');
+  const [network, setNetwork] = useState('all');
   // Erro da volta do OAuth fica visível na tela (não só no toast).
   const [metaError, setMetaError] = useState('');
   const autoSyncDone = useRef(false);
@@ -213,11 +234,14 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     } finally { setBusy(''); }
   }
 
+  // Recorte único do dashboard: Cliente em foco × rede. KPIs, gráfico,
+  // cards por conta e posts leem todos daqui.
   const scopedConnections = useMemo(
     () => (status?.connections ?? []).filter(
-      (c) => focusClientId === 'all' || c.client_id === focusClientId,
+      (c) => (focusClientId === 'all' || c.client_id === focusClientId)
+        && (network === 'all' || c.asset_type === network),
     ),
-    [status, focusClientId],
+    [status, focusClientId, network],
   );
   const scopedIds = useMemo(() => new Set(scopedConnections.map((c) => c.id)), [scopedConnections]);
 
@@ -255,11 +279,38 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
       .slice(0, 12);
     const lastSync = scopedConnections
       .map((c) => c.last_sync_at).filter(Boolean).sort().reverse()[0] ?? null;
+    const byAccount = scopedConnections.map((conn) => {
+      const own = snaps.filter((s) => s.connection_id === conn.id);
+      const ownSum = (field: 'reach' | 'views' | 'engagement') => {
+        const values = own.map((s) => s[field]).filter((v): v is number => v !== null);
+        return values.length ? values.reduce((a, b) => a + b, 0) : null;
+      };
+      const latest = (status?.snapshots ?? [])
+        .filter((s) => s.connection_id === conn.id && s.followers !== null)
+        .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date))
+        .at(-1);
+      return {
+        conn,
+        clientName: clients.find((c) => c.id === conn.client_id)?.name ?? 'Sem vínculo',
+        followers: latest?.followers ?? null,
+        reach: ownSum('reach'), views: ownSum('views'), engagement: ownSum('engagement'),
+      };
+    });
+    const dailyMap = new Map<string, { reach: number; views: number }>();
+    for (const snap of snaps) {
+      const day = dailyMap.get(snap.snapshot_date) ?? { reach: 0, views: 0 };
+      day.reach += snap.reach ?? 0;
+      day.views += snap.views ?? 0;
+      dailyMap.set(snap.snapshot_date, day);
+    }
+    const daily = [...dailyMap.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, v]) => ({ date, ...v }));
     return {
       reach: sum('reach'), views: sum('views'), engagement: sum('engagement'),
-      followers, followersDelta, unavailable, posts, lastSync,
+      followers, followersDelta, unavailable, posts, lastSync, byAccount, daily,
     };
-  }, [status, scopedConnections, scopedIds, period]);
+  }, [status, scopedConnections, scopedIds, period, clients]);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const redirectExample = status?.redirectUri ?? `${origin}/api/metrics/meta/callback`;
@@ -275,8 +326,12 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {tab === 'dashboard' && (
-            <SelectControl value={period} onChange={setPeriod} options={PERIODS}
-              ariaLabel="Período das métricas" panelMinWidth={160} />
+            <>
+              <SelectControl value={network} onChange={setNetwork} options={NETWORKS}
+                ariaLabel="Rede das métricas" panelMinWidth={190} />
+              <SelectControl value={period} onChange={setPeriod} options={PERIODS}
+                ariaLabel="Período das métricas" panelMinWidth={160} />
+            </>
           )}
           <button type="button" className="button ghost" disabled={busy === 'sync' || !status?.connections.length}
             onClick={() => void sync()}>
@@ -410,7 +465,10 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
                             : ' · ainda não sincronizado'}
                         </div>
                         {conn.last_error && (
-                          <div className="hint" style={{ fontSize: 13, color: 'var(--amber)' }}>{conn.last_error}</div>
+                          <div className="hint" title={conn.last_error}
+                            style={{ fontSize: 13, color: 'var(--amber)' }}>
+                            {conn.last_error.split(' · ').map(summarizeUnavailable).join(' · ')}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -485,11 +543,75 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
                 ))}
               </div>
 
+              <article className="card">
+                <h2 style={{ marginTop: 0 }}>Por conta</h2>
+                <div style={{ display: 'grid', gap: 12,
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))' }}>
+                  {dashboard.byAccount.map(({ conn, clientName, followers, reach, views, engagement }) => (
+                    <div key={conn.id} style={{ border: '1px solid var(--border)', borderRadius: 16,
+                      padding: 14, minWidth: 0 }}>
+                      <div className="row" style={{ gap: 10, alignItems: 'center', minWidth: 0 }}>
+                        <Icon name={networkIcon(conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook')} size={22} />
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={{ overflowWrap: 'anywhere' }}>{conn.asset_name}</strong>
+                          <div className="hint" style={{ fontSize: 13 }}>
+                            {conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook'}
+                            {conn.asset_handle ? ` · ${conn.asset_handle}` : ''} · {clientName}
+                          </div>
+                          <div className="hint" style={{ fontSize: 12 }}>
+                            {conn.last_sync_at
+                              ? `sincronizado ${new Date(conn.last_sync_at).toLocaleString('pt-BR')}`
+                              : 'ainda não sincronizado'}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="hint" style={{ fontSize: 13, marginTop: 10, lineHeight: 1.7 }}>
+                        Seguidores: <strong>{followers === null ? '—' : num(followers)}</strong><br />
+                        Alcance: <strong>{reach === null ? '—' : num(reach)}</strong> ·
+                        Visualizações: <strong>{views === null ? '—' : num(views)}</strong> ·
+                        Engajamento: <strong>{engagement === null ? '—' : num(engagement)}</strong>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </article>
+
+              {dashboard.daily.length > 1 && (
+                <article className="card">
+                  <h2 style={{ marginTop: 0 }}>Alcance e visualizações por dia</h2>
+                  <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120,
+                    overflow: 'hidden' }} role="img"
+                    aria-label="Gráfico diário de alcance e visualizações no recorte">
+                    {dashboard.daily.map((day) => {
+                      const max = Math.max(1, ...dashboard.daily.map((d) => Math.max(d.reach, d.views)));
+                      return (
+                        <div key={day.date} title={`${day.date} · alcance ${num(day.reach)} · visualizações ${num(day.views)}`}
+                          style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-end',
+                            gap: 1, height: '100%' }}>
+                          <span style={{ flex: 1, minWidth: 0, borderRadius: '4px 4px 0 0',
+                            background: 'var(--violet, #6c5cff)',
+                            height: `${Math.max(2, (day.reach / max) * 100)}%` }} />
+                          <span style={{ flex: 1, minWidth: 0, borderRadius: '4px 4px 0 0',
+                            background: 'var(--amber, #f5a623)', opacity: 0.85,
+                            height: `${Math.max(2, (day.views / max) * 100)}%` }} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="hint" style={{ fontSize: 12, marginBottom: 0 }}>
+                    Roxo: alcance · Âmbar: visualizações · {dashboard.daily[0].date} a {dashboard.daily.at(-1)?.date}
+                  </p>
+                </article>
+              )}
+
               {dashboard.unavailable.length > 0 && (
                 <article className="card">
                   <h2 style={{ marginTop: 0 }}>O que a Meta não entregou</h2>
                   <ul style={{ lineHeight: 1.6, paddingLeft: 18, fontSize: 14, margin: 0 }}>
-                    {dashboard.unavailable.map((item) => <li key={item}>{item}</li>)}
+                    {[...new Set(dashboard.unavailable.map(summarizeUnavailable))].map((item) => (
+                      <li key={item} title={dashboard.unavailable.find(
+                        (raw) => summarizeUnavailable(raw) === item)}>{item}</li>
+                    ))}
                   </ul>
                 </article>
               )}
@@ -515,6 +637,12 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
                               {post.caption?.split('\n')[0] || post.media_type || 'Post'}
                             </div>
                             <div className="hint" style={{ fontSize: 13 }}>
+                              {(() => {
+                                const conn = scopedConnections.find((c) => c.id === post.connection_id);
+                                return conn
+                                  ? `${conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook'} · ${conn.asset_name} · `
+                                  : '';
+                              })()}
                               {post.published_at
                                 ? new Date(post.published_at).toLocaleDateString('pt-BR')
                                 : ''}

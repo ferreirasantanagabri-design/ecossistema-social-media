@@ -279,3 +279,110 @@ test('banner: erro guardado é lido uma vez só, sem duplicar', () => {
   // Remontagem/StrictMode: segunda leitura não repete o banner.
   assert.equal(takeMetaOAuthError(storage), '');
 });
+
+import {
+  filterMetaConnections,
+  parseInsightsTotal,
+  summarizeUnavailable,
+  syncFacebookPageAsset,
+  syncInstagramAsset,
+} from './metaMetrics.ts';
+
+test('parse total_value e resumo curto de unavailable', () => {
+  assert.deepEqual(
+    parseInsightsTotal({ data: [{ name: 'views', total_value: { value: 123 } }, { name: 'reach' }] }),
+    { views: 123 },
+  );
+  assert.equal(
+    summarizeUnavailable('views: A Meta recusou (#100) metric_type=total_value'),
+    'Visualizações: a Meta não entregou nesta conta',
+  );
+  assert.equal(
+    summarizeUnavailable('page_impressions: erro cru gigante'),
+    'Visualizações: a Meta não entregou nesta conta',
+  );
+});
+
+test('filtro dashboard: cliente em foco × rede', () => {
+  const conns = [
+    { id: '1', client_id: 'west', asset_type: 'instagram' },
+    { id: '2', client_id: 'west', asset_type: 'facebook_page' },
+    { id: '3', client_id: 'big', asset_type: 'instagram' },
+    { id: '4', client_id: null, asset_type: 'instagram' },
+  ];
+  assert.deepEqual(filterMetaConnections(conns, 'west', 'instagram').map((c) => c.id), ['1']);
+  assert.deepEqual(filterMetaConnections(conns, 'all', 'facebook_page').map((c) => c.id), ['2']);
+  assert.equal(filterMetaConnections(conns, 'all', 'all').length, 4);
+});
+
+test('sync Instagram v25: reach série + views/interações total_value por dia', async () => {
+  const calls = [];
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    calls.push(parsed);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-1') body = { followers_count: 100, follows_count: 10, media_count: 5 };
+    else if (path === 'ig-1/insights') {
+      const metric = parsed.searchParams.get('metric');
+      if (metric === 'reach') {
+        assert.equal(parsed.searchParams.get('metric_type'), 'time_series');
+        body = { data: [{ name: 'reach', values: [{ value: 50, end_time: '2026-12-28T07:00:00+0000' }] }] };
+      } else {
+        assert.equal(parsed.searchParams.get('metric_type'), 'total_value');
+        body = { data: [{ name: metric, total_value: { value: metric === 'views' ? 7 : 3 } }] };
+      }
+    } else if (path === 'ig-1/media') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-1', 'token', fetchFn, new Date('2026-12-28T12:00:00Z'));
+  assert.equal(result.followers, 100);
+  assert.equal(result.daily['2026-12-28'].reach, 50);
+  assert.equal(result.daily['2026-12-28'].views, 7);
+  assert.equal(result.daily['2026-12-28'].engagement, 3);
+  assert.equal(Object.keys(result.daily).length, 30);
+  assert.deepEqual(result.unavailable, []);
+  assert.equal(calls.filter((u) => u.searchParams.get('metric') === 'views').length, 30);
+});
+
+test('sync Página v25: métricas vigentes, sem page_impressions', async () => {
+  const metrics = [];
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'page-1') body = { followers_count: 200 };
+    else if (path === 'page-1/insights') {
+      const metric = parsed.searchParams.get('metric');
+      metrics.push(metric);
+      body = { data: [{ name: metric, values: [{ value: 11, end_time: '2026-12-28T07:00:00+0000' }] }] };
+    } else if (path === 'page-1/posts') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncFacebookPageAsset('page-1', 'token', fetchFn, new Date('2026-12-28T12:00:00Z'));
+  assert.deepEqual(metrics.sort(), ['page_media_view', 'page_post_engagements', 'page_total_media_view_unique']);
+  assert.equal(result.daily['2026-12-28'].reach, 11);
+  assert.equal(result.daily['2026-12-28'].views, 11);
+  assert.equal(result.daily['2026-12-28'].engagement, 11);
+  assert.deepEqual(result.unavailable, []);
+});
+
+test('métrica recusada vira unavailable curto, sem derrubar as outras', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    if (path === 'page-1') return { ok: true, status: 200, json: async () => ({ followers_count: 1 }) };
+    if (path === 'page-1/posts') return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    const metric = parsed.searchParams.get('metric');
+    if (metric === 'page_media_view') {
+      return { ok: false, status: 400, json: async () => ({ error: { message: 'valid insights metric', code: 100 } }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ data: [{ name: metric, values: [{ value: 2, end_time: '2026-12-28T07:00:00+0000' }] }] }) };
+  };
+  const result = await syncFacebookPageAsset('page-1', 'token', fetchFn, new Date('2026-12-28T12:00:00Z'));
+  assert.equal(result.daily['2026-12-28'].reach, 2);
+  assert.equal(result.unavailable.length, 1);
+  assert.ok(result.unavailable[0].startsWith('Visualizações: a Meta não entregou nesta conta'));
+});

@@ -473,7 +473,59 @@ interface InsightsResponse {
   data?: Array<{
     name: string;
     values?: Array<{ value?: number | Record<string, number>; end_time?: string }>;
+    total_value?: { value?: number };
   }>;
+}
+
+/** Rótulo curto em português de cada métrica, pra tela não despejar erro cru. */
+export const META_METRIC_LABELS: Record<string, string> = {
+  reach: 'Alcance',
+  views: 'Visualizações',
+  total_interactions: 'Interações',
+  profile_links_taps: 'Toques nos links do perfil',
+  follower_count: 'Novos seguidores',
+  page_total_media_view_unique: 'Alcance',
+  page_media_view: 'Visualizações',
+  page_views_total: 'Visualizações da Página',
+  page_post_engagements: 'Engajamento',
+  page_follows: 'Seguidores',
+  page_impressions_unique: 'Alcance',
+  page_impressions: 'Visualizações',
+  'posts recentes': 'Posts recentes',
+};
+
+/**
+ * Resume um item de unavailable (novo ou antigo, com erro cru da Meta)
+ * numa frase curta. O detalhe técnico continua no item original, que a
+ * tela mostra só no title/tooltip.
+ */
+export function summarizeUnavailable(item: string): string {
+  const clean = item.split(' — detalhe:')[0];
+  const metric = clean.split(':')[0]?.trim() ?? '';
+  const label = META_METRIC_LABELS[metric];
+  if (label) return `${label}: a Meta não entregou nesta conta`;
+  if (/não entregou nesta conta/.test(clean)) return clean;
+  return clean.length > 90 ? `${clean.slice(0, 90)}…` : clean;
+}
+
+/** Filtro do dashboard: Cliente em foco × rede, recortando tudo junto. */
+export function filterMetaConnections<T extends { client_id: string | null; asset_type: string }>(
+  connections: T[], focusClientId: string, network: string,
+): T[] {
+  return connections.filter((c) =>
+    (focusClientId === 'all' || c.client_id === focusClientId)
+    && (network === 'all' || c.asset_type === network));
+}
+
+/** Parse de metric_type=total_value: um número agregado por métrica. */
+export function parseInsightsTotal(body: InsightsResponse): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const metric of body.data ?? []) {
+    if (typeof metric.total_value?.value === 'number') {
+      out[metric.name] = metric.total_value.value;
+    }
+  }
+  return out;
 }
 
 export function parseInsightsSeries(body: InsightsResponse): Record<string, DailyPoint[]> {
@@ -532,25 +584,83 @@ async function insightsTolerant(
   until: number,
   fetchFn: FetchFn,
   unavailable: string[],
+  metricType?: 'time_series' | 'total_value',
 ): Promise<Record<string, DailyPoint[]>> {
   const merged: Record<string, DailyPoint[]> = {};
   // Uma métrica por chamada: se a Meta recusar uma (permissão/tipo de
-  // conta), as outras continuam — e a recusada entra em unavailable.
+  // conta), as outras continuam — e a recusada entra em unavailable
+  // resumida, com o detalhe técnico guardado depois do separador.
   for (const metric of metrics) {
     try {
-      const body = await graphGet<InsightsResponse>(path, {
+      const params: Record<string, string> = {
         metric,
         period: 'day',
         since: String(since),
         until: String(until),
         access_token: token,
-      }, fetchFn);
+      };
+      if (metricType) params.metric_type = metricType;
+      const body = await graphGet<InsightsResponse>(path, params, fetchFn);
       Object.assign(merged, parseInsightsSeries(body));
     } catch (err) {
-      unavailable.push(`${metric}: ${friendlyMetaError(err)}`);
+      unavailable.push(
+        `${summarizeUnavailable(`${metric}:`)} — detalhe: ${friendlyMetaError(err)}`,
+      );
     }
   }
   return merged;
+}
+
+/**
+ * Métricas do Instagram que só existem como total_value (views,
+ * total_interactions): um total por dia, janela de 1 dia por chamada,
+ * concorrência limitada. Dia recusado não derruba os outros; a métrica
+ * só entra em unavailable se nenhum dia vier.
+ */
+async function insightsTotalValueDaily(
+  path: string,
+  metric: string,
+  token: string,
+  days: number,
+  fetchFn: FetchFn,
+  unavailable: string[],
+  now: Date,
+): Promise<DailyPoint[]> {
+  const points: DailyPoint[] = [];
+  let lastError: unknown = null;
+  const jobs = Array.from({ length: days }, (_, i) => days - 1 - i);
+  const concurrency = 8;
+  for (let start = 0; start < jobs.length; start += concurrency) {
+    const batch = jobs.slice(start, start + concurrency);
+    const settled = await Promise.allSettled(batch.map(async (daysAgo) => {
+      const dayStart = new Date(now);
+      dayStart.setUTCHours(0, 0, 0, 0);
+      dayStart.setUTCDate(dayStart.getUTCDate() - daysAgo);
+      const since = Math.floor(dayStart.getTime() / 1000);
+      const body = await graphGet<InsightsResponse>(path, {
+        metric,
+        period: 'day',
+        metric_type: 'total_value',
+        since: String(since),
+        until: String(since + 24 * 3600),
+        access_token: token,
+      }, fetchFn);
+      const total = parseInsightsTotal(body)[metric];
+      return total === undefined
+        ? null
+        : { date: dayStart.toISOString().slice(0, 10), value: total };
+    }));
+    for (const result of settled) {
+      if (result.status === 'fulfilled' && result.value) points.push(result.value);
+      else if (result.status === 'rejected') lastError = result.reason;
+    }
+  }
+  if (points.length === 0 && lastError !== null) {
+    unavailable.push(
+      `${summarizeUnavailable(`${metric}:`)} — detalhe: ${friendlyMetaError(lastError)}`,
+    );
+  }
+  return points.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export async function syncInstagramAsset(
@@ -563,15 +673,24 @@ export async function syncInstagramAsset(
 
   const until = Math.floor(now.getTime() / 1000);
   const since = until - 30 * 24 * 3600;
+  // Graph v25: reach é série diária; views e total_interactions só
+  // existem com metric_type=total_value (um total por dia).
+  // profile_views/website_clicks foram aposentadas — o equivalente
+  // vigente é profile_links_taps, sem coluna própria no snapshot, então
+  // não é buscado pra não inventar onde guardar.
   const series = await insightsTolerant(
     `${assetId}/insights`,
-    ['reach', 'views', 'total_interactions'],
-    token, since, until, fetchFn, unavailable,
+    ['reach'],
+    token, since, until, fetchFn, unavailable, 'time_series',
   );
+  const [viewsDaily, interactionsDaily] = await Promise.all([
+    insightsTotalValueDaily(`${assetId}/insights`, 'views', token, 30, fetchFn, unavailable, now),
+    insightsTotalValueDaily(`${assetId}/insights`, 'total_interactions', token, 30, fetchFn, unavailable, now),
+  ]);
   const daily: AssetSyncResult['daily'] = {};
   mergeSeries(daily, series.reach, 'reach');
-  mergeSeries(daily, series.views, 'views');
-  mergeSeries(daily, series.total_interactions, 'engagement');
+  mergeSeries(daily, viewsDaily, 'views');
+  mergeSeries(daily, interactionsDaily, 'engagement');
 
   const posts: SyncedPost[] = [];
   try {
@@ -600,7 +719,7 @@ export async function syncInstagramAsset(
       });
     }
   } catch (err) {
-    unavailable.push(`posts recentes: ${friendlyMetaError(err)}`);
+    unavailable.push(`${summarizeUnavailable('posts recentes:')} — detalhe: ${friendlyMetaError(err)}`);
   }
 
   return {
@@ -617,19 +736,22 @@ export async function syncFacebookPageAsset(
   assetId: string, token: string, fetchFn: FetchFn = defaultFetch, now = new Date(),
 ): Promise<AssetSyncResult> {
   const unavailable: string[] = [];
-  const profile = await graphGet<{ followers_count?: number; fan_count?: number }>(
-    assetId, { fields: 'followers_count,fan_count', access_token: token }, fetchFn,
-  );
+  const profile = await graphGetWithFieldFallbacks<{
+    followers_count?: number; fan_count?: number;
+  }>(assetId, ['followers_count', 'fan_count'], token, fetchFn);
   const until = Math.floor(now.getTime() / 1000);
   const since = until - 30 * 24 * 3600;
+  // Graph v25: page_impressions/page_impressions_unique foram
+  // aposentadas; vigentes são page_media_view (visualizações) e
+  // page_total_media_view_unique (alcance). page_post_engagements segue.
   const series = await insightsTolerant(
     `${assetId}/insights`,
-    ['page_impressions_unique', 'page_impressions', 'page_post_engagements'],
+    ['page_total_media_view_unique', 'page_media_view', 'page_post_engagements'],
     token, since, until, fetchFn, unavailable,
   );
   const daily: AssetSyncResult['daily'] = {};
-  mergeSeries(daily, series.page_impressions_unique, 'reach');
-  mergeSeries(daily, series.page_impressions, 'views');
+  mergeSeries(daily, series.page_total_media_view_unique, 'reach');
+  mergeSeries(daily, series.page_media_view, 'views');
   mergeSeries(daily, series.page_post_engagements, 'engagement');
 
   const posts: SyncedPost[] = [];
@@ -661,7 +783,7 @@ export async function syncFacebookPageAsset(
       });
     }
   } catch (err) {
-    unavailable.push(`posts recentes: ${friendlyMetaError(err)}`);
+    unavailable.push(`${summarizeUnavailable('posts recentes:')} — detalhe: ${friendlyMetaError(err)}`);
   }
 
   return {
