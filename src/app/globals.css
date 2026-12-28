@@ -4349,3 +4349,21 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .week-col .kanban-card{padding:10px}
   .week-col .kanban-client-row .kanban-client{font-size:12.5px}
 }
+
+/* Chip mensal com formato (Gabriel, 28/12): logo + redes + formato
+   + horário. Fonte do formato encolhe conforme o comprimento
+   (Post > Carrossel > Mini-carrossel) e o chip quebra em linhas
+   quando aperta — formato nunca encosta, corta ou sobrepõe. */
+.cal-post.cal-chip{flex-wrap:wrap;row-gap:2px}
+.cal-chip-nets{flex:none}
+.cal-chip-format{flex:1 1 30px;min-width:0;font-size:11px;font-weight:700;
+  line-height:1.2;overflow-wrap:break-word}
+.cal-chip-format.mid{font-size:10px;letter-spacing:-.2px}
+.cal-chip-format.long{font-size:9px;letter-spacing:-.3px}
+.cal-chip-time{font-size:11px}
+@media(max-width:767px){
+  .cal-chip-format{flex:1 1 100%;order:4;font-size:8.5px}
+  .cal-chip-format.mid{font-size:8px}
+  .cal-chip-format.long{font-size:7.5px}
+  .cal-chip-time{order:3}
+}

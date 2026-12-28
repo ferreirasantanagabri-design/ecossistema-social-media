@@ -4012,7 +4012,7 @@ export default function GestorPage() {
                                 return (
                                   <button key={post.id} type="button" className="cal-post cal-chip"
                                     title={`${post.title} — ${client?.name ?? ''} · ${networkLabel(post.network)} · ${post.format} — ${post.status}`}
-                                    aria-label={`${post.title}, ${client?.name ?? ''}, ${networkLabel(post.network)}, às ${new Date(post.scheduled_at as string).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
+                                    aria-label={`${post.title}, ${client?.name ?? ''}, ${networkLabel(post.network)}, ${post.format}, às ${new Date(post.scheduled_at as string).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
                                     style={{ background: client?.color ?? '#11114e' }}
                                     onClick={(e) => { e.stopPropagation(); setPostModal({ post }); }}>
                                     <span className="cal-chip-logo" aria-hidden="true">
@@ -4024,6 +4024,9 @@ export default function GestorPage() {
                                       {parseNetworks(post.network).map((n) => (
                                         <Icon key={n} name={networkIcon(n)} size={13} />
                                       ))}
+                                    </span>
+                                    <span className={`cal-chip-format${post.format.length > 9 ? ' long' : post.format.length > 6 ? ' mid' : ''}`}>
+                                      {post.format}
                                     </span>
                                     <span className="cal-chip-time">
                                       {new Date(post.scheduled_at as string).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
