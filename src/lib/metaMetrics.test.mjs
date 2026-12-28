@@ -328,6 +328,13 @@ test('sync Instagram v25: reach série + views/interações total_value por dia'
       if (metric === 'reach') {
         assert.equal(parsed.searchParams.get('metric_type'), 'time_series');
         body = { data: [{ name: 'reach', values: [{ value: 50, end_time: '2026-12-28T07:00:00+0000' }] }] };
+      } else if (metric === 'follower_count') {
+        assert.equal(parsed.searchParams.get('metric_type'), 'time_series');
+        body = { data: [{ name: 'follower_count', values: [
+          { value: 4, end_time: '2026-12-26T07:00:00+0000' },
+          { value: 6, end_time: '2026-12-27T07:00:00+0000' },
+          { value: 10, end_time: '2026-12-28T07:00:00+0000' },
+        ] }] };
       } else {
         assert.equal(parsed.searchParams.get('metric_type'), 'total_value');
         body = { data: [{ name: metric, total_value: { value: metric === 'views' ? 7 : 3 } }] };
@@ -341,6 +348,10 @@ test('sync Instagram v25: reach série + views/interações total_value por dia'
   assert.equal(result.daily['2026-12-28'].reach, 50);
   assert.equal(result.daily['2026-12-28'].views, 7);
   assert.equal(result.daily['2026-12-28'].engagement, 3);
+  // Histórico reconstruído: total atual 100 menos os novos depois do dia.
+  assert.equal(result.daily['2026-12-28'].followers, 100);
+  assert.equal(result.daily['2026-12-27'].followers, 90);
+  assert.equal(result.daily['2026-12-26'].followers, 84);
   assert.equal(Object.keys(result.daily).length, 30);
   assert.deepEqual(result.unavailable, []);
   assert.equal(calls.filter((u) => u.searchParams.get('metric') === 'views').length, 30);
@@ -362,10 +373,11 @@ test('sync Página v25: métricas vigentes, sem page_impressions', async () => {
     return { ok: true, status: 200, json: async () => body };
   };
   const result = await syncFacebookPageAsset('page-1', 'token', fetchFn, new Date('2026-12-28T12:00:00Z'));
-  assert.deepEqual(metrics.sort(), ['page_media_view', 'page_post_engagements', 'page_total_media_view_unique']);
+  assert.deepEqual(metrics.sort(), ['page_follows', 'page_media_view', 'page_post_engagements', 'page_total_media_view_unique']);
   assert.equal(result.daily['2026-12-28'].reach, 11);
   assert.equal(result.daily['2026-12-28'].views, 11);
   assert.equal(result.daily['2026-12-28'].engagement, 11);
+  assert.equal(result.daily['2026-12-28'].followers, 11); // série page_follows
   assert.deepEqual(result.unavailable, []);
 });
 
@@ -576,4 +588,79 @@ test('período: dia futuro não seleciona e fim clampado em hoje', () => {
     { start: today, end: today });
   assert.deepEqual(clampRangeToToday({ start: '2026-12-20', end: '2026-12-10' }, today),
     { start: '2026-12-10', end: '2026-12-20' });
+});
+
+/* ---- Gráficos com dados concretos (Gabriel, 2026-12-28) ---- */
+import { reconstructFollowersHistory } from './metaMetrics.ts';
+import { summarizeSeries } from './metricsDashboard.ts';
+
+test('histórico de seguidores: reconstrução a partir dos novos por dia', () => {
+  assert.deepEqual(reconstructFollowersHistory(null, [{ date: '2026-12-28', value: 5 }]), []);
+  assert.deepEqual(reconstructFollowersHistory(2164, []), []);
+  assert.deepEqual(
+    reconstructFollowersHistory(2164, [
+      { date: '2026-12-27', value: 3 },
+      { date: '2026-12-26', value: 2 },
+      { date: '2026-12-28', value: 4 },
+    ]),
+    [
+      { date: '2026-12-26', value: 2157 },
+      { date: '2026-12-27', value: 2160 },
+      { date: '2026-12-28', value: 2164 },
+    ],
+  );
+});
+
+test('sync Página: page_follows recusada cai pra page_fans sem unavailable', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    if (path === 'page-1') return { ok: true, status: 200, json: async () => ({ followers_count: 500 }) };
+    if (path === 'page-1/posts') return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    const metric = parsed.searchParams.get('metric');
+    if (metric === 'page_follows') {
+      return { ok: false, status: 400, json: async () => ({ error: { message: 'valid insights metric', code: 100 } }) };
+    }
+    const value = metric === 'page_fans' ? 480 : 2;
+    return { ok: true, status: 200, json: async () => ({ data: [{ name: metric, values: [{ value, end_time: '2026-12-27T07:00:00+0000' }] }] }) };
+  };
+  const result = await syncFacebookPageAsset('page-1', 'token', fetchFn, new Date('2026-12-28T12:00:00Z'));
+  assert.equal(result.daily['2026-12-27'].followers, 480);
+  assert.deepEqual(result.unavailable, []);
+});
+
+test('resumos concretos: total, média/dia e pico com data', () => {
+  const daily = [
+    { date: '2026-12-26', reach: 100, views: null, engagement: 0, followers: 2157 },
+    { date: '2026-12-27', reach: null, views: 50, engagement: 30, followers: 2160 },
+    { date: '2026-12-28', reach: 300, views: 150, engagement: 10, followers: 2164 },
+  ];
+  assert.deepEqual(summarizeSeries(daily, 'reach'), {
+    total: 400, avgPerDay: 200, peak: 300, peakDate: '2026-12-28', readingDays: 2,
+  });
+  assert.deepEqual(summarizeSeries(daily, 'engagement'), {
+    total: 40, avgPerDay: 40 / 3, peak: 30, peakDate: '2026-12-27', readingDays: 3,
+  });
+  const d = computeDashboard({
+    connections: dashConns, snapshots: dashSnaps, posts: dashPosts,
+    focusClientId: 'cli-1', network: 'all', days: 7, now: dashNow,
+  });
+  assert.equal(d.summaries.reach.total, 300);
+  assert.equal(d.summaries.engagement.peak, 30);
+  assert.equal(d.summaries.followers.readings, 2); // 22 e 28/12
+  assert.equal(d.summaries.followers.start, 1020);
+  assert.equal(d.summaries.followers.end, 1100);
+  assert.equal(d.summaries.followers.delta, 90);
+});
+
+test('seguidores com 1 leitura só: resumo marca readings=1 (sem gráfico vazio)', () => {
+  const snaps = [snap('ig-1', '2026-12-28', { followers: 2164, engagement: 12 })];
+  const d = computeDashboard({
+    connections: [dashConns[0]], snapshots: snaps, posts: [],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  assert.equal(d.summaries.followers.readings, 1);
+  assert.equal(d.summaries.followers.end, 2164);
+  assert.equal(d.summaries.followers.delta, null);
+  assert.equal(d.summaries.engagement.total, 12);
 });

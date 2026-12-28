@@ -57,23 +57,40 @@ export async function POST(request: Request) {
         ? await syncInstagramAsset(conn.asset_id, token)
         : await syncFacebookPageAsset(conn.asset_id, token);
 
-      // Snapshot de hoje carrega seguidores/seguidos/posts; dias anteriores
-      // só as métricas diárias que a API entregou.
+      // Snapshot de hoje carrega seguidores/seguidos/posts atuais; dias
+      // anteriores recebem as métricas diárias e o histórico de
+      // seguidores que a API entregou. Leitura já gravada nunca é
+      // apagada por um sync novo: campo que a Meta não entregou desta
+      // vez preserva o valor anterior daquele dia.
       const dates = new Set<string>([...Object.keys(synced.daily), today]);
+      const { data: existingSnaps } = await auth.supabase.from('metrics_snapshots')
+        .select('snapshot_date, followers, following, posts_count, reach, views, engagement, unavailable')
+        .eq('connection_id', conn.id)
+        .in('snapshot_date', [...dates]);
+      const existingByDate = new Map(
+        (existingSnaps ?? []).map((row) => [row.snapshot_date as string, row]),
+      );
       for (const date of dates) {
         const day = synced.daily[date] ?? {};
+        const prev = existingByDate.get(date);
         const { error: snapError } = await auth.supabase.from('metrics_snapshots').upsert({
           owner_id: auth.userId,
           connection_id: conn.id,
           client_id: conn.client_id,
           snapshot_date: date,
-          followers: date === today ? synced.followers : null,
-          following: date === today ? synced.following : null,
-          posts_count: date === today ? synced.postsCount : null,
-          reach: day.reach ?? null,
-          views: day.views ?? null,
-          engagement: day.engagement ?? null,
-          unavailable: date === today ? synced.unavailable : [],
+          followers: date === today
+            ? (synced.followers ?? prev?.followers ?? null)
+            : (day.followers ?? prev?.followers ?? null),
+          following: date === today
+            ? (synced.following ?? prev?.following ?? null)
+            : (prev?.following ?? null),
+          posts_count: date === today
+            ? (synced.postsCount ?? prev?.posts_count ?? null)
+            : (prev?.posts_count ?? null),
+          reach: day.reach ?? prev?.reach ?? null,
+          views: day.views ?? prev?.views ?? null,
+          engagement: day.engagement ?? prev?.engagement ?? null,
+          unavailable: date === today ? synced.unavailable : (prev?.unavailable ?? []),
           captured_at: new Date().toISOString(),
         }, { onConflict: 'connection_id,snapshot_date' });
         if (snapError && isMissingMetricsTable(snapError)) {

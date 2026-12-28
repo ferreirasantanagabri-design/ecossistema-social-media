@@ -4547,12 +4547,46 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .md-chart-empty{border:1.5px dashed var(--border);border-radius:18px;padding:28px 18px;
   text-align:center;color:var(--dim);font-size:14px;background:var(--surface2)}
 .md-chart-foot{font-size:12px;margin:8px 0 0}
-.md-bars{display:flex;align-items:flex-end;gap:2px;height:190px;padding-top:22px;min-width:0}
+.md-bars-wrap{display:flex;gap:8px;min-width:0}
+.md-bars-axis{flex:none;display:flex;flex-direction:column;justify-content:space-between;
+  height:190px;padding:22px 0 0;text-align:right;font-size:11.5px;font-weight:700;
+  color:var(--dim);min-width:30px}
+.md-bars-main{flex:1;min-width:0}
+.md-bars{position:relative;display:flex;align-items:flex-end;gap:2px;height:190px;
+  padding-top:22px;min-width:0}
+.md-bars-grid{position:absolute;left:0;right:0;border-top:1px dashed var(--border);
+  pointer-events:none}
+.md-bars-x{display:flex;gap:2px;margin-top:5px}
+.md-bars-x span{flex:1;min-width:0;text-align:center;font-size:11px;font-weight:700;
+  color:var(--dim);white-space:nowrap;overflow:visible}
+.md-bars-tooltip{top:0}
 .md-bar-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;
   justify-content:flex-end;align-items:stretch;position:relative}
 .md-bar{display:block;border-radius:5px 5px 2px 2px;transition:opacity .15s ease;min-height:0}
-.md-bar-value{position:absolute;top:-4px;left:50%;transform:translate(-50%,-100%);
-  font-size:11.5px;font-weight:800;white-space:nowrap;color:var(--text)}
+.md-bar-value{position:absolute;left:50%;transform:translateX(-50%);z-index:2;
+  font-size:10.5px;font-weight:800;white-space:nowrap;color:var(--dim);
+  pointer-events:none}
+.md-bar-value.peak{font-size:12.5px;color:var(--text)}
+
+/* Resumos concretos nos cards de gráfico (Gabriel, 2026-12-28) */
+.md-summary{display:grid;gap:8px;margin-bottom:12px}
+.md-summary-item{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;
+  background:var(--surface2);border-radius:14px;padding:9px 13px;min-width:0}
+.md-summary-item small{display:inline-flex;align-items:center;gap:6px;flex:none;
+  text-transform:uppercase;letter-spacing:.07em;font-size:10.5px;font-weight:800;
+  color:var(--dim)}
+.md-summary-item small i{width:9px;height:9px;border-radius:3px}
+.md-summary-item span{font-size:13.5px;color:var(--dim);min-width:0}
+.md-summary-item strong{color:var(--text);font-weight:800}
+.md-summary-item strong.up{color:var(--green)}
+.md-summary-item strong.down{color:var(--red)}
+.md-followers-single{display:grid;gap:6px;place-items:center;text-align:center;
+  border:1.5px dashed var(--border);border-radius:18px;padding:30px 18px;
+  background:var(--surface2)}
+.md-followers-single strong{font-size:42px;font-weight:800;letter-spacing:-.02em;
+  line-height:1;color:var(--text)}
+.md-followers-single span{font-size:13.5px;color:var(--dim);line-height:1.55;
+  max-width:380px}
 .md-accounts{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){.md-accounts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .md-account{text-align:left;border:1px solid var(--border);border-radius:20px;padding:16px;min-width:0;
@@ -4561,7 +4595,9 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .md-account-head{display:flex;gap:12px;align-items:center;min-width:0}
 .md-avatar{position:relative;flex:none;width:52px;height:52px;border-radius:16px;
   display:grid;place-items:center;color:#fff;font-weight:800;font-size:17px;overflow:visible}
-.md-avatar .client-logo{width:100%;height:100%}
+.md-avatar.has-logo{background:transparent}
+.md-avatar .client-logo{position:absolute;inset:0;width:100%;height:100%}
+.md-avatar .client-logo-frame{border-radius:16px}
 .md-avatar-net{position:absolute;right:-6px;bottom:-6px;width:22px;height:22px;border-radius:50%;
   background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;
   color:var(--text);font-style:normal}
@@ -4612,6 +4648,11 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .md-kpi{padding:13px}
   .md-kpi strong{font-size:24px}
   .md-bars{height:150px}
+  .md-bars-axis{height:150px;min-width:24px;font-size:10.5px}
+  .md-bar-value{font-size:9.5px}
+  .md-bar-value.peak{font-size:11.5px}
+  .md-summary-item span{font-size:12.5px}
+  .md-followers-single strong{font-size:34px}
   .md-rank-item{padding:8px;gap:9px}
   .md-rank-thumb{width:46px;height:46px}
   .md-tooltip{min-width:118px}

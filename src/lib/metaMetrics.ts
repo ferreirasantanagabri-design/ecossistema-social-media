@@ -483,7 +483,8 @@ export const META_METRIC_LABELS: Record<string, string> = {
   views: 'Visualizações',
   total_interactions: 'Interações',
   profile_links_taps: 'Toques nos links do perfil',
-  follower_count: 'Novos seguidores',
+  follower_count: 'Histórico de seguidores',
+  page_fans: 'Seguidores',
   page_total_media_view_unique: 'Alcance',
   page_media_view: 'Visualizações',
   page_views_total: 'Visualizações da Página',
@@ -548,7 +549,7 @@ export interface AssetSyncResult {
   following: number | null;
   postsCount: number | null;
   /** date -> métricas do dia (só o que a API entregou). */
-  daily: Record<string, { reach?: number; views?: number; engagement?: number }>;
+  daily: Record<string, { reach?: number; views?: number; engagement?: number; followers?: number }>;
   posts: SyncedPost[];
   /** Métricas que a API não entregou, com o motivo honesto. */
   unavailable: string[];
@@ -569,7 +570,7 @@ export interface SyncedPost {
 function mergeSeries(
   daily: AssetSyncResult['daily'],
   series: DailyPoint[] | undefined,
-  field: 'reach' | 'views' | 'engagement',
+  field: 'reach' | 'views' | 'engagement' | 'followers',
 ) {
   for (const point of series ?? []) {
     daily[point.date] = { ...daily[point.date], [field]: point.value };
@@ -663,6 +664,62 @@ async function insightsTotalValueDaily(
   return points.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+
+/**
+ * Tenta as métricas em ordem e fica com a primeira série entregue —
+ * pra nomes que mudaram entre versões da Graph (page_follows/page_fans)
+ * sem poluir unavailable com a tentativa que falhou. Só entra em
+ * unavailable se nenhuma entregar.
+ */
+async function insightsFirstOf(
+  path: string,
+  metrics: string[],
+  token: string,
+  since: number,
+  until: number,
+  fetchFn: FetchFn,
+  unavailable: string[],
+): Promise<DailyPoint[]> {
+  let lastError: unknown = null;
+  for (const metric of metrics) {
+    try {
+      const body = await graphGet<InsightsResponse>(path, {
+        metric, period: 'day',
+        since: String(since), until: String(until),
+        access_token: token,
+      }, fetchFn);
+      const points = parseInsightsSeries(body)[metric] ?? [];
+      if (points.length) return points;
+    } catch (err) { lastError = err; }
+  }
+  if (lastError !== null) {
+    unavailable.push(
+      `${summarizeUnavailable(`${metrics[0]}:`)} — detalhe: ${friendlyMetaError(lastError)}`,
+    );
+  }
+  return [];
+}
+
+/**
+ * Reconstrói o total de seguidores de cada dia a partir da série
+ * follower_count (novos seguidores por dia, últimos 30 dias) e do
+ * total atual do perfil: total(dia) = total atual − novos depois
+ * daquele dia. Só números entregues pela Meta, sem inventar.
+ */
+export function reconstructFollowersHistory(
+  currentTotal: number | null, newPerDay: DailyPoint[] | undefined,
+): DailyPoint[] {
+  if (currentTotal === null || !newPerDay?.length) return [];
+  const sorted = [...newPerDay].sort((a, b) => a.date.localeCompare(b.date));
+  let after = 0;
+  const out: DailyPoint[] = [];
+  for (let i = sorted.length - 1; i >= 0; i -= 1) {
+    out.unshift({ date: sorted[i].date, value: Math.max(0, currentTotal - after) });
+    after += sorted[i].value;
+  }
+  return out;
+}
+
 export async function syncInstagramAsset(
   assetId: string, token: string, fetchFn: FetchFn = defaultFetch, now = new Date(),
 ): Promise<AssetSyncResult> {
@@ -680,7 +737,7 @@ export async function syncInstagramAsset(
   // não é buscado pra não inventar onde guardar.
   const series = await insightsTolerant(
     `${assetId}/insights`,
-    ['reach'],
+    ['reach', 'follower_count'],
     token, since, until, fetchFn, unavailable, 'time_series',
   );
   const [viewsDaily, interactionsDaily] = await Promise.all([
@@ -691,6 +748,13 @@ export async function syncInstagramAsset(
   mergeSeries(daily, series.reach, 'reach');
   mergeSeries(daily, viewsDaily, 'views');
   mergeSeries(daily, interactionsDaily, 'engagement');
+  // Histórico de seguidores: follower_count traz os novos por dia;
+  // o total de cada dia é reconstruído a partir do total atual.
+  mergeSeries(
+    daily,
+    reconstructFollowersHistory(profile.followers_count ?? null, series.follower_count),
+    'followers',
+  );
 
   const posts: SyncedPost[] = [];
   try {
@@ -753,6 +817,13 @@ export async function syncFacebookPageAsset(
   mergeSeries(daily, series.page_total_media_view_unique, 'reach');
   mergeSeries(daily, series.page_media_view, 'views');
   mergeSeries(daily, series.page_post_engagements, 'engagement');
+  // Histórico de seguidores da Página (total por dia, nome vigente
+  // page_follows; page_fans nas contas/versões antigas).
+  const followersHistory = await insightsFirstOf(
+    `${assetId}/insights`, ['page_follows', 'page_fans'],
+    token, since, until, fetchFn, unavailable,
+  );
+  mergeSeries(daily, followersHistory, 'followers');
 
   const posts: SyncedPost[] = [];
   try {

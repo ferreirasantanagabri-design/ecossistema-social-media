@@ -75,6 +75,30 @@ export interface RankedPost extends DashPost {
   score: number | null;
 }
 
+/** Resumo concreto de uma série diária, só com dias que têm leitura. */
+export interface SeriesSummary {
+  total: number | null;
+  /** Média por dia com leitura entregue. */
+  avgPerDay: number | null;
+  peak: number | null;
+  peakDate: string | null;
+  /** Dias do recorte com leitura (null não conta). */
+  readingDays: number;
+}
+
+export interface FollowersSummary {
+  /** Total no início do recorte (primeira leitura conhecida). */
+  start: number | null;
+  /** Total no fim do recorte (última leitura conhecida). */
+  end: number | null;
+  /** Variação líquida no recorte; null sem base real. */
+  delta: number | null;
+  /** Dias distintos com leitura de seguidores no recorte. */
+  readings: number;
+  firstDate: string | null;
+  lastDate: string | null;
+}
+
 export interface DashboardData {
   scoped: DashConnection[];
   range: { start: string; end: string; prevStart: string; prevEnd: string; days: number };
@@ -89,6 +113,12 @@ export interface DashboardData {
   ranking: RankedPost[];
   unavailable: string[];
   lastSync: string | null;
+  summaries: {
+    reach: SeriesSummary;
+    views: SeriesSummary;
+    engagement: SeriesSummary;
+    followers: FollowersSummary;
+  };
 }
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -137,6 +167,31 @@ function followersDelta(
     return last.value - inRange[0].value;
   }
   return null;
+}
+
+
+/** Total/média/pico de uma série diária, ignorando dia sem leitura. */
+export function summarizeSeries(
+  daily: DayPoint[], field: MetricField,
+): SeriesSummary {
+  let total: number | null = null;
+  let peak: number | null = null;
+  let peakDate: string | null = null;
+  let readingDays = 0;
+  for (const day of daily) {
+    const value = day[field];
+    if (value === null) continue;
+    readingDays += 1;
+    total = (total ?? 0) + value;
+    if (peak === null || value > peak) { peak = value; peakDate = day.date; }
+  }
+  return {
+    total,
+    avgPerDay: total !== null && readingDays > 0 ? total / readingDays : null,
+    peak,
+    peakDate,
+    readingDays,
+  };
 }
 
 export function computeDashboard(input: {
@@ -300,6 +355,22 @@ export function computeDashboard(input: {
       || (b.published_at ?? '').localeCompare(a.published_at ?? ''))
     .slice(0, 10);
 
+  // Resumo de seguidores: início/fim/variação escritos no card e nº de
+  // dias com leitura real no recorte (1 leitura = sem gráfico vazio).
+  const followerReadingDates = [...new Set(
+    current.filter((snap) => snap.followers !== null).map((snap) => snap.snapshot_date),
+  )].sort();
+  const dailyFollowers = daily.filter((d) => d.followers !== null);
+  const followersSummary: FollowersSummary = {
+    start: dailyFollowers.length ? dailyFollowers[0].followers : null,
+    end: dailyFollowers.length
+      ? dailyFollowers[dailyFollowers.length - 1].followers : null,
+    delta: followers.deltaAbs,
+    readings: followerReadingDates.length,
+    firstDate: followerReadingDates[0] ?? null,
+    lastDate: followerReadingDates[followerReadingDates.length - 1] ?? null,
+  };
+
   const lastSync = scoped
     .map((c) => c.last_sync_at).filter((v): v is string => Boolean(v))
     .sort().reverse()[0] ?? null;
@@ -318,5 +389,11 @@ export function computeDashboard(input: {
     ranking,
     unavailable: [...new Set(current.flatMap((s) => s.unavailable ?? []))],
     lastSync,
+    summaries: {
+      reach: summarizeSeries(daily, 'reach'),
+      views: summarizeSeries(daily, 'views'),
+      engagement: summarizeSeries(daily, 'engagement'),
+      followers: followersSummary,
+    },
   };
 }

@@ -14,7 +14,7 @@ import ClientLogo from '@/components/ClientLogo';
 import { networkIcon } from '@/lib/networks';
 import { parseClientMeta, type Client } from '@/types/domain';
 import type {
-  DashboardData, DayPoint, KpiValue,
+  DashboardData, DayPoint, KpiValue, SeriesSummary,
 } from '@/lib/metricsDashboard';
 
 const num = (v: number) => new Intl.NumberFormat('pt-BR').format(Math.round(v));
@@ -97,7 +97,11 @@ function LineChart({ days, series, height = 220, area = true }: {
   const yMax = yMin + Math.max(1, (maxRaw - yMin) * 1.12);
   const x = (i: number) => pad.l + (days.length <= 1 ? innerW / 2 : (i / (days.length - 1)) * innerW);
   const y = (v: number) => pad.t + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => yMin + (yMax - yMin) * f);
+  // Ticks inteiros e únicos: eixo nunca repete rótulo (ex.: 2.164/2.164).
+  const tickValues = [0, 0.25, 0.5, 0.75, 1]
+    .map((f) => Math.round(yMin + (yMax - yMin) * f));
+  const ticks = [...new Set(tickValues)]
+    .filter((tick, i, arr) => i === 0 || tick > arr[i - 1]);
   const labelEvery = Math.max(1, Math.ceil(days.length / 7));
 
   const segments = (values: Array<number | null>) => {
@@ -213,7 +217,7 @@ function LineChart({ days, series, height = 220, area = true }: {
   );
 }
 
-/** Barras diárias (engajamento) com tooltip nativo e destaque no hover. */
+/** Barras diárias com eixo Y, valor nas barras e tooltip completo. */
 function BarChart({ days, values, color }: {
   days: string[]; values: Array<number | null>; color: string;
 }) {
@@ -223,22 +227,60 @@ function BarChart({ days, values, color }: {
   if (!hasData) {
     return <div className="md-chart-empty">Sem engajamento entregue neste recorte.</div>;
   }
+  const peakIndex = values.indexOf(Math.max(...values.map((v) => v ?? -1)));
+  const yTicks = [...new Set([max, Math.round(max / 2), 0])];
+  const labelEvery = Math.max(1, Math.ceil(days.length / 6));
   return (
-    <div className="md-bars" role="img" aria-label="Engajamento por dia">
-      {values.map((value, i) => (
-        <div key={days[i]} className="md-bar-col"
-          onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}
-          title={`${fullDay(days[i])} · engajamento ${value === null ? '—' : num(value)}`}>
-          {hover === i && value !== null && (
-            <span className="md-bar-value">{compact(value)}</span>
+    <div className="md-bars-wrap">
+      <div className="md-bars-axis" aria-hidden="true">
+        {yTicks.map((tick) => <span key={tick}>{compact(tick)}</span>)}
+      </div>
+      <div className="md-bars-main">
+        <div className="md-bars" role="img" aria-label="Engajamento por dia">
+          {yTicks.slice(0, -1).map((tick) => (
+            <span key={tick} className="md-bars-grid"
+              style={{ bottom: `${(tick / max) * 100}%` }} />
+          ))}
+          {values.map((value, i) => {
+            const showValue = value !== null && value > 0
+              && (i === peakIndex || value >= max * 0.18 || days.length <= 14);
+            return (
+              <div key={days[i]} className="md-bar-col"
+                onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}
+                title={`${fullDay(days[i])} · engajamento ${value === null ? '— não veio da Meta' : num(value)}`}>
+                {showValue && (
+                  <span className={`md-bar-value${i === peakIndex ? ' peak' : ''}`}
+                    style={{ bottom: `calc(${Math.max(2, ((value as number) / max) * 100)}% + 3px)` }}>
+                    {compact(value as number)}
+                  </span>
+                )}
+                <span className="md-bar" style={{
+                  height: `${value === null ? 0 : Math.max(2, (value / max) * 100)}%`,
+                  background: color,
+                  opacity: hover === null || hover === i ? 1 : 0.45,
+                }} />
+              </div>
+            );
+          })}
+          {hover !== null && (
+            <div className="md-tooltip md-bars-tooltip"
+              style={{ left: `${Math.min(84, Math.max(8, ((hover + 0.5) / days.length) * 100))}%` }}>
+              <strong>{fullDay(days[hover])}</strong>
+              <span>
+                <i style={{ background: color }} /> Engajamento:{' '}
+                {values[hover] === null ? '— não veio da Meta' : num(values[hover] as number)}
+              </span>
+            </div>
           )}
-          <span className="md-bar" style={{
-            height: `${value === null ? 0 : Math.max(2, (value / max) * 100)}%`,
-            background: color,
-            opacity: hover === null || hover === i ? 1 : 0.45,
-          }} />
         </div>
-      ))}
+        <div className="md-bars-x" aria-hidden="true">
+          {days.map((day, i) => (
+            <span key={day}>
+              {(i % labelEvery === 0 || i === days.length - 1) ? dayLabel(day) : ''}
+            </span>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -266,6 +308,33 @@ function Sparkline({ values, color }: { values: Array<number | null>; color: str
         strokeLinecap="round" strokeLinejoin="round" />
       <circle cx={x(last[0])} cy={y(last[1])} r="3" fill={color} />
     </svg>
+  );
+}
+
+
+/** Resumo concreto escrito no card: total, média/dia e pico com data. */
+function SummaryStrip({ items }: {
+  items: Array<{ label: string; color: string; summary: SeriesSummary }>;
+}) {
+  const visible = items.filter(({ summary }) => summary.total !== null);
+  if (!visible.length) return null;
+  return (
+    <div className="md-summary">
+      {visible.map(({ label, color, summary }) => (
+        <div key={label} className="md-summary-item">
+          <small><i style={{ background: color }} />{label}</small>
+          <span>
+            <strong>{num(summary.total as number)}</strong> no período
+            {summary.avgPerDay !== null && (
+              <> · média <strong>{num(summary.avgPerDay)}</strong>/dia</>
+            )}
+            {summary.peak !== null && summary.peakDate && (
+              <> · pico <strong>{num(summary.peak)}</strong> em {dayLabel(summary.peakDate)}</>
+            )}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -317,13 +386,6 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
               <span className="md-head-sep">·</span>{networkLabel}
               <span className="md-head-sep">·</span>{periodLabel}
             </h2>
-            <p className="hint" style={{ margin: '2px 0 0', fontSize: 13 }}>
-              {dayLabel(data.range.start)} a {dayLabel(data.range.end)} ·{' '}
-              {data.lastSync
-                ? `última sincronização ${new Date(data.lastSync).toLocaleString('pt-BR')}`
-                : 'ainda não sincronizado'}
-              {' '}· automática ao abrir e a cada 15 min com a tela aberta
-            </p>
           </div>
         </div>
         <div className="md-head-accounts">
@@ -363,6 +425,10 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
               <span><i style={{ background: VIEWS_COLOR }} />Visualizações</span>
             </div>
           </div>
+          <SummaryStrip items={[
+            { label: 'Alcance', color: REACH_COLOR, summary: data.summaries.reach },
+            { label: 'Visualizações', color: VIEWS_COLOR, summary: data.summaries.views },
+          ]} />
           <LineChart days={days} series={[
             { label: 'Alcance', color: REACH_COLOR, values: data.daily.map((d) => d.reach) },
             { label: 'Visualizações', color: VIEWS_COLOR, values: data.daily.map((d) => d.views) },
@@ -376,9 +442,51 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
               <span><i style={{ background: FOLLOWERS_COLOR }} />Total no recorte</span>
             </div>
           </div>
-          <LineChart days={days} height={190} series={[
-            { label: 'Seguidores', color: FOLLOWERS_COLOR, values: data.daily.map((d) => d.followers) },
-          ]} />
+          {data.summaries.followers.readings <= 1 ? (
+            <div className="md-followers-single">
+              <strong>
+                {data.summaries.followers.end === null
+                  ? '—' : num(data.summaries.followers.end)}
+              </strong>
+              <span>
+                {data.summaries.followers.end === null
+                  ? 'Seguidores não vieram da Meta neste recorte ainda.'
+                  : `seguidores${data.summaries.followers.lastDate
+                    ? ` em ${dayLabel(data.summaries.followers.lastDate)}` : ''} · `
+                    + 'o histórico acumula a cada sincronização — '
+                    + 'sincronize pra puxar os dias anteriores da Meta.'}
+              </span>
+            </div>
+          ) : (
+            <>
+              <div className="md-summary">
+                <div className="md-summary-item">
+                  <small><i style={{ background: FOLLOWERS_COLOR }} />No período</small>
+                  <span>
+                    {data.summaries.followers.start !== null && (
+                      <><strong>{num(data.summaries.followers.start)}</strong>
+                      {data.summaries.followers.firstDate
+                        ? ` em ${dayLabel(data.summaries.followers.firstDate)}` : ''} → </>
+                    )}
+                    {data.summaries.followers.end !== null && (
+                      <><strong>{num(data.summaries.followers.end)}</strong>
+                      {data.summaries.followers.lastDate
+                        ? ` em ${dayLabel(data.summaries.followers.lastDate)}` : ''}</>
+                    )}
+                    {data.summaries.followers.delta !== null && (
+                      <> · <strong className={data.summaries.followers.delta >= 0 ? 'up' : 'down'}>
+                        {data.summaries.followers.delta >= 0 ? '+' : '−'}
+                        {num(Math.abs(data.summaries.followers.delta))}
+                      </strong> líquido</>
+                    )}
+                  </span>
+                </div>
+              </div>
+              <LineChart days={days} height={190} series={[
+                { label: 'Seguidores', color: FOLLOWERS_COLOR, values: data.daily.map((d) => d.followers) },
+              ]} />
+            </>
+          )}
         </article>
 
         <article className="card md-chart-card">
@@ -388,6 +496,9 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
               <span><i style={{ background: ENGAGEMENT_COLOR }} />Interações</span>
             </div>
           </div>
+          <SummaryStrip items={[
+            { label: 'Interações', color: ENGAGEMENT_COLOR, summary: data.summaries.engagement },
+          ]} />
           <BarChart days={days} values={data.daily.map((d) => d.engagement)}
             color={ENGAGEMENT_COLOR} />
           <p className="hint md-chart-foot">
@@ -413,8 +524,9 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
             return (
               <div key={conn.id} className={`md-account${account.empty ? ' empty' : ''}`}>
                 <div className="md-account-head">
-                  <span className="md-avatar"
-                    style={{ background: client?.color ?? 'var(--surface2)' }}>
+                  <span className={`md-avatar${meta?.logoUrl ? ' has-logo' : ''}`}
+                    style={meta?.logoUrl ? undefined
+                      : { background: client?.color ?? 'var(--surface2)' }}>
                     {meta?.logoUrl
                       ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} />
                       : <span>{initials}</span>}
