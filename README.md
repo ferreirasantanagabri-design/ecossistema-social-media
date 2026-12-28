@@ -1200,3 +1200,8 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
 - Post com opções de escolha (24/12): seletor Sim/Não no editor; um link só — cada página do design vira uma opção enumerada automaticamente no portal (3 páginas = Opções 1 a 3), cliente escolhe a vencedora ou pede ajuste indicando a opção. Post antigo com arte separada da Opção 2 continua valendo.
 - Postagens mobile (24/12): card em coluna única no celular — arte inteira na proporção do preset/formato, título/badges/meta/legenda embaixo e ações em grade de largura total (Copiar legenda completa em destaque). Desktop intacto.
 - Cliente em foco mobile (24/12): só ícone/logo do cliente + seletorzinho, sem texto cortado. Desktop intacto.
+- Planejamento mais clean (28/12): removidos o banner explicativo de
+  "Aguardando Aprovação" e a faixa "Link de aprovação por cliente" do
+  topo do Planejamento, aproveitando melhor o espaço. Gerar link segue
+  no botão do topo (cliente em foco) e nas áreas próprias; fila de
+  aprovação intacta.

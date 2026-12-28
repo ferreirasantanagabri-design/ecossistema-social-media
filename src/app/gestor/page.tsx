@@ -3742,34 +3742,6 @@ export default function GestorPage() {
                   <Icon name="plus" size={17} /> Novo post</button>
               </div>
             </div>
-            {planMode !== 'destrinchados' ? (
-            <div className={`approval-rule${pendingPosts.length ? ' ok' : ''}`} style={{ marginBottom: 16 }}>
-              <strong>
-                {pendingPosts.length
-                  ? `${pendingPosts.length} post(s) ${focusClient ? `de ${focusClient.name}` : 'no total'} em “Aguardando Aprovação” — ${focusClient ? 'é isso que entra' : 'cada link leva só os do seu cliente'} em “Para Aprovar”.`
-                  : `Nenhum post ${focusClient ? `de ${focusClient.name}` : ''} em “Aguardando Aprovação” agora — o link abriria com “Para Aprovar” vazio.`}
-              </strong>
-              <span className="muted">
-                Só aparecem no link os posts deste cliente nessa etapa. Ideia, Roteiro/Copy, Design/Vídeo,
-                Revisão Interna e Em Revisão (Ajuste Solicitado) não aparecem em “Para Aprovar” — mova o post
-                para “Aguardando Aprovação” no Planejamento para ele constar. A etapa do cliente no CRM não influencia.
-              </span>
-            </div>
-            ) : null}
-            {planMode !== 'destrinchados' && !focusClient && clients.length > 0 ? (
-              <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <strong style={{ fontSize: 14 }}>Link de aprovação por cliente:</strong>
-                {clients.map((c) => {
-                  const waiting = posts.filter((p) => p.client_id === c.id && p.status === 'Aguardando Aprovação').length;
-                  return (
-                    <button key={c.id} type="button" className="green-pill" disabled={busy}
-                      onClick={() => openLinkModal(c)}>
-                      {c.name}{waiting ? <span className="count-badge">{waiting}</span> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
             <div className="row" style={{ marginBottom: 16, justifyContent: 'space-between' }}>
               <Segmented value={planMode} onChange={setPlanMode} ariaLabel="Visualização do planejamento"
                 options={[['calendario', 'calendar', 'Calendário'], ['kanban', 'kanban', 'Kanban'], ['lista', 'list', 'Lista'], ['destrinchados', 'sparkles', 'Destrinchados']]} />
