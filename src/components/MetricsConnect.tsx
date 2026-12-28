@@ -7,6 +7,8 @@ import { SelectControl } from '@/components/controls';
 import { networkIcon } from '@/lib/networks';
 import MetricsDashboard from '@/components/MetricsDashboard';
 import { computeDashboard } from '@/lib/metricsDashboard';
+import { buildMetricsPdf } from '@/lib/metricsPdf';
+import { parseClientMeta } from '@/types/domain';
 import {
   calendarGrid, clampRangeToToday, isCurrentMonth, monthOfKey, periodDateKey,
   periodLabel, pickRangeDate, presetRange, shiftCalendarMonth, shortPeriodLabel,
@@ -262,6 +264,35 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     void refresh(chosen);
   }
 
+  // PDF direto do recorte atual (cliente/rede/período), sem impressão.
+  function downloadPdf() {
+    const focusClient = clients.find((c) => c.id === focusClientId);
+    const meta = focusClient ? parseClientMeta(focusClient.notes) : null;
+    const bytes = buildMetricsPdf({
+      clientName: focusClient?.name ?? 'Agência / Geral',
+      clientColor: focusClient?.color ?? '#11114e',
+      logoBg: meta?.logoBg ?? null,
+      networkLabel: NETWORKS.find((n) => n.value === network)?.label ?? 'Todas as redes',
+      periodLabel: period === 'custom'
+        ? periodLabel(range)
+        : (PERIODS.find((p) => p.value === period)?.label ?? ''),
+      rangeLabel: periodLabel(range),
+      generatedAt: new Date(),
+      data: dashboard,
+      accountClientName: (clientId) =>
+        clients.find((c) => c.id === clientId)?.name ?? 'Sem vínculo',
+    });
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `relatorio-metricas-${(focusClient?.name ?? 'geral')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${range.start}-a-${range.end}.pdf`;
+    link.click();
+    URL.revokeObjectURL(url);
+    notify('PDF do relatório gerado com os dados do recorte atual.');
+  }
+
   return (
     <div className="metrics-connect">
       <div className="mp-topbar">
@@ -290,6 +321,11 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           disabled={busy === 'sync' || !status?.connections.length}
           onClick={() => void sync()}>
           <Icon name="refresh" size={16} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}
+        </button>
+        <button type="button" className="button mp-pdf"
+          disabled={!dashboard.scoped.length}
+          onClick={downloadPdf}>
+          <Icon name="download" size={16} /> Gerar PDF
         </button>
       </div>
 

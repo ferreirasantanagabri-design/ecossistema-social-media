@@ -592,6 +592,74 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
         </div>
       </article>
 
+      <article className="card">
+        <div className="md-card-head">
+          <h2>Stories</h2>
+          <span className="hint" style={{ fontSize: 13 }}>
+            {data.stories.count > 0
+              ? `${data.stories.count} no período`
+                + (data.stories.reach !== null ? ` · alcance ${num(data.stories.reach)}` : '')
+                + (data.stories.views !== null ? ` · visualizações ${num(data.stories.views)}` : '')
+                + (data.stories.replies !== null ? ` · respostas ${num(data.stories.replies)}` : '')
+              : 'Instagram · sincronizados enquanto ativos'}
+          </span>
+        </div>
+        {data.stories.items.length === 0 ? (
+          <div className="md-chart-empty">
+            Nenhum Story sincronizado neste recorte. Story expira em 24h e a Meta
+            só entrega os insights enquanto ele está ativo — sincronize com o
+            Story no ar que ele fica guardado aqui.
+          </div>
+        ) : (
+          <div className="md-stories">
+            {data.stories.items.map((story) => {
+              const conn = connById.get(story.connection_id);
+              const nums: Array<[string, number | null]> = [
+                ['Alcance', story.reach], ['Visualizações', story.views],
+                ['Respostas', story.replies], ['Avançou', story.tapsForward],
+                ['Voltou', story.tapsBack], ['Saídas', story.exits],
+              ];
+              return (
+                <div key={story.id} className="md-story">
+                  {story.thumbnail_url
+                    // eslint-disable-next-line @next/next/no-img-element
+                    ? <img src={story.thumbnail_url} alt="" className="md-story-thumb" />
+                    : (
+                      <span className="md-story-thumb placeholder">
+                        <Icon name="image" size={20} />
+                      </span>
+                    )}
+                  <div className="md-story-main">
+                    <div className="hint" style={{ fontSize: 12.5 }}>
+                      {conn ? `${conn.asset_handle ?? conn.asset_name} · ` : ''}
+                      {story.published_at
+                        ? new Date(story.published_at).toLocaleString('pt-BR')
+                        : ''}
+                    </div>
+                    <div className="md-story-nums">
+                      {nums.filter(([, v]) => v !== null).map(([label, v]) => (
+                        <span key={label}>{label} <strong>{num(v as number)}</strong></span>
+                      ))}
+                      {nums.every(([, v]) => v === null) && (
+                        <span>insights não vieram da Meta neste Story</span>
+                      )}
+                    </div>
+                  </div>
+                  {story.permalink && (
+                    <a className="button ghost small" href={story.permalink}
+                      target="_blank" rel="noreferrer">Abrir</a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <p className="hint md-chart-foot">
+          Story expira em 24h: a Meta só entrega insight enquanto ativo/recente;
+          o que sincronizar fica guardado no histórico.
+        </p>
+      </article>
+
       <div className="md-bottom">
         <article className="card md-ranking">
           <div className="md-card-head">

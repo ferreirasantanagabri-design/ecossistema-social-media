@@ -340,6 +340,7 @@ test('sync Instagram v25: reach série + views/interações total_value por dia'
         body = { data: [{ name: metric, total_value: { value: metric === 'views' ? 7 : 3 } }] };
       }
     } else if (path === 'ig-1/media') body = { data: [] };
+    else if (path === 'ig-1/stories') body = { data: [] };
     else throw new Error(`rota inesperada ${path}`);
     return { ok: true, status: 200, json: async () => body };
   };
@@ -663,4 +664,90 @@ test('seguidores com 1 leitura só: resumo marca readings=1 (sem gráfico vazio)
   assert.equal(d.summaries.followers.end, 2164);
   assert.equal(d.summaries.followers.delta, null);
   assert.equal(d.summaries.engagement.total, 12);
+});
+
+/* ---- Stories + PDF direto (Gabriel, 2026-12-28) ---- */
+import { decodeStoryInsights, encodeStoryInsights } from './metaMetrics.ts';
+import { buildMetricsPdf } from './metricsPdf.ts';
+
+test('sync Stories: insights ativos guardados sem SQL novo', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-1') body = { followers_count: 2164, follows_count: 10, media_count: 5 };
+    else if (path === 'ig-1/insights') {
+      const metric = parsed.searchParams.get('metric');
+      body = metric === 'follower_count'
+        ? { data: [{ name: metric, values: [{ value: 4, end_time: '2026-12-28T07:00:00+0000' }] }] }
+        : metric === 'reach'
+          ? { data: [{ name: metric, values: [{ value: 900, end_time: '2026-12-28T07:00:00+0000' }] }] }
+          : { data: [{ name: metric, total_value: { value: 100 } }] };
+    } else if (path === 'ig-1/media') body = { data: [] };
+    else if (path === 'ig-1/stories') {
+      body = { data: [{
+        id: 'story-1', media_type: 'IMAGE', permalink: 'https://instagram.com/stories/x/1',
+        timestamp: '2026-12-28T14:00:00+0000', thumbnail_url: 'https://img/story.jpg',
+      }] };
+    } else if (path === 'story-1/insights') {
+      const metrics = parsed.searchParams.get('metric').split(',');
+      const values = { reach: 640, views: 812, replies: 9, taps_forward: 120, taps_back: 14, exits: 31 };
+      body = { data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) };
+    } else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-1', 'token', fetchFn, new Date('2026-12-28T18:00:00Z'));
+  const story = result.posts.find((post) => post.mediaType === 'STORY');
+  assert.ok(story);
+  assert.deepEqual(story.storyInsights, {
+    reach: 640, views: 812, replies: 9, tapsForward: 120, tapsBack: 14, exits: 31,
+  });
+  assert.deepEqual(decodeStoryInsights(story.caption), story.storyInsights);
+  assert.equal(decodeStoryInsights('legenda normal'), null);
+  assert.ok(encodeStoryInsights(story.storyInsights).startsWith('__STORY_INSIGHTS__'));
+
+  // Dashboard: Stories no recorte, fora do ranking de posts.
+  const d = computeDashboard({
+    connections: [dashConns[0]],
+    snapshots: [snap('ig-1', '2026-12-28', { followers: 2164, reach: 900, views: 100, engagement: 100 })],
+    posts: [{
+      id: 's1', connection_id: 'ig-1', caption: story.caption, permalink: story.permalink,
+      media_type: 'STORY', thumbnail_url: story.thumbnailUrl,
+      published_at: '2026-12-28T14:00:00Z', likes: null, comments: 9, shares: null,
+    }],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  assert.equal(d.stories.count, 1);
+  assert.equal(d.stories.reach, 640);
+  assert.equal(d.stories.items[0].exits, 31);
+  assert.equal(d.ranking.length, 0);
+});
+
+test('PDF do relatório: A4 válido, com cliente/período/KPIs/Stories', () => {
+  const d = computeDashboard({
+    connections: dashConns, snapshots: dashSnaps,
+    posts: [...dashPosts, {
+      id: 's1', connection_id: 'ig-1',
+      caption: encodeStoryInsights({ reach: 640, views: 812, replies: 9, tapsForward: 120, tapsBack: 14, exits: 31 }),
+      permalink: null, media_type: 'STORY', thumbnail_url: null,
+      published_at: '2026-12-28T14:00:00Z', likes: null, comments: 9, shares: null,
+    }],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  const bytes = buildMetricsPdf({
+    clientName: 'Big Merchandising', clientColor: '#780002', logoBg: '#780002',
+    networkLabel: 'Todas as redes', periodLabel: '30 dias',
+    rangeLabel: '29/11/2026 a 28/12/2026',
+    generatedAt: new Date('2026-12-28T16:40:00-04:00'),
+    data: d,
+    accountClientName: () => 'Big Merchandising',
+  });
+  const text = Buffer.from(bytes).toString('latin1');
+  assert.ok(text.startsWith('%PDF-1.4'));
+  assert.ok(text.includes('/MediaBox [0 0 595.28 841.89]'));
+  assert.ok(text.includes('Big Merchandising'));
+  assert.ok(text.includes('Stories'));
+  assert.ok(text.includes('Posts em destaque'));
+  assert.ok(text.trimEnd().endsWith('%%EOF'));
+  assert.ok(bytes.length > 4000);
 });

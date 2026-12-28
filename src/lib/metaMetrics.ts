@@ -555,6 +555,36 @@ export interface AssetSyncResult {
   unavailable: string[];
 }
 
+export interface StoryInsights {
+  reach: number | null;
+  views: number | null;
+  replies: number | null;
+  tapsForward: number | null;
+  tapsBack: number | null;
+  exits: number | null;
+}
+
+/**
+ * Insights de Story guardados na tabela metrics_posts sem SQL novo:
+ * media_type='STORY' e o JSON dos insights no caption com marcador.
+ * A tela decodifica; ranking de posts ignora STORY.
+ */
+export const STORY_INSIGHTS_PREFIX = '__STORY_INSIGHTS__';
+export function encodeStoryInsights(insights: StoryInsights): string {
+  return STORY_INSIGHTS_PREFIX + JSON.stringify(insights);
+}
+export function decodeStoryInsights(caption: string | null): StoryInsights | null {
+  if (!caption?.startsWith(STORY_INSIGHTS_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(caption.slice(STORY_INSIGHTS_PREFIX.length)) as StoryInsights;
+    return {
+      reach: parsed.reach ?? null, views: parsed.views ?? null,
+      replies: parsed.replies ?? null, tapsForward: parsed.tapsForward ?? null,
+      tapsBack: parsed.tapsBack ?? null, exits: parsed.exits ?? null,
+    };
+  } catch { return null; }
+}
+
 export interface SyncedPost {
   externalId: string;
   caption: string | null;
@@ -565,6 +595,8 @@ export interface SyncedPost {
   likes: number | null;
   comments: number | null;
   shares: number | null;
+  /** Só pra Story (media_type='STORY'). */
+  storyInsights?: StoryInsights;
 }
 
 function mergeSeries(
@@ -784,6 +816,69 @@ export async function syncInstagramAsset(
     }
   } catch (err) {
     unavailable.push(`${summarizeUnavailable('posts recentes:')} — detalhe: ${friendlyMetaError(err)}`);
+  }
+
+  // Stories ativos/recentes: a Meta só entrega insight enquanto o
+  // Story está ativo (expira em 24h); o que sincronizar fica guardado
+  // em metrics_posts como media_type='STORY'. Métrica recusada fica
+  // null, sem inventar; falha na lista vira unavailable resumido.
+  try {
+    const stories = await graphGet<{
+      data?: Array<{
+        id: string; media_type?: string; media_url?: string; permalink?: string;
+        timestamp?: string; thumbnail_url?: string;
+      }>;
+    }>(`${assetId}/stories`, {
+      fields: 'id,media_type,media_url,permalink,timestamp,thumbnail_url',
+      access_token: token,
+    }, fetchFn);
+    for (const story of (stories.data ?? []).slice(0, 25)) {
+      const insights: StoryInsights = {
+        reach: null, views: null, replies: null,
+        tapsForward: null, tapsBack: null, exits: null,
+      };
+      const wanted: Array<[string, keyof StoryInsights]> = [
+        ['reach', 'reach'], ['views', 'views'], ['replies', 'replies'],
+        ['taps_forward', 'tapsForward'], ['taps_back', 'tapsBack'], ['exits', 'exits'],
+      ];
+      // Uma chamada com todas; se a Meta recusar o conjunto, tenta uma
+      // a uma e guarda só o que ela entregar.
+      const readMetric = (body: InsightsResponse, name: string): number | null => {
+        const metric = (body.data ?? []).find((m) => m.name === name);
+        const value = metric?.values?.[0]?.value ?? metric?.total_value?.value;
+        return typeof value === 'number' ? value : null;
+      };
+      try {
+        const body = await graphGet<InsightsResponse>(`${story.id}/insights`, {
+          metric: wanted.map(([name]) => name).join(','),
+          access_token: token,
+        }, fetchFn);
+        for (const [name, field] of wanted) insights[field] = readMetric(body, name);
+      } catch {
+        for (const [name, field] of wanted) {
+          try {
+            const body = await graphGet<InsightsResponse>(`${story.id}/insights`, {
+              metric: name, access_token: token,
+            }, fetchFn);
+            insights[field] = readMetric(body, name);
+          } catch { /* métrica não entregue neste Story */ }
+        }
+      }
+      posts.push({
+        externalId: story.id,
+        caption: encodeStoryInsights(insights),
+        permalink: story.permalink ?? null,
+        mediaType: 'STORY',
+        thumbnailUrl: story.thumbnail_url ?? story.media_url ?? null,
+        publishedAt: story.timestamp ?? null,
+        likes: null,
+        comments: insights.replies,
+        shares: null,
+        storyInsights: insights,
+      });
+    }
+  } catch (err) {
+    unavailable.push(`Stories: a Meta não entregou nesta conta — detalhe: ${friendlyMetaError(err)}`);
   }
 
   return {

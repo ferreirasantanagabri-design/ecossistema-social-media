@@ -75,6 +75,23 @@ export interface RankedPost extends DashPost {
   score: number | null;
 }
 
+export interface StoryItem extends DashPost {
+  reach: number | null;
+  views: number | null;
+  replies: number | null;
+  tapsForward: number | null;
+  tapsBack: number | null;
+  exits: number | null;
+}
+
+export interface StoriesSummary {
+  items: StoryItem[];
+  count: number;
+  reach: number | null;
+  views: number | null;
+  replies: number | null;
+}
+
 /** Resumo concreto de uma série diária, só com dias que têm leitura. */
 export interface SeriesSummary {
   total: number | null;
@@ -113,6 +130,7 @@ export interface DashboardData {
   ranking: RankedPost[];
   unavailable: string[];
   lastSync: string | null;
+  stories: StoriesSummary;
   summaries: {
     reach: SeriesSummary;
     views: SeriesSummary;
@@ -286,7 +304,7 @@ export function computeDashboard(input: {
   };
   const scopedPosts = posts.filter((p) => scopedIds.has(p.connection_id));
   const publishedIn = (from: string, to: string) => scopedPosts.filter((p) => {
-    if (!p.published_at) return false;
+    if (!p.published_at || p.media_type === 'STORY') return false;
     const day = p.published_at.slice(0, 10);
     return day >= from && day <= to;
   });
@@ -371,6 +389,42 @@ export function computeDashboard(input: {
     lastDate: followerReadingDates[followerReadingDates.length - 1] ?? null,
   };
 
+  // Stories sincronizados no recorte (insights decodificados do
+  // caption; Story expira em 24h, o guardado continua valendo).
+  const storyItems: StoryItem[] = scopedPosts
+    .filter((post) => post.media_type === 'STORY' && post.published_at
+      && post.published_at.slice(0, 10) >= start
+      && post.published_at.slice(0, 10) <= end)
+    .map((post) => {
+      let parsed: Record<string, number | null> = {};
+      if (post.caption?.startsWith('__STORY_INSIGHTS__')) {
+        try { parsed = JSON.parse(post.caption.slice('__STORY_INSIGHTS__'.length)); }
+        catch { parsed = {}; }
+      }
+      return {
+        ...post,
+        reach: parsed.reach ?? null,
+        views: parsed.views ?? null,
+        replies: parsed.replies ?? post.comments ?? null,
+        tapsForward: parsed.tapsForward ?? null,
+        tapsBack: parsed.tapsBack ?? null,
+        exits: parsed.exits ?? null,
+      };
+    })
+    .sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? ''));
+  const storySum = (field: 'reach' | 'views' | 'replies'): number | null => {
+    const values = storyItems.map((item) => item[field])
+      .filter((v): v is number => v !== null);
+    return values.length ? values.reduce((a, b) => a + b, 0) : null;
+  };
+  const stories: StoriesSummary = {
+    items: storyItems,
+    count: storyItems.length,
+    reach: storySum('reach'),
+    views: storySum('views'),
+    replies: storySum('replies'),
+  };
+
   const lastSync = scoped
     .map((c) => c.last_sync_at).filter((v): v is string => Boolean(v))
     .sort().reverse()[0] ?? null;
@@ -388,6 +442,7 @@ export function computeDashboard(input: {
     byAccount,
     ranking,
     unavailable: [...new Set(current.flatMap((s) => s.unavailable ?? []))],
+    stories,
     lastSync,
     summaries: {
       reach: summarizeSeries(daily, 'reach'),
