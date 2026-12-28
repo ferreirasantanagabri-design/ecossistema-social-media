@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     if (isMissingMetricsTable(connections.error)) {
       return metricsJson({
         ok: true, configured: envStatus.configured, missing: envStatus.missing,
-        redirectUri: envStatus.redirectUri, sqlPending: true,
+        redirectUri: envStatus.redirectUri, configIdPresent: envStatus.configIdPresent, sqlPending: true,
         connections: [], snapshots: [], posts: [],
       });
     }
@@ -50,6 +50,7 @@ export async function GET(request: Request) {
     configured: envStatus.configured,
     missing: envStatus.missing,
     redirectUri: envStatus.redirectUri,
+    configIdPresent: envStatus.configIdPresent,
     sqlPending: false,
     connections: connections.data ?? [],
     snapshots: snapshots.data ?? [],

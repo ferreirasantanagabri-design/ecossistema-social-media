@@ -22,12 +22,15 @@ export interface MetaEnv {
   appSecret: string;
   redirectUri: string;
   encryptionKey: string;
+  /** Facebook Login for Business: ID da configuração (não é segredo). */
+  configId: string | null;
 }
 
 export function metaEnvStatus(env: NodeJS.ProcessEnv = process.env): {
   configured: boolean;
   missing: string[];
   redirectUri: string | null;
+  configIdPresent: boolean;
 } {
   const names = ['META_APP_ID', 'META_APP_SECRET', 'META_REDIRECT_URI', 'METRICS_ENCRYPTION_KEY'] as const;
   const missing = names.filter((n) => !env[n]?.trim());
@@ -35,6 +38,9 @@ export function metaEnvStatus(env: NodeJS.ProcessEnv = process.env): {
     configured: missing.length === 0,
     missing: [...missing],
     redirectUri: env.META_REDIRECT_URI?.trim() || null,
+    // META_CONFIG_ID é opcional no código, mas é o que libera escolher
+    // portfólio/ativos de cliente no Login for Business.
+    configIdPresent: Boolean(env.META_CONFIG_ID?.trim()),
   };
 }
 
@@ -46,6 +52,7 @@ export function readMetaEnv(env: NodeJS.ProcessEnv = process.env): MetaEnv | nul
     appSecret: env.META_APP_SECRET!.trim(),
     redirectUri: env.META_REDIRECT_URI!.trim(),
     encryptionKey: env.METRICS_ENCRYPTION_KEY!.trim(),
+    configId: env.META_CONFIG_ID?.trim() || null,
   };
 }
 
@@ -84,7 +91,15 @@ export function buildMetaOAuthUrl(env: MetaEnv, state: string): string {
   url.searchParams.set('client_id', env.appId);
   url.searchParams.set('redirect_uri', env.redirectUri);
   url.searchParams.set('state', state);
-  url.searchParams.set('scope', META_SCOPES);
+  if (env.configId) {
+    // Facebook Login for Business: as permissões/ativos vêm da
+    // configuração criada no app. A Meta rejeita `scope` neste fluxo,
+    // então ele NÃO é enviado quando há config_id.
+    url.searchParams.set('config_id', env.configId);
+    url.searchParams.set('override_default_response_type', 'true');
+  } else {
+    url.searchParams.set('scope', META_SCOPES);
+  }
   url.searchParams.set('response_type', 'code');
   // Reautorização explícita: o menuzinho de permissões aparece de novo
   // pra ele conferir/ajustar o que está liberando.
@@ -251,15 +266,185 @@ export function parseAccounts(body: AccountsResponse): MetaAsset[] {
   return assets;
 }
 
+interface AssignedInstagramResponse {
+  data?: Array<{
+    id: string;
+    username?: string;
+    name?: string;
+    followers_count?: number;
+    media_count?: number;
+  }>;
+}
+
+/**
+ * Páginas atribuídas ao token empresarial (portfólio do cliente).
+ * Se a Página trouxer token próprio, ele manda; se não trouxer, guarda
+ * o token recebido — as chamadas de insights/posts tentam com ele e a
+ * Meta decide o que entrega (nada é inventado).
+ */
+export function parseAssignedPages(body: AccountsResponse, fallbackToken: string): MetaAsset[] {
+  const assets: MetaAsset[] = [];
+  for (const page of body.data ?? []) {
+    if (!page.id) continue;
+    const token = page.access_token || fallbackToken;
+    assets.push({
+      assetType: 'facebook_page',
+      assetId: page.id,
+      assetName: page.name ?? 'Página do Facebook',
+      assetHandle: null,
+      pageId: page.id,
+      pageAccessToken: token,
+      followers: page.followers_count ?? page.fan_count ?? null,
+    });
+    const ig = page.instagram_business_account;
+    if (ig?.id) {
+      assets.push({
+        assetType: 'instagram',
+        assetId: ig.id,
+        assetName: ig.name ?? ig.username ?? 'Instagram',
+        assetHandle: ig.username ? `@${ig.username}` : null,
+        pageId: page.id,
+        pageAccessToken: token,
+        followers: ig.followers_count ?? null,
+      });
+    }
+  }
+  return assets;
+}
+
+/** Instagrams atribuídos ao token empresarial, direto pelo id. */
+export function parseAssignedInstagramAccounts(
+  body: AssignedInstagramResponse, fallbackToken: string,
+): MetaAsset[] {
+  const assets: MetaAsset[] = [];
+  for (const ig of body.data ?? []) {
+    if (!ig.id) continue;
+    assets.push({
+      assetType: 'instagram',
+      assetId: ig.id,
+      assetName: ig.name ?? ig.username ?? 'Instagram',
+      assetHandle: ig.username ? `@${ig.username}` : null,
+      pageId: null,
+      pageAccessToken: fallbackToken,
+      followers: ig.followers_count ?? null,
+    });
+  }
+  return assets;
+}
+
+/** Deduplica por tipo+id, preferindo token próprio de Página. */
+export function dedupeMetaAssets(assets: MetaAsset[], fallbackToken: string): MetaAsset[] {
+  const byKey = new Map<string, MetaAsset>();
+  for (const asset of assets) {
+    const key = `${asset.assetType}:${asset.assetId}`;
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, asset);
+      continue;
+    }
+    const existingIsFallback = existing.pageAccessToken === fallbackToken;
+    const incomingIsFallback = asset.pageAccessToken === fallbackToken;
+    if (existingIsFallback && !incomingIsFallback) {
+      byKey.set(key, {
+        ...asset,
+        assetName: asset.assetName || existing.assetName,
+        assetHandle: asset.assetHandle ?? existing.assetHandle,
+        pageId: asset.pageId ?? existing.pageId,
+        followers: asset.followers ?? existing.followers,
+      });
+    } else {
+      byKey.set(key, {
+        ...existing,
+        assetHandle: existing.assetHandle ?? asset.assetHandle,
+        pageId: existing.pageId ?? asset.pageId,
+        followers: existing.followers ?? asset.followers,
+      });
+    }
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * GET tolerante a campo recusado: tenta os campos ricos e, se a Meta
+ * recusar, cai pra conjuntos menores antes de desistir do endpoint.
+ */
+async function graphGetWithFieldFallbacks<T>(
+  path: string,
+  fieldSets: string[],
+  token: string,
+  fetchFn: FetchFn,
+): Promise<T> {
+  let lastError: unknown = null;
+  for (const fields of fieldSets) {
+    try {
+      return await graphGet<T>(path, { fields, limit: '100', access_token: token }, fetchFn);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError;
+}
+
 export async function listAuthorizedAssets(
   userToken: string, fetchFn: FetchFn = defaultFetch,
 ): Promise<MetaAsset[]> {
-  const body = await graphGet<AccountsResponse>('me/accounts', {
-    fields: 'id,name,access_token,followers_count,fan_count,instagram_business_account{id,username,name,followers_count}',
-    limit: '100',
-    access_token: userToken,
-  }, fetchFn);
-  return parseAccounts(body);
+  // Três fontes, cada uma tolerante: login clássico (/me/accounts) e
+  // token de integração empresarial (/me/assigned_*), que é onde moram
+  // os ativos dos portfólios dos clientes. Endpoint recusado não
+  // derruba os demais; só falha tudo se nenhuma fonte responder.
+  const sources: Array<Promise<MetaAsset[]>> = [
+    graphGet<AccountsResponse>('me/accounts', {
+      fields: 'id,name,access_token,followers_count,fan_count,instagram_business_account{id,username,name,followers_count}',
+      limit: '100',
+      access_token: userToken,
+    }, fetchFn).then(parseAccounts),
+    graphGetWithFieldFallbacks<AccountsResponse>('me/assigned_pages', [
+      'id,name,access_token,followers_count,fan_count,instagram_business_account{id,username,name,followers_count}',
+      'id,name,access_token,followers_count,fan_count',
+      'id,name',
+    ], userToken, fetchFn).then((body) => parseAssignedPages(body, userToken)),
+    graphGetWithFieldFallbacks<AssignedInstagramResponse>('me/assigned_instagram_accounts', [
+      'id,username,name,followers_count,media_count',
+      'id,username,name',
+      'id,username',
+    ], userToken, fetchFn).then((body) => parseAssignedInstagramAccounts(body, userToken)),
+  ];
+
+  const settled = await Promise.allSettled(sources);
+  const assets: MetaAsset[] = [];
+  let firstError: unknown = null;
+  for (const result of settled) {
+    if (result.status === 'fulfilled') assets.push(...result.value);
+    else if (firstError === null) firstError = result.reason;
+  }
+  if (assets.length === 0 && firstError !== null
+    && settled.every((result) => result.status === 'rejected')) {
+    throw firstError;
+  }
+
+  const deduped = dedupeMetaAssets(assets, userToken);
+
+  // Instagram atribuído sem nome/@/seguidores: busca o detalhe pelo id
+  // (a sincronização de insights também é pelo id). Falha aqui não
+  // derruba o ativo — ele entra com o que já veio.
+  for (const asset of deduped) {
+    if (asset.assetType !== 'instagram') continue;
+    if (asset.pageId && asset.assetHandle && asset.followers !== null) continue;
+    try {
+      const detail = await graphGet<{
+        username?: string; name?: string; followers_count?: number; media_count?: number;
+      }>(asset.assetId, {
+        fields: 'id,username,name,followers_count,media_count',
+        access_token: asset.pageAccessToken,
+      }, fetchFn);
+      if (detail.username) asset.assetHandle = `@${detail.username}`;
+      if (detail.name) asset.assetName = detail.name;
+      else if (detail.username && asset.assetName === 'Instagram') asset.assetName = detail.username;
+      if (detail.followers_count !== undefined) asset.followers = detail.followers_count;
+    } catch { /* mantém o ativo como veio */ }
+  }
+
+  return deduped;
 }
 
 /* ---------------- Insights: série diária tolerante a métrica ausente ---------------- */

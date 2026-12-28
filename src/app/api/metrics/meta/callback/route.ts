@@ -51,8 +51,10 @@ export async function GET(request: Request) {
     const assets = await listAuthorizedAssets(accessToken);
     if (assets.length === 0) {
       return backToManager(
-        'Nenhuma Página/Instagram profissional veio autorizado. Confira se a conta é profissional, '
-        + 'está ligada a uma Página do Facebook e foi marcada no menuzinho de permissões da Meta.',
+        'Nenhuma Página/Instagram profissional veio autorizado. Se as contas são dos clientes '
+        + '(portfólios empresariais), confira a configuração do Login for Business '
+        + '(META_CONFIG_ID na Vercel) e, ao conectar, escolha o portfólio e os ativos do cliente. '
+        + 'Conta profissional ligada a uma Página do Facebook também precisa estar marcada no menuzinho da Meta.',
       );
     }
     const blob = encryptSecret(JSON.stringify({

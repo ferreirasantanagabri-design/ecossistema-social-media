@@ -1228,3 +1228,16 @@ criptografados AES-256-GCM no banco; a chave vive só na Vercel.
 A própria tela mostra o passo a passo de criação do app da Meta e
 das permissões (`pages_show_list`, `pages_read_engagement`,
 `read_insights`, `instagram_basic`, `instagram_manage_insights`).
+
+Contas de clientes em portfólios empresariais (28/12): o login
+clássico com `scope` só mostra Páginas/Instagrams ligados direto ao
+Facebook de quem autoriza. Pra liberar portfólio/ativos do cliente,
+crie a configuração em Login do Facebook para empresas →
+Configurações (segundo Configurações) → Criar configuração (token de
+acesso do usuário, ativos Página + Conta do Instagram, mesmas
+permissões) e cadastre o ID dela na Vercel como `META_CONFIG_ID`
+(não é segredo) + redeploy. Com `META_CONFIG_ID`, a URL OAuth usa
+`config_id` sem `scope`; a listagem de ativos cobre `/me/accounts`,
+`/me/assigned_pages` e `/me/assigned_instagram_accounts` com dedupe
+e tolerância a endpoint recusado. Erro na volta do OAuth fica em
+banner dispensável na tela Conectar contas.

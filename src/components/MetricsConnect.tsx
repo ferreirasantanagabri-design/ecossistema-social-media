@@ -33,7 +33,7 @@ interface SyncedPostRow {
 }
 interface StatusPayload {
   ok: boolean; configured: boolean; missing: string[];
-  redirectUri: string | null; sqlPending: boolean;
+  redirectUri: string | null; configIdPresent?: boolean; sqlPending: boolean;
   connections: Connection[]; snapshots: Snapshot[]; posts: SyncedPostRow[];
 }
 
@@ -70,6 +70,8 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   const [status, setStatus] = useState<StatusPayload | null>(null);
   const [busy, setBusy] = useState('');
   const [period, setPeriod] = useState('28');
+  // Erro da volta do OAuth fica visível na tela (não só no toast).
+  const [metaError, setMetaError] = useState('');
   const autoSyncDone = useRef(false);
 
   const refresh = useCallback(async (): Promise<StatusPayload | null> => {
@@ -103,8 +105,20 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   useEffect(() => {
     (async () => {
       const params = new URLSearchParams(window.location.search);
-      const metaError = params.get('meta_error');
-      if (metaError) fail(metaError);
+      const returnedError = params.get('meta_error');
+      if (returnedError) {
+        setMetaError(returnedError);
+        setTab('conectar');
+      }
+      // Limpa os parâmetros da volta do OAuth sem apagar a mensagem.
+      if (params.has('meta_error') || params.has('meta_connected')) {
+        params.delete('meta_error');
+        params.delete('meta_connected');
+        const query = params.toString();
+        window.history.replaceState(
+          null, '', `${window.location.pathname}${query ? `?${query}` : ''}`,
+        );
+      }
       let pending: string | null = null;
       try { pending = sessionStorage.getItem('ecossistema-meta-pending'); } catch { /* sem storage */ }
       if (pending) {
@@ -118,7 +132,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           notify(`Meta conectada: ${body.saved} ativo(s) autorizado(s). Vincule cada um ao cliente e sincronize.`);
           setTab('conectar');
         } else if (typeof body.message === 'string') {
-          fail(body.message);
+          setMetaError(body.message);
           setTab('conectar');
         }
       }
@@ -268,6 +282,19 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
 
       {tab === 'conectar' && (
         <div style={{ display: 'grid', gap: 16 }}>
+          {metaError && (
+            <article className="card" role="alert"
+              style={{ borderColor: 'var(--amber)' }}>
+              <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ minWidth: 0 }}>
+                  <h2 style={{ margin: 0 }}>A conexão com a Meta não trouxe contas</h2>
+                  <p className="hint" style={{ fontSize: 14, marginTop: 4 }}>{metaError}</p>
+                </div>
+                <button type="button" className="button ghost small"
+                  onClick={() => setMetaError('')}>Entendi</button>
+              </div>
+            </article>
+          )}
           <article className="card">
             <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
               <div>
@@ -283,6 +310,33 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
                 {busy === 'connect' ? 'Abrindo a Meta…' : 'Conectar Meta'}
               </button>
             </div>
+
+            {status?.configured && !status.configIdPresent && (
+              <div style={{ marginTop: 16 }}>
+                <p style={{ fontWeight: 800 }}>
+                  Falta a configuração do Login for Business pra liberar os clientes:
+                </p>
+                <p className="hint" style={{ fontSize: 14 }}>
+                  Sem ela, o login clássico só mostra Páginas/Instagrams ligados direto
+                  ao seu Facebook — os dos clientes moram nos portfólios empresariais deles.
+                </p>
+                <ol style={{ lineHeight: 1.7, paddingLeft: 20, fontSize: 14 }}>
+                  <li>No app da Meta: <strong>Login do Facebook para empresas</strong> →{' '}
+                    <strong>Configurações</strong> (o segundo Configurações) →{' '}
+                    <strong>Criar configuração</strong>.</li>
+                  <li>Tipo de token: <strong>token de acesso do usuário</strong>. Ativos:{' '}
+                    <strong>Página</strong> + <strong>Conta do Instagram</strong>{' '}
+                    (e portfólio empresarial, se a tela pedir).</li>
+                  <li>Permissões: <strong>pages_show_list</strong>,{' '}
+                    <strong>pages_read_engagement</strong>, <strong>read_insights</strong>,{' '}
+                    <strong>instagram_basic</strong> e <strong>instagram_manage_insights</strong>.</li>
+                  <li>Copie o <strong>ID da configuração</strong> e cadastre na Vercel
+                    (Production) como <code>META_CONFIG_ID</code> — não é segredo.
+                    Depois faça redeploy e clique em Conectar Meta escolhendo o
+                    portfólio e os ativos do cliente.</li>
+                </ol>
+              </div>
+            )}
 
             {status && !status.configured && (
               <div style={{ marginTop: 16 }}>
