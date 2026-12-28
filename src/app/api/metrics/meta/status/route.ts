@@ -31,7 +31,9 @@ export async function GET(request: Request) {
     return metricsJson({ ok: false, error: 'READ_FAILED', message: 'Não consegui ler as conexões de métricas.' }, 502);
   }
 
-  const since = new Date(Date.now() - 92 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  // 185 dias: período de 90 + período anterior de mesma duração
+  // pra variação do dashboard ter base real dos dois lados.
+  const since = new Date(Date.now() - 185 * 24 * 3600 * 1000).toISOString().slice(0, 10);
   const [snapshots, posts] = await Promise.all([
     auth.supabase.from('metrics_snapshots')
       .select('id, connection_id, client_id, snapshot_date, followers, following, posts_count, reach, views, engagement, unavailable, captured_at')

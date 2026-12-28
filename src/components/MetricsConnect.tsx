@@ -5,6 +5,8 @@ import Icon from '@/components/icons';
 import { SelectControl } from '@/components/controls';
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { networkIcon } from '@/lib/networks';
+import MetricsDashboard, { summarizeUnavailable } from '@/components/MetricsDashboard';
+import { computeDashboard } from '@/lib/metricsDashboard';
 import type { Client } from '@/types/domain';
 
 /**
@@ -37,27 +39,11 @@ interface StatusPayload {
   connections: Connection[]; snapshots: Snapshot[]; posts: SyncedPostRow[];
 }
 
-const num = (v: number) => new Intl.NumberFormat('pt-BR').format(v);
 const NETWORKS = [
   { value: 'all', label: 'Todas as redes' },
   { value: 'instagram', label: 'Instagram' },
   { value: 'facebook_page', label: 'Facebook' },
 ];
-const METRIC_LABELS: Record<string, string> = {
-  reach: 'Alcance', views: 'Visualizações', total_interactions: 'Interações',
-  page_total_media_view_unique: 'Alcance', page_media_view: 'Visualizações',
-  page_views_total: 'Visualizações da Página', page_post_engagements: 'Engajamento',
-  page_impressions_unique: 'Alcance', page_impressions: 'Visualizações',
-  'posts recentes': 'Posts recentes',
-};
-/** Frase curta pra tela; o erro cru fica só no title do item. */
-function summarizeUnavailable(item: string): string {
-  const clean = item.split(' — detalhe:')[0];
-  const label = METRIC_LABELS[clean.split(':')[0]?.trim() ?? ''];
-  if (label) return `${label}: a Meta não entregou nesta conta`;
-  if (/não entregou nesta conta/.test(clean)) return clean;
-  return clean.length > 90 ? `${clean.slice(0, 90)}…` : clean;
-}
 const PERIODS = [
   { value: '7', label: '7 dias' },
   { value: '28', label: '28 dias' },
@@ -234,83 +220,17 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     } finally { setBusy(''); }
   }
 
-  // Recorte único do dashboard: Cliente em foco × rede. KPIs, gráfico,
-  // cards por conta e posts leem todos daqui.
-  const scopedConnections = useMemo(
-    () => (status?.connections ?? []).filter(
-      (c) => (focusClientId === 'all' || c.client_id === focusClientId)
-        && (network === 'all' || c.asset_type === network),
-    ),
-    [status, focusClientId, network],
-  );
-  const scopedIds = useMemo(() => new Set(scopedConnections.map((c) => c.id)), [scopedConnections]);
-
-  const dashboard = useMemo(() => {
-    const days = Number(period);
-    const cutoff = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString().slice(0, 10);
-    const snaps = (status?.snapshots ?? []).filter(
-      (s) => scopedIds.has(s.connection_id) && s.snapshot_date >= cutoff,
-    );
-    const sum = (field: 'reach' | 'views' | 'engagement') => {
-      const values = snaps.map((s) => s[field]).filter((v): v is number => v !== null);
-      return values.length ? values.reduce((a, b) => a + b, 0) : null;
-    };
-    // Seguidores: leitura mais recente por conta; variação líquida contra
-    // a leitura mais antiga do período (nunca bruto inventado).
-    let followers: number | null = null;
-    let followersDelta: number | null = null;
-    for (const conn of scopedConnections) {
-      const readings = (status?.snapshots ?? [])
-        .filter((s) => s.connection_id === conn.id && s.followers !== null)
-        .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date));
-      if (!readings.length) continue;
-      followers = (followers ?? 0) + readings[readings.length - 1].followers!;
-      const inPeriod = readings.filter((s) => s.snapshot_date >= cutoff);
-      if (inPeriod.length > 1) {
-        followersDelta = (followersDelta ?? 0)
-          + (inPeriod[inPeriod.length - 1].followers! - inPeriod[0].followers!);
-      }
-    }
-    const unavailable = [...new Set(
-      snaps.flatMap((s) => s.unavailable ?? []),
-    )];
-    const posts = (status?.posts ?? [])
-      .filter((p) => scopedIds.has(p.connection_id))
-      .slice(0, 12);
-    const lastSync = scopedConnections
-      .map((c) => c.last_sync_at).filter(Boolean).sort().reverse()[0] ?? null;
-    const byAccount = scopedConnections.map((conn) => {
-      const own = snaps.filter((s) => s.connection_id === conn.id);
-      const ownSum = (field: 'reach' | 'views' | 'engagement') => {
-        const values = own.map((s) => s[field]).filter((v): v is number => v !== null);
-        return values.length ? values.reduce((a, b) => a + b, 0) : null;
-      };
-      const latest = (status?.snapshots ?? [])
-        .filter((s) => s.connection_id === conn.id && s.followers !== null)
-        .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date))
-        .at(-1);
-      return {
-        conn,
-        clientName: clients.find((c) => c.id === conn.client_id)?.name ?? 'Sem vínculo',
-        followers: latest?.followers ?? null,
-        reach: ownSum('reach'), views: ownSum('views'), engagement: ownSum('engagement'),
-      };
-    });
-    const dailyMap = new Map<string, { reach: number; views: number }>();
-    for (const snap of snaps) {
-      const day = dailyMap.get(snap.snapshot_date) ?? { reach: 0, views: 0 };
-      day.reach += snap.reach ?? 0;
-      day.views += snap.views ?? 0;
-      dailyMap.set(snap.snapshot_date, day);
-    }
-    const daily = [...dailyMap.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, v]) => ({ date, ...v }));
-    return {
-      reach: sum('reach'), views: sum('views'), engagement: sum('engagement'),
-      followers, followersDelta, unavailable, posts, lastSync, byAccount, daily,
-    };
-  }, [status, scopedConnections, scopedIds, period, clients]);
+  // Recorte único do dashboard: Cliente em foco × rede × período.
+  // Cálculo puro em lib/metricsDashboard (testado); aqui só apresentação.
+  const dashboard = useMemo(() => computeDashboard({
+    connections: status?.connections ?? [],
+    snapshots: status?.snapshots ?? [],
+    posts: status?.posts ?? [],
+    focusClientId,
+    network,
+    days: Number(period),
+  }), [status, focusClientId, network, period]);
+  const scopedConnections = dashboard.scoped;
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const redirectExample = status?.redirectUri ?? `${origin}/api/metrics/meta/callback`;
@@ -506,163 +426,26 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
       )}
 
       {tab === 'dashboard' && (
-        <div style={{ display: 'grid', gap: 16 }}>
-          {scopedConnections.length === 0 ? (
-            <article className="card">
-              <h2 style={{ marginTop: 0 }}>Nenhuma conta sincronizada neste recorte</h2>
-              <p className="hint" style={{ fontSize: 14 }}>
-                {focusClientId === 'all'
-                  ? 'Conecte a Meta e vincule os ativos aos clientes pra ver seguidores, alcance, visualizações e engajamento em tempo real.'
-                  : 'Este cliente ainda não tem ativo vinculado. Conecte a Meta e vincule o Instagram/Página dele.'}
-              </p>
-              <button type="button" className="button" style={{ marginTop: 10 }}
-                onClick={() => setTab('conectar')}>Ir pra Conectar contas</button>
-            </article>
-          ) : (
-            <>
-              <p className="hint" style={{ fontSize: 13, margin: 0 }}>
-                {scopedConnections.map((c) => c.asset_name).join(' · ')}
-                {dashboard.lastSync
-                  ? ` · última sincronização ${new Date(dashboard.lastSync).toLocaleString('pt-BR')} (automática ao abrir e a cada 15 min com a tela aberta)`
-                  : ' · ainda não sincronizado'}
-              </p>
-              <div className="grid metrics">
-                {([
-                  ['Seguidores', dashboard.followers, dashboard.followersDelta !== null
-                    ? `${dashboard.followersDelta >= 0 ? '▲' : '▼'} ${num(Math.abs(dashboard.followersDelta))} no período (variação líquida)`
-                    : 'variação aparece com 2+ dias de leitura'],
-                  ['Alcance no período', dashboard.reach, 'soma diária entregue pela Meta'],
-                  ['Visualizações no período', dashboard.views, 'soma diária entregue pela Meta'],
-                  ['Engajamento no período', dashboard.engagement, 'interações entregues pela Meta'],
-                ] as Array<[string, number | null, string]>).map(([label, value, hint]) => (
-                  <article key={label} className="kpi">
-                    <small>{label}</small>
-                    <strong>{value === null ? '—' : num(value)}</strong>
-                    <span className="hint">{value === null ? 'não veio da Meta neste recorte' : hint}</span>
-                  </article>
-                ))}
-              </div>
-
-              <article className="card">
-                <h2 style={{ marginTop: 0 }}>Por conta</h2>
-                <div style={{ display: 'grid', gap: 12,
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))' }}>
-                  {dashboard.byAccount.map(({ conn, clientName, followers, reach, views, engagement }) => (
-                    <div key={conn.id} style={{ border: '1px solid var(--border)', borderRadius: 16,
-                      padding: 14, minWidth: 0 }}>
-                      <div className="row" style={{ gap: 10, alignItems: 'center', minWidth: 0 }}>
-                        <Icon name={networkIcon(conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook')} size={22} />
-                        <div style={{ minWidth: 0 }}>
-                          <strong style={{ overflowWrap: 'anywhere' }}>{conn.asset_name}</strong>
-                          <div className="hint" style={{ fontSize: 13 }}>
-                            {conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook'}
-                            {conn.asset_handle ? ` · ${conn.asset_handle}` : ''} · {clientName}
-                          </div>
-                          <div className="hint" style={{ fontSize: 12 }}>
-                            {conn.last_sync_at
-                              ? `sincronizado ${new Date(conn.last_sync_at).toLocaleString('pt-BR')}`
-                              : 'ainda não sincronizado'}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="hint" style={{ fontSize: 13, marginTop: 10, lineHeight: 1.7 }}>
-                        Seguidores: <strong>{followers === null ? '—' : num(followers)}</strong><br />
-                        Alcance: <strong>{reach === null ? '—' : num(reach)}</strong> ·
-                        Visualizações: <strong>{views === null ? '—' : num(views)}</strong> ·
-                        Engajamento: <strong>{engagement === null ? '—' : num(engagement)}</strong>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </article>
-
-              {dashboard.daily.length > 1 && (
-                <article className="card">
-                  <h2 style={{ marginTop: 0 }}>Alcance e visualizações por dia</h2>
-                  <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120,
-                    overflow: 'hidden' }} role="img"
-                    aria-label="Gráfico diário de alcance e visualizações no recorte">
-                    {dashboard.daily.map((day) => {
-                      const max = Math.max(1, ...dashboard.daily.map((d) => Math.max(d.reach, d.views)));
-                      return (
-                        <div key={day.date} title={`${day.date} · alcance ${num(day.reach)} · visualizações ${num(day.views)}`}
-                          style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-end',
-                            gap: 1, height: '100%' }}>
-                          <span style={{ flex: 1, minWidth: 0, borderRadius: '4px 4px 0 0',
-                            background: 'var(--violet, #6c5cff)',
-                            height: `${Math.max(2, (day.reach / max) * 100)}%` }} />
-                          <span style={{ flex: 1, minWidth: 0, borderRadius: '4px 4px 0 0',
-                            background: 'var(--amber, #f5a623)', opacity: 0.85,
-                            height: `${Math.max(2, (day.views / max) * 100)}%` }} />
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <p className="hint" style={{ fontSize: 12, marginBottom: 0 }}>
-                    Roxo: alcance · Âmbar: visualizações · {dashboard.daily[0].date} a {dashboard.daily.at(-1)?.date}
-                  </p>
-                </article>
-              )}
-
-              {dashboard.unavailable.length > 0 && (
-                <article className="card">
-                  <h2 style={{ marginTop: 0 }}>O que a Meta não entregou</h2>
-                  <ul style={{ lineHeight: 1.6, paddingLeft: 18, fontSize: 14, margin: 0 }}>
-                    {[...new Set(dashboard.unavailable.map(summarizeUnavailable))].map((item) => (
-                      <li key={item} title={dashboard.unavailable.find(
-                        (raw) => summarizeUnavailable(raw) === item)}>{item}</li>
-                    ))}
-                  </ul>
-                </article>
-              )}
-
-              <article className="card">
-                <h2 style={{ marginTop: 0 }}>Posts recentes</h2>
-                {dashboard.posts.length === 0
-                  ? <p className="hint" style={{ fontSize: 14 }}>Nenhum post sincronizado ainda. Clique em Sincronizar agora.</p>
-                  : (
-                    <div style={{ display: 'grid', gap: 10 }}>
-                      {dashboard.posts.map((post) => (
-                        <div key={post.id} className="row" style={{ gap: 12, alignItems: 'center' }}>
-                          {post.thumbnail_url
-                            // eslint-disable-next-line @next/next/no-img-element
-                            ? <img src={post.thumbnail_url} alt="" width={52} height={52}
-                                style={{ borderRadius: 12, objectFit: 'cover', flex: 'none' }} />
-                            : <span style={{ width: 52, height: 52, borderRadius: 12, background: 'var(--surface2)', flex: 'none' }} />}
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{
-                              fontSize: 14, fontWeight: 600, overflow: 'hidden',
-                              textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                            }}>
-                              {post.caption?.split('\n')[0] || post.media_type || 'Post'}
-                            </div>
-                            <div className="hint" style={{ fontSize: 13 }}>
-                              {(() => {
-                                const conn = scopedConnections.find((c) => c.id === post.connection_id);
-                                return conn
-                                  ? `${conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook'} · ${conn.asset_name} · `
-                                  : '';
-                              })()}
-                              {post.published_at
-                                ? new Date(post.published_at).toLocaleDateString('pt-BR')
-                                : ''}
-                              {post.likes !== null ? ` · ❤️ ${num(post.likes)}` : ''}
-                              {post.comments !== null ? ` · 💬 ${num(post.comments)}` : ''}
-                              {post.shares !== null ? ` · ↗ ${num(post.shares)}` : ''}
-                            </div>
-                          </div>
-                          {post.permalink && (
-                            <a className="button ghost small" href={post.permalink}
-                              target="_blank" rel="noreferrer">Abrir</a>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-              </article>
-            </>
-          )}
-        </div>
+        scopedConnections.length === 0 ? (
+          <article className="card">
+            <h2 style={{ marginTop: 0 }}>Nenhuma conta sincronizada neste recorte</h2>
+            <p className="hint" style={{ fontSize: 14 }}>
+              {focusClientId === 'all'
+                ? 'Conecte a Meta e vincule os ativos aos clientes pra ver seguidores, alcance, visualizações e engajamento em tempo real.'
+                : 'Este cliente ainda não tem ativo vinculado. Conecte a Meta e vincule o Instagram/Página dele.'}
+            </p>
+            <button type="button" className="button" style={{ marginTop: 10 }}
+              onClick={() => setTab('conectar')}>Ir pra Conectar contas</button>
+          </article>
+        ) : (
+          <MetricsDashboard
+            data={dashboard}
+            clients={clients}
+            focusClientId={focusClientId}
+            network={network}
+            periodLabel={PERIODS.find((p) => p.value === period)?.label ?? `${period} dias`}
+          />
+        )
       )}
     </div>
   );

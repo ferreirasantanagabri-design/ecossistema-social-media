@@ -386,3 +386,112 @@ test('métrica recusada vira unavailable curto, sem derrubar as outras', async (
   assert.equal(result.unavailable.length, 1);
   assert.ok(result.unavailable[0].startsWith('Visualizações: a Meta não entregou nesta conta'));
 });
+
+/* ---- Dashboard sincronizado: cálculo puro (lib/metricsDashboard) ---- */
+import { computeDashboard } from './metricsDashboard.ts';
+
+const dashConns = [
+  {
+    id: 'ig-1', asset_type: 'instagram', asset_name: 'West Garden',
+    asset_handle: '@westgardencg', client_id: 'cli-1', status: 'active',
+    last_sync_at: '2026-12-28T15:00:00Z', last_error: null,
+  },
+  {
+    id: 'pg-1', asset_type: 'facebook_page', asset_name: 'biel_raposin',
+    asset_handle: null, client_id: null, status: 'active',
+    last_sync_at: '2026-12-28T15:00:00Z', last_error: null,
+  },
+];
+function snap(connection_id, snapshot_date, fields) {
+  return {
+    connection_id, snapshot_date, followers: null, posts_count: null,
+    reach: null, views: null, engagement: null, unavailable: [], ...fields,
+  };
+}
+// 7 dias atuais: 22–28/12; anterior: 15–21/12.
+const dashSnaps = [
+  snap('ig-1', '2026-12-15', { followers: 1000, posts_count: 40, reach: 100, views: 200, engagement: 10 }),
+  snap('ig-1', '2026-12-21', { followers: 1010, posts_count: 42, reach: 100, views: 200, engagement: 10 }),
+  snap('ig-1', '2026-12-22', { followers: 1020, posts_count: 43, reach: 150, views: 300, engagement: 30 }),
+  snap('ig-1', '2026-12-28', {
+    followers: 1100, posts_count: 46, reach: 150, views: 300, engagement: 30,
+    unavailable: ['views: a Meta não entregou nesta conta'],
+  }),
+  snap('pg-1', '2026-12-28', { followers: 0, reach: 0, views: 0, engagement: 0 }),
+];
+const dashPosts = [
+  {
+    id: 'p1', connection_id: 'ig-1', caption: 'Post A', permalink: 'https://x/1',
+    media_type: 'IMAGE', thumbnail_url: null, published_at: '2026-12-25T12:00:00Z',
+    likes: 50, comments: 5, shares: 5,
+  },
+  {
+    id: 'p2', connection_id: 'ig-1', caption: 'Post B', permalink: 'https://x/2',
+    media_type: 'VIDEO', thumbnail_url: null, published_at: '2026-12-27T12:00:00Z',
+    likes: 10, comments: null, shares: null,
+  },
+  {
+    id: 'p3', connection_id: 'ig-1', caption: 'Fora do período', permalink: null,
+    media_type: 'IMAGE', thumbnail_url: null, published_at: '2026-12-01T12:00:00Z',
+    likes: 999, comments: 0, shares: 0,
+  },
+];
+const dashNow = new Date('2026-12-28T18:00:00Z');
+
+test('dashboard: KPIs com variação real vs período anterior', () => {
+  const d = computeDashboard({
+    connections: dashConns, snapshots: dashSnaps, posts: dashPosts,
+    focusClientId: 'all', network: 'all', days: 7, now: dashNow,
+  });
+  assert.equal(d.range.start, '2026-12-22');
+  assert.equal(d.range.prevStart, '2026-12-15');
+  assert.equal(d.reach.value, 300);
+  assert.equal(d.reach.deltaPct, 50); // 300 vs 200
+  assert.equal(d.views.deltaPct, 50);
+  assert.equal(d.engagement.value, 60);
+  assert.equal(d.engagementRate.value, 20); // 60/300
+  assert.equal(d.followers.value, 1100);
+  assert.equal(d.followers.deltaAbs, 90); // 1100 - leitura de 21/12 (1010)
+  assert.equal(d.postsInPeriod.value, 4); // posts_count 46 - 42
+  assert.equal(d.daily.length, 7);
+  assert.equal(d.daily[0].reach, 150);
+  assert.equal(d.daily[1].reach, null); // dia sem leitura = buraco honesto
+  assert.equal(d.daily[6].followers, 1100);
+});
+
+test('dashboard: filtro por cliente e por rede recorta tudo', () => {
+  const byClient = computeDashboard({
+    connections: dashConns, snapshots: dashSnaps, posts: dashPosts,
+    focusClientId: 'cli-1', network: 'all', days: 7, now: dashNow,
+  });
+  assert.equal(byClient.scoped.length, 1);
+  assert.equal(byClient.byAccount[0].conn.id, 'ig-1');
+  const byNetwork = computeDashboard({
+    connections: dashConns, snapshots: dashSnaps, posts: dashPosts,
+    focusClientId: 'all', network: 'facebook_page', days: 7, now: dashNow,
+  });
+  assert.equal(byNetwork.scoped.length, 1);
+  assert.equal(byNetwork.byAccount[0].empty, true); // página sem movimento
+  assert.equal(byNetwork.reach.value, 0);
+  assert.equal(byNetwork.reach.deltaPct, null); // sem base anterior
+});
+
+test('dashboard: sem base anterior não inventa variação', () => {
+  const d = computeDashboard({
+    connections: dashConns, snapshots: dashSnaps, posts: dashPosts,
+    focusClientId: 'all', network: 'all', days: 90, now: dashNow,
+  });
+  assert.equal(d.reach.deltaPct, null);
+  assert.equal(d.reach.deltaAbs, null);
+});
+
+test('dashboard: ranking por engajamento dentro do período', () => {
+  const d = computeDashboard({
+    connections: dashConns, snapshots: dashSnaps, posts: dashPosts,
+    focusClientId: 'all', network: 'all', days: 7, now: dashNow,
+  });
+  assert.deepEqual(d.ranking.map((p) => p.id), ['p1', 'p2']);
+  assert.equal(d.ranking[0].score, 60);
+  assert.equal(d.ranking[1].score, 10);
+  assert.ok(d.unavailable.length >= 1);
+});
