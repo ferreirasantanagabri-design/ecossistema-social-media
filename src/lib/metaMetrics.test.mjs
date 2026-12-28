@@ -498,7 +498,8 @@ test('dashboard: ranking por engajamento dentro do período', () => {
 
 /* ---- Período personalizado (mini calendário) ---- */
 import {
-  calendarGrid, pickRangeDate, presetRange, rangeDays, snapshotsSince,
+  calendarGrid, clampRangeToToday, isCurrentMonth, monthOfKey, pickRangeDate,
+  presetRange, rangeDays, shiftCalendarMonth, snapshotsSince,
 } from './metricsPeriod.ts';
 
 test('período: presets 7/30/90 terminam hoje', () => {
@@ -539,4 +540,40 @@ test('dashboard: período personalizado >90 dias recorta e compara', () => {
   assert.equal(d.range.days, rangeDays(range));
   assert.equal(d.daily.length, rangeDays(range));
   assert.equal(d.reach.value, 500); // tudo que há de leitura no recorte
+});
+
+test('período: cada mini calendário navega sozinho, sem passar do mês atual', () => {
+  const today = '2026-12-28';
+  let left = monthOfKey('2026-01-15');
+  let right = monthOfKey('2026-06-15');
+  left = shiftCalendarMonth(left, 1, today);
+  assert.deepEqual(left, { year: 2026, month: 1 }); // fevereiro, só o esquerdo
+  assert.deepEqual(right, { year: 2026, month: 5 }); // direito intacto
+  right = shiftCalendarMonth(right, -2, today);
+  assert.deepEqual(right, { year: 2026, month: 3 });
+  // Navegação nunca passa do mês atual real.
+  assert.deepEqual(shiftCalendarMonth({ year: 2026, month: 11 }, 1, today),
+    { year: 2026, month: 11 });
+  assert.deepEqual(shiftCalendarMonth({ year: 2026, month: 10 }, 5, today),
+    { year: 2026, month: 11 });
+  assert.equal(isCurrentMonth({ year: 2026, month: 11 }, today), true);
+  assert.equal(isCurrentMonth({ year: 2026, month: 10 }, today), false);
+});
+
+test('período: dia futuro não seleciona e fim clampado em hoje', () => {
+  const today = '2026-12-28';
+  let draft = { start: null, end: null };
+  draft = pickRangeDate(draft, '2026-12-29', today); // futuro: ignora
+  assert.deepEqual(draft, { start: null, end: null });
+  draft = pickRangeDate(draft, '2026-12-20', today);
+  draft = pickRangeDate(draft, '2027-01-15', today); // futuro: ignora
+  assert.deepEqual(draft, { start: '2026-12-20', end: null });
+  draft = pickRangeDate(draft, today, today); // hoje pode
+  assert.deepEqual(draft, { start: '2026-12-20', end: today });
+  assert.deepEqual(clampRangeToToday({ start: '2026-12-01', end: '2027-02-01' }, today),
+    { start: '2026-12-01', end: today });
+  assert.deepEqual(clampRangeToToday({ start: '2027-01-10', end: '2027-01-20' }, today),
+    { start: today, end: today });
+  assert.deepEqual(clampRangeToToday({ start: '2026-12-20', end: '2026-12-10' }, today),
+    { start: '2026-12-10', end: '2026-12-20' });
 });

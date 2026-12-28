@@ -8,8 +8,9 @@ import { networkIcon } from '@/lib/networks';
 import MetricsDashboard from '@/components/MetricsDashboard';
 import { computeDashboard } from '@/lib/metricsDashboard';
 import {
-  calendarGrid, periodDateKey, periodLabel, pickRangeDate, presetRange,
-  snapshotsSince, type PeriodRange,
+  calendarGrid, clampRangeToToday, isCurrentMonth, monthOfKey, periodDateKey,
+  periodLabel, pickRangeDate, presetRange, shiftCalendarMonth, shortPeriodLabel,
+  snapshotsSince, type CalendarMonth, type PeriodRange,
 } from '@/lib/metricsPeriod';
 import {
   fetchMetricsStatus, metricsCallApi, type MetricsStatusPayload,
@@ -31,42 +32,39 @@ const PERIODS = [
   { value: '7', label: '7 dias' },
   { value: '30', label: '30 dias' },
   { value: '90', label: '90 dias' },
-  { value: 'custom', label: 'Personalizado…' },
 ];
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-function MiniCalendar({ year, month, start, end, onPick, onNavigate, nav }: {
-  year: number; month: number;
+function MiniCalendar({ cal, start, end, today, onPick, onNavigate }: {
+  cal: CalendarMonth;
   start: string | null; end: string | null;
+  today: string;
   onPick: (key: string) => void;
   onNavigate: (delta: number) => void;
-  nav: 'both' | 'left' | 'right';
 }) {
-  const today = periodDateKey(new Date());
+  const atCurrentMonth = isCurrentMonth(cal, today);
   return (
     <div className="mp-cal">
       <div className="mp-cal-head">
-        {nav !== 'right' ? (
-          <button type="button" className="mp-cal-nav" aria-label="Mês anterior"
-            onClick={() => onNavigate(-1)}>‹</button>
-        ) : <span className="mp-cal-nav-spacer" />}
-        <strong>{MONTHS[month]} {year}</strong>
-        {nav !== 'left' ? (
-          <button type="button" className="mp-cal-nav" aria-label="Próximo mês"
-            onClick={() => onNavigate(1)}>›</button>
-        ) : <span className="mp-cal-nav-spacer" />}
+        <button type="button" className="mp-cal-nav" aria-label="Mês anterior"
+          onClick={() => onNavigate(-1)}>‹</button>
+        <strong>{MONTHS[cal.month]} {cal.year}</strong>
+        <button type="button" className="mp-cal-nav" aria-label="Próximo mês"
+          disabled={atCurrentMonth}
+          onClick={() => onNavigate(1)}>›</button>
       </div>
       <div className="mp-cal-week" aria-hidden="true">
         {['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'].map((d) => <span key={d}>{d}</span>)}
       </div>
       <div className="mp-cal-grid">
-        {calendarGrid(year, month).map((cell) => {
+        {calendarGrid(cal.year, cal.month).map((cell) => {
+          const future = cell.key > today;
           const inRange = cell.inMonth && start && end && cell.key >= start && cell.key <= end;
           const isEdge = cell.inMonth && (cell.key === start || cell.key === end);
           return (
-            <button key={cell.key} type="button"
-              className={`mp-cal-day${cell.inMonth ? '' : ' out'}${inRange ? ' in-range' : ''}${isEdge ? ' edge' : ''}${cell.key === today ? ' today' : ''}`}
+            <button key={cell.key} type="button" disabled={future}
+              className={`mp-cal-day${cell.inMonth ? '' : ' out'}${inRange ? ' in-range' : ''}${isEdge ? ' edge' : ''}${cell.key === today ? ' today' : ''}${future ? ' future' : ''}`}
               aria-label={cell.key} aria-pressed={Boolean(isEdge)}
               onClick={() => onPick(cell.key)}>
               <span>{cell.day}</span>
@@ -91,16 +89,18 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   const [busy, setBusy] = useState('');
   const [network, setNetwork] = useState('all');
   const [period, setPeriod] = useState('30');
+  const [presetPeriod, setPresetPeriod] = useState('30');
   const [customRange, setCustomRange] = useState<PeriodRange | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [longPeriod, setLongPeriod] = useState(false);
   const [draft, setDraft] = useState<{ start: string | null; end: string | null }>(
     { start: null, end: null },
   );
-  const now = new Date();
-  const [calBase, setCalBase] = useState({ year: now.getFullYear(), month: now.getMonth() });
-  const calNextDate = new Date(Date.UTC(calBase.year, calBase.month + 1, 1));
-  const calNext = { year: calNextDate.getUTCFullYear(), month: calNextDate.getUTCMonth() };
+  const today = periodDateKey(new Date());
+  // Cada mini calendário navega sozinho (Gabriel, 2026-12-28): dá pra
+  // montar período maior que 2 meses, ex. esquerdo em jan., direito em jun.
+  const [calLeft, setCalLeft] = useState<CalendarMonth>(() => monthOfKey(today));
+  const [calRight, setCalRight] = useState<CalendarMonth>(() => monthOfKey(today));
   const periodAnchorRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const [pickerStyle, setPickerStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
@@ -109,8 +109,8 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   const sinceRef = useRef('');
 
   const range: PeriodRange = period === 'custom' && customRange
-    ? customRange
-    : presetRange(period === 'custom' ? 30 : Number(period));
+    ? clampRangeToToday(customRange, today)
+    : presetRange(period === 'custom' ? 30 : Number(period), today);
 
   const refresh = useCallback(async (rangeToFetch: PeriodRange) => {
     const since = snapshotsSince(rangeToFetch);
@@ -220,31 +220,46 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   }), [status, focusClientId, network, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function choosePeriod(value: string) {
+    setPresetPeriod(value);
     setPeriod(value);
-    if (value === 'custom') {
-      setDraft(customRange
-        ? { start: customRange.start, end: customRange.end }
-        : { start: null, end: null });
-      setPickerOpen(true);
-    } else {
-      setPickerOpen(false);
+    setPickerOpen(false);
+  }
+
+  // Acesso ao personalizado é só o ícone de calendário (Gabriel,
+  // 2026-12-28): sem opção "Personalizado…" no seletor.
+  function openPicker() {
+    const base = clampRangeToToday(
+      period === 'custom' && customRange ? customRange : range, today,
+    );
+    setDraft(period === 'custom' && customRange
+      ? { start: base.start, end: base.end }
+      : { start: null, end: null });
+    setCalLeft(monthOfKey(base.start));
+    setCalRight(monthOfKey(base.end));
+    setPickerOpen((open) => !open);
+  }
+
+  function toggleLong(checked: boolean) {
+    setLongPeriod(checked);
+    if (checked && calLeft.year === calRight.year && calLeft.month === calRight.month) {
+      const next = shiftCalendarMonth(calLeft, 1, today);
+      if (next.year === calLeft.year && next.month === calLeft.month) {
+        setCalLeft(shiftCalendarMonth(calLeft, -1, today));
+      } else {
+        setCalRight(next);
+      }
     }
   }
 
   function applyCustom() {
     if (!draft.start) return;
-    const chosen = { start: draft.start, end: draft.end ?? draft.start };
+    const chosen = clampRangeToToday(
+      { start: draft.start, end: draft.end ?? draft.start }, today,
+    );
     setCustomRange(chosen);
     setPeriod('custom');
     setPickerOpen(false);
     void refresh(chosen);
-  }
-
-  function navigateMonths(delta: number) {
-    setCalBase((base) => {
-      const d = new Date(Date.UTC(base.year, base.month + delta, 1));
-      return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
-    });
   }
 
   return (
@@ -255,9 +270,21 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           <SelectControl value={network} onChange={setNetwork} options={NETWORKS}
             ariaLabel="Rede das métricas" panelMinWidth={200} />
         </div>
-        <div className="mp-select mp-select-period" ref={periodAnchorRef}>
-          <SelectControl value={period} onChange={choosePeriod} options={PERIODS}
-            ariaLabel="Período das métricas" panelMinWidth={190} />
+        <div className="mp-period-wrap" ref={periodAnchorRef}>
+          <div className="mp-select mp-select-period">
+            <SelectControl value={presetPeriod} onChange={choosePeriod} options={PERIODS}
+              ariaLabel="Período das métricas" panelMinWidth={190} />
+          </div>
+          <button type="button"
+            className={`mp-cal-button${period === 'custom' ? ' active' : ''}`}
+            aria-label="Período personalizado" aria-expanded={pickerOpen}
+            title={period === 'custom' ? periodLabel(range) : 'Período personalizado'}
+            onClick={openPicker}>
+            <Icon name="calendar" size={18} />
+            {period === 'custom' && (
+              <span className="mp-cal-button-label">{shortPeriodLabel(range)}</span>
+            )}
+          </button>
         </div>
         <button type="button" className="button ghost mp-sync"
           disabled={busy === 'sync' || !status?.connections.length}
@@ -281,22 +308,20 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
             </div>
             <label className="mp-long">
               <input type="checkbox" checked={longPeriod}
-                onChange={(e) => setLongPeriod(e.target.checked)} />
+                onChange={(e) => toggleLong(e.target.checked)} />
               <span>Período maior que 1 mês</span>
             </label>
           </div>
           <div className={`mp-cals${longPeriod ? ' two' : ''}`}>
-            <MiniCalendar year={calBase.year} month={calBase.month}
-              start={draft.start} end={draft.end}
-              nav={longPeriod ? 'left' : 'both'}
-              onPick={(key) => setDraft((d) => pickRangeDate(d, key))}
-              onNavigate={navigateMonths} />
+            <MiniCalendar cal={calLeft}
+              start={draft.start} end={draft.end} today={today}
+              onPick={(key) => setDraft((d) => pickRangeDate(d, key, today))}
+              onNavigate={(delta) => setCalLeft((cal) => shiftCalendarMonth(cal, delta, today))} />
             {longPeriod && (
-              <MiniCalendar year={calNext.year} month={calNext.month}
-                start={draft.start} end={draft.end}
-                nav="right"
-                onPick={(key) => setDraft((d) => pickRangeDate(d, key))}
-                onNavigate={navigateMonths} />
+              <MiniCalendar cal={calRight}
+                start={draft.start} end={draft.end} today={today}
+                onPick={(key) => setDraft((d) => pickRangeDate(d, key, today))}
+                onNavigate={(delta) => setCalRight((cal) => shiftCalendarMonth(cal, delta, today))} />
             )}
           </div>
           <div className="mp-popover-actions">

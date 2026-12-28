@@ -4623,7 +4623,15 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .mp-title{font-weight:800;font-size:15px;padding:10px 16px;border-radius:14px;
   background:var(--accent);color:var(--on-accent);white-space:nowrap}
 .mp-select{flex:0 1 210px;min-width:160px}
-.mp-select-period{flex-basis:180px}
+.mp-select-period{flex:1 1 auto;min-width:0}
+.mp-period-wrap{display:flex;align-items:stretch;gap:8px;flex:0 1 300px;min-width:0}
+.mp-cal-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-width:46px;min-height:42px;padding:0 12px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);cursor:pointer;font:inherit;
+  font-size:12.5px;font-weight:800;white-space:nowrap;transition:border-color .15s,background .15s}
+.mp-cal-button:hover{border-color:var(--accent2)}
+.mp-cal-button.active{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.mp-cal-button-label{max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .mp-sync{margin-left:auto;white-space:nowrap}
 /* Popover mini do período personalizado (Gabriel, 2026-12-28): ancorado
    ao seletor, nunca banner; dois meses lado a lado com a caixinha marcada,
@@ -4652,6 +4660,11 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .mp-cal-nav{border-radius:999px;border:0;background:transparent;
   color:var(--text);font-size:20px;cursor:pointer;line-height:1;padding:0}
 .mp-cal-nav:hover{background:var(--surface2)}
+.mp-cal-nav:disabled{opacity:.3;cursor:not-allowed}
+.mp-cal-nav:disabled:hover{background:transparent}
+.mp-cal-day:disabled{cursor:not-allowed}
+.mp-cal-day.future{opacity:.32}
+.mp-cal-day.future:hover>span{background:transparent}
 .mp-cal-week,.mp-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .mp-cal-week span{text-align:center;font-size:10px;font-weight:800;color:var(--dim);
   letter-spacing:.04em;padding:3px 0}
@@ -4680,6 +4693,9 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .mp-topbar{gap:8px}
   .mp-title{flex:1 1 100%;text-align:center}
   .mp-select{flex:1 1 calc(50% - 4px);min-width:0}
+  .mp-period-wrap{flex:1 1 calc(50% - 4px)}
+  .mp-cal-button{min-width:44px;padding:0 9px}
+  .mp-cal-button-label{display:none}
   .mp-sync{margin-left:0;flex:1 1 100%;justify-content:center}
   .mp-popover{padding:12px}
   .mp-cals.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
