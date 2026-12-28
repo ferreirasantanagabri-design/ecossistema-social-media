@@ -4285,3 +4285,20 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .stage-columns.kanban .stage-col.kanban-focus .kanban-col-title{
     white-space:normal;overflow:visible;text-overflow:clip}
 }
+
+/* Kanban meta sem sobreposição (Gabriel, 28/12 prints): redes +
+   formato + data nunca encostam. O rodapé quebra em duas linhas
+   quando a coluna aperta (foco/vizinha/mobile), o formato trunca
+   com reticências dentro do espaço dele e a data (ícone + texto)
+   é bloco indivisível com respiro próprio — nada encolhe por cima
+   do vizinho. */
+.kanban-card-foot{flex-wrap:wrap;column-gap:10px;row-gap:5px;min-width:0}
+.kanban-networks{flex:1 1 auto;min-width:0;max-width:100%}
+.kanban-format{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.kanban-date{flex:none;margin-left:auto}
+.kanban-date svg{flex:none}
+.kanban-client-row{min-width:0}
+.kanban-client-row .script-chip{flex:none}
+@media(max-width:767px){
+  .kanban-card-foot{column-gap:8px;row-gap:4px}
+}
