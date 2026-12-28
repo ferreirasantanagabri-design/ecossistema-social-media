@@ -2571,9 +2571,9 @@ export default function GestorPage() {
     const client = clientById(post.client_id);
     if (variant === 'week') {
       /* Card semanal na linha da referência (Gabriel, 28/12): topo com
-         ícone da rede + formato + cliente/@, miniatura grande da arte
-         com horário e status em pills sobre a base, compacto e
-         empilhado no dia. @ só quando cadastrado — sem inventar. */
+         ícone da rede + formato + logo minimizada do cliente (no lugar
+         do @, soma Gabriel 28/12), miniatura grande da arte com
+         horário e status em pills sobre a base, compacto no dia. */
       const media = resolvePostMedia(post.media_url, post.checklist);
       const opts = activePostOptions(post);
       const winner = opts ? winningOption(comments.filter((c) => c.post_id === post.id)) : null;
@@ -2603,7 +2603,13 @@ export default function GestorPage() {
               ))}
             </span>
             <strong className="week-card-format">{post.format}</strong>
-            <span className="week-card-client">{client?.handle || client?.name || ''}</span>
+            <span className="week-card-logo" title={client?.name ?? ''} aria-hidden="true"
+              style={client && !parseClientMeta(client.notes).logoUrl ? { background: client.color } : undefined}>
+              {client && parseClientMeta(client.notes).logoUrl
+                ? <ClientLogo src={parseClientMeta(client.notes).logoUrl as string}
+                    bg={parseClientMeta(client.notes).logoBg} />
+                : initials(client?.name ?? '?')}
+            </span>
           </span>
           {hasThumb ? (
             <span className="week-thumb" aria-hidden="true">

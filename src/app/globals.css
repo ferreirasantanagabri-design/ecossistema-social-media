@@ -4384,9 +4384,10 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .week-card-nets svg{flex:none}
 .week-card-format{font-size:12.5px;font-weight:800;color:var(--text);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.week-card-client{margin-left:auto;font-size:11.5px;font-weight:600;
-  color:var(--dim);white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis;min-width:0;text-align:right}
+.week-card-logo{margin-left:auto;flex:none;width:22px;height:22px;
+  border-radius:50%;overflow:hidden;display:inline-grid;place-items:center;
+  color:#fff;font-size:8.5px;font-weight:800;line-height:1}
+.week-card-logo img{width:100%;height:100%;object-fit:cover;display:block}
 .week-thumb{position:relative;display:block;border-radius:12px;
   overflow:hidden;aspect-ratio:1/1;background:var(--surface2)}
 .week-thumb>img{position:absolute;inset:0;width:100%;height:100%;
@@ -4417,7 +4418,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .post-mini.week-card{padding:10px}
   .week-thumb{aspect-ratio:4/3}
   .week-card-format{font-size:13px}
-  .week-card-client{font-size:12px}
+  .week-card-logo{width:24px;height:24px}
   .week-card-title{font-size:12.5px}
 }
 .week-card-format{flex:none;font-size:12px}
