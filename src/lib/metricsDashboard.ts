@@ -145,12 +145,19 @@ export function computeDashboard(input: {
   posts: DashPost[];
   focusClientId: string;
   network: string;
-  days: number;
+  days?: number;
+  /** Período personalizado (mini calendário): início/fim inclusivos. */
+  range?: { start: string; end: string };
   now?: Date;
 }): DashboardData {
-  const { connections, snapshots, posts, focusClientId, network, days } = input;
-  const end = dateKey(input.now ?? new Date());
-  const start = addDays(end, -(days - 1));
+  const { connections, snapshots, posts, focusClientId, network } = input;
+  const today = dateKey(input.now ?? new Date());
+  const custom = input.range && input.range.start <= input.range.end ? input.range : null;
+  const end = custom ? custom.end : today;
+  const start = custom ? custom.start : addDays(end, -((input.days ?? 30) - 1));
+  const days = Math.max(1, Math.round(
+    (new Date(`${end}T00:00:00Z`).getTime() - new Date(`${start}T00:00:00Z`).getTime()) / DAY_MS,
+  ) + 1);
   const prevEnd = addDays(start, -1);
   const prevStart = addDays(prevEnd, -(days - 1));
   const range = { start, end, prevStart, prevEnd, days };

@@ -4616,3 +4616,49 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .md-rank-thumb{width:46px;height:46px}
   .md-tooltip{min-width:118px}
 }
+
+/* Métricas topo compacto + período personalizado + conectar no cliente
+   (Gabriel, 2026-12-28): seletores lado a lado, nunca empilhados. */
+.mp-topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.mp-title{font-weight:800;font-size:15px;padding:10px 16px;border-radius:14px;
+  background:var(--accent);color:var(--on-accent);white-space:nowrap}
+.mp-select{flex:0 1 210px;min-width:160px}
+.mp-select-period{flex-basis:180px}
+.mp-sync{margin-left:auto;white-space:nowrap}
+.mp-picker{margin-bottom:16px;display:grid;gap:14px}
+.mp-long{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;
+  cursor:pointer;padding:9px 12px;border:1px solid var(--border);border-radius:12px;
+  background:var(--surface)}
+.mp-long input{width:17px;height:17px;accent-color:var(--accent2);cursor:pointer}
+.mp-cals{display:flex;gap:18px;flex-wrap:wrap}
+.mp-cal{flex:1 1 260px;max-width:340px;min-width:0}
+.mp-cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.mp-cal-head strong{font-size:14px;text-transform:capitalize}
+.mp-cal-nav{width:34px;height:34px;border-radius:10px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);font-size:18px;cursor:pointer;line-height:1}
+.mp-cal-nav:hover{border-color:var(--accent2)}
+.mp-cal-week,.mp-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.mp-cal-week span{text-align:center;font-size:11px;font-weight:800;color:var(--dim);padding:3px 0}
+.mp-cal-day{aspect-ratio:1;border:0;border-radius:10px;background:transparent;
+  color:var(--text);font:inherit;font-size:13px;cursor:pointer;min-height:34px}
+.mp-cal-day:hover{background:var(--surface2)}
+.mp-cal-day.out{color:var(--dim);opacity:.55}
+.mp-cal-day.in-range{background:color-mix(in srgb,var(--accent2) 22%,transparent);border-radius:6px}
+.mp-cal-day.edge{background:var(--accent);color:var(--on-accent);font-weight:800;border-radius:10px}
+.mp-cal-day.today{box-shadow:inset 0 0 0 1.5px var(--accent2)}
+.cmc{display:grid;gap:6px}
+.cmc-title{margin:14px 0 6px;font-size:14px}
+.cmc-list{display:grid;gap:10px}
+.cmc-asset{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;
+  padding:12px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.cmc-error{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;
+  padding:12px;border:1px solid var(--amber);border-radius:16px;margin-top:10px}
+@media (max-width:640px){
+  .mp-topbar{gap:8px}
+  .mp-title{flex:1 1 100%;text-align:center}
+  .mp-select{flex:1 1 calc(50% - 4px);min-width:0}
+  .mp-sync{margin-left:0;flex:1 1 100%;justify-content:center}
+  .mp-cal{max-width:none;flex-basis:100%}
+  .mp-cal-day{min-height:40px}
+  .cmc-asset{align-items:stretch}
+}

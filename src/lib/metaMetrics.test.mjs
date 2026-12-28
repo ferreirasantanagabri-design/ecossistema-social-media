@@ -495,3 +495,48 @@ test('dashboard: ranking por engajamento dentro do período', () => {
   assert.equal(d.ranking[1].score, 10);
   assert.ok(d.unavailable.length >= 1);
 });
+
+/* ---- Período personalizado (mini calendário) ---- */
+import {
+  calendarGrid, pickRangeDate, presetRange, rangeDays, snapshotsSince,
+} from './metricsPeriod.ts';
+
+test('período: presets 7/30/90 terminam hoje', () => {
+  assert.deepEqual(presetRange(7, '2026-12-28'), { start: '2026-12-22', end: '2026-12-28' });
+  assert.equal(rangeDays(presetRange(30, '2026-12-28')), 30);
+  assert.equal(rangeDays(presetRange(90, '2026-12-28')), 90);
+});
+
+test('período: dois cliques selecionam início/fim, clique pra trás ordena', () => {
+  let draft = { start: null, end: null };
+  draft = pickRangeDate(draft, '2026-12-10');
+  assert.deepEqual(draft, { start: '2026-12-10', end: null });
+  draft = pickRangeDate(draft, '2026-12-20');
+  assert.deepEqual(draft, { start: '2026-12-10', end: '2026-12-20' });
+  draft = pickRangeDate(draft, '2026-11-01'); // recomeça
+  draft = pickRangeDate(draft, '2026-10-15'); // pra trás: ordena
+  assert.deepEqual(draft, { start: '2026-10-15', end: '2026-11-01' });
+});
+
+test('período: grade do calendário começa no domingo', () => {
+  const grid = calendarGrid(2026, 11); // dezembro/2026, dia 1 = terça
+  assert.equal(grid.length, 42);
+  assert.equal(grid[0].key, '2026-11-29'); // domingo
+  assert.equal(grid[0].inMonth, false);
+  assert.equal(grid[2].key, '2026-12-01');
+  assert.equal(grid[2].inMonth, true);
+});
+
+test('dashboard: período personalizado >90 dias recorta e compara', () => {
+  const range = { start: '2026-09-01', end: '2026-12-28' };
+  assert.ok(rangeDays(range) > 90);
+  assert.equal(snapshotsSince(range), '2026-05-05');
+  const d = computeDashboard({
+    connections: dashConns, snapshots: dashSnaps, posts: dashPosts,
+    focusClientId: 'all', network: 'all', range, now: dashNow,
+  });
+  assert.equal(d.range.start, '2026-09-01');
+  assert.equal(d.range.days, rangeDays(range));
+  assert.equal(d.daily.length, rangeDays(range));
+  assert.equal(d.reach.value, 500); // tudo que há de leitura no recorte
+});

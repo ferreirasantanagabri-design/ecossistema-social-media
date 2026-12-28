@@ -31,9 +31,16 @@ export async function GET(request: Request) {
     return metricsJson({ ok: false, error: 'READ_FAILED', message: 'Não consegui ler as conexões de métricas.' }, 502);
   }
 
-  // 185 dias: período de 90 + período anterior de mesma duração
-  // pra variação do dashboard ter base real dos dois lados.
-  const since = new Date(Date.now() - 185 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  // Snapshots desde o início do período anterior (variação com base
+  // real). O cliente pede ?since= conforme o período escolhido
+  // (preset ou personalizado, podendo passar de 90 dias); teto de
+  // ~4 anos pra não pesar, piso de 185 dias.
+  const floor = new Date(Date.now() - 185 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const ceiling = new Date(Date.now() - 1460 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const asked = new URL(request.url).searchParams.get('since') ?? '';
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(asked)
+    ? (asked < ceiling ? ceiling : asked > floor ? floor : asked)
+    : floor;
   const [snapshots, posts] = await Promise.all([
     auth.supabase.from('metrics_snapshots')
       .select('id, connection_id, client_id, snapshot_date, followers, following, posts_count, reach, views, engagement, unavailable, captured_at')
@@ -44,7 +51,7 @@ export async function GET(request: Request) {
       .select('id, connection_id, external_id, caption, permalink, media_type, thumbnail_url, published_at, likes, comments, shares')
       .eq('owner_id', auth.userId)
       .order('published_at', { ascending: false })
-      .limit(60),
+      .limit(300),
   ]);
 
   return metricsJson({

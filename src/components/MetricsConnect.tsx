@@ -3,100 +3,124 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '@/components/icons';
 import { SelectControl } from '@/components/controls';
-import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { networkIcon } from '@/lib/networks';
-import MetricsDashboard, { summarizeUnavailable } from '@/components/MetricsDashboard';
+import MetricsDashboard from '@/components/MetricsDashboard';
 import { computeDashboard } from '@/lib/metricsDashboard';
+import {
+  calendarGrid, periodDateKey, periodLabel, pickRangeDate, presetRange,
+  snapshotsSince, type PeriodRange,
+} from '@/lib/metricsPeriod';
+import {
+  fetchMetricsStatus, metricsCallApi, type MetricsStatusPayload,
+} from '@/lib/metricsApi';
 import type { Client } from '@/types/domain';
 
 /**
- * Métricas sincronizadas (Meta): Conectar contas + dashboard.
- * Número que a API não entregou aparece como "não veio da Meta" —
- * nunca inventado. TikTok/YouTube/LinkedIn são fase própria (OAuth
- * de cada rede), declarada na tela sem fingir que já sincroniza.
+ * Métricas: só o Dashboard sincronizado + Sincronizar agora.
+ * Conectar contas mora dentro do cadastro do cliente
+ * (ClientMetricsConnect, Gabriel 2026-12-28).
  */
 
-interface Connection {
-  id: string; asset_type: 'instagram' | 'facebook_page'; asset_id: string;
-  asset_name: string; asset_handle: string | null; client_id: string | null;
-  status: string; last_sync_at: string | null; last_error: string | null;
-}
-interface Snapshot {
-  id: string; connection_id: string; client_id: string | null;
-  snapshot_date: string; followers: number | null; following: number | null;
-  posts_count: number | null; reach: number | null; views: number | null;
-  engagement: number | null; unavailable: string[]; captured_at: string;
-}
-interface SyncedPostRow {
-  id: string; connection_id: string; caption: string | null;
-  permalink: string | null; media_type: string | null;
-  thumbnail_url: string | null; published_at: string | null;
-  likes: number | null; comments: number | null; shares: number | null;
-}
-interface StatusPayload {
-  ok: boolean; configured: boolean; missing: string[];
-  redirectUri: string | null; configIdPresent?: boolean; sqlPending: boolean;
-  connections: Connection[]; snapshots: Snapshot[]; posts: SyncedPostRow[];
-}
-
 const NETWORKS = [
-  { value: 'all', label: 'Todas as redes' },
-  { value: 'instagram', label: 'Instagram' },
-  { value: 'facebook_page', label: 'Facebook' },
+  { value: 'all', label: 'Todas as redes', icon: 'globe' },
+  { value: 'instagram', label: 'Instagram', icon: networkIcon('Instagram') },
+  { value: 'facebook_page', label: 'Facebook', icon: networkIcon('Facebook') },
 ];
 const PERIODS = [
   { value: '7', label: '7 dias' },
-  { value: '28', label: '28 dias' },
+  { value: '30', label: '30 dias' },
   { value: '90', label: '90 dias' },
+  { value: 'custom', label: 'Personalizado…' },
 ];
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-async function authHeaders(): Promise<Record<string, string>> {
-  const { data } = await getSupabaseBrowser().auth.getSession();
-  const token = data.session?.access_token;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+function MiniCalendar({ year, month, start, end, onPick, onMonth }: {
+  year: number; month: number;
+  start: string | null; end: string | null;
+  onPick: (key: string) => void;
+  onMonth: (year: number, month: number) => void;
+}) {
+  const today = periodDateKey(new Date());
+  const move = (delta: number) => {
+    const d = new Date(Date.UTC(year, month + delta, 1));
+    onMonth(d.getUTCFullYear(), d.getUTCMonth());
+  };
+  return (
+    <div className="mp-cal">
+      <div className="mp-cal-head">
+        <button type="button" className="mp-cal-nav" aria-label="Mês anterior"
+          onClick={() => move(-1)}>‹</button>
+        <strong>{MONTHS[month]} de {year}</strong>
+        <button type="button" className="mp-cal-nav" aria-label="Próximo mês"
+          onClick={() => move(1)}>›</button>
+      </div>
+      <div className="mp-cal-week" aria-hidden="true">
+        {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}
+      </div>
+      <div className="mp-cal-grid">
+        {calendarGrid(year, month).map((cell) => {
+          const inRange = start && end && cell.key >= start && cell.key <= end;
+          const isEdge = cell.key === start || cell.key === end;
+          return (
+            <button key={cell.key} type="button"
+              className={`mp-cal-day${cell.inMonth ? '' : ' out'}${inRange ? ' in-range' : ''}${isEdge ? ' edge' : ''}${cell.key === today ? ' today' : ''}`}
+              aria-label={cell.key} aria-pressed={Boolean(isEdge)}
+              onClick={() => onPick(cell.key)}>
+              {cell.day}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
-async function callApi(path: string, init?: RequestInit): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await fetch(path, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...(await authHeaders()), ...(init?.headers ?? {}) },
-  });
-  const body = await res.json().catch(() => ({})) as Record<string, unknown>;
-  return { status: res.status, body };
-}
-
-export default function MetricsConnect({ clients, focusClientId, notify, fail, onSynced }: {
+export default function MetricsConnect({ clients, focusClientId, notify, fail, onSynced, onOpenClients }: {
   clients: Client[];
   focusClientId: string;
   notify: (text: string) => void;
   fail: (text: string) => void;
   onSynced: () => void;
+  onOpenClients?: () => void;
 }) {
-  const [tab, setTab] = useState<'dashboard' | 'conectar'>('dashboard');
-  const [status, setStatus] = useState<StatusPayload | null>(null);
+  const [status, setStatus] = useState<MetricsStatusPayload | null>(null);
   const [busy, setBusy] = useState('');
-  const [period, setPeriod] = useState('28');
   const [network, setNetwork] = useState('all');
-  // Erro da volta do OAuth fica visível na tela (não só no toast).
-  const [metaError, setMetaError] = useState('');
+  const [period, setPeriod] = useState('30');
+  const [customRange, setCustomRange] = useState<PeriodRange | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [longPeriod, setLongPeriod] = useState(false);
+  const [draft, setDraft] = useState<{ start: string | null; end: string | null }>(
+    { start: null, end: null },
+  );
+  const now = new Date();
+  const [calA, setCalA] = useState({ year: now.getFullYear(), month: now.getMonth() });
+  const [calB, setCalB] = useState(() => {
+    const d = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
   const autoSyncDone = useRef(false);
+  const sinceRef = useRef('');
 
-  const refresh = useCallback(async (): Promise<StatusPayload | null> => {
-    const { body } = await callApi('/api/metrics/meta/status');
-    if (body.ok) {
-      const payload = body as unknown as StatusPayload;
-      setStatus(payload);
-      return payload;
-    }
-    return null;
+  const range: PeriodRange = period === 'custom' && customRange
+    ? customRange
+    : presetRange(period === 'custom' ? 30 : Number(period));
+
+  const refresh = useCallback(async (rangeToFetch: PeriodRange) => {
+    const since = snapshotsSince(rangeToFetch);
+    sinceRef.current = since;
+    const payload = await fetchMetricsStatus(since);
+    if (payload) setStatus(payload);
+    return payload;
   }, []);
 
   const sync = useCallback(async (silent = false) => {
     setBusy('sync');
     try {
-      const { body } = await callApi('/api/metrics/meta/sync', { method: 'POST', body: '{}' });
+      const { body } = await metricsCallApi('/api/metrics/meta/sync', { method: 'POST', body: '{}' });
       const results = (body.results ?? []) as Array<{ ok: boolean; assetName: string; message?: string }>;
-      await refresh();
+      await refresh(range);
       onSynced();
       if (!silent) {
         const okCount = results.filter((r) => r.ok).length;
@@ -106,62 +130,12 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
         if (!results.length && typeof body.message === 'string') fail(body.message);
       }
     } finally { setBusy(''); }
-  }, [refresh, notify, fail, onSynced]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refresh, onSynced, period, customRange]);
 
-  // Volta do OAuth: conclui a conexão pendente e já sincroniza.
   useEffect(() => {
     (async () => {
-      const params = new URLSearchParams(window.location.search);
-      // Erro guardado pelo callback em sessionStorage (sobrevive a
-      // remontagem/StrictMode; leitura única — a chave sai na hora,
-      // então não duplica) + parâmetro da URL como reserva.
-      let storedError = '';
-      try {
-        storedError = sessionStorage.getItem('ecossistema-meta-error') ?? '';
-        if (storedError) sessionStorage.removeItem('ecossistema-meta-error');
-      } catch { /* sem storage */ }
-      const returnedError = storedError || params.get('meta_error');
-      if (returnedError) {
-        setMetaError(returnedError);
-        setTab('conectar');
-      }
-      // Limpa os parâmetros da volta do OAuth sem apagar a mensagem.
-      if (params.has('meta_error') || params.has('meta_connected')) {
-        params.delete('meta_error');
-        params.delete('meta_connected');
-        const query = params.toString();
-        window.history.replaceState(
-          null, '', `${window.location.pathname}${query ? `?${query}` : ''}`,
-        );
-      }
-      let pending: string | null = null;
-      try { pending = sessionStorage.getItem('ecossistema-meta-pending'); } catch { /* sem storage */ }
-      if (pending) {
-        try { sessionStorage.removeItem('ecossistema-meta-pending'); } catch { /* ok */ }
-        setBusy('complete');
-        const { body } = await callApi('/api/metrics/meta/complete', {
-          method: 'POST', body: JSON.stringify({ blob: pending }),
-        });
-        setBusy('');
-        if (body.ok && Number(body.saved ?? 0) > 0) {
-          setMetaError('');
-          notify(`Meta conectada: ${body.saved} ativo(s) autorizado(s). Vincule cada um ao cliente e sincronize.`);
-          setTab('conectar');
-        } else if (body.ok) {
-          setMetaError(
-            'A autorização voltou da Meta, mas nenhuma conta foi salva. '
-            + 'Clique em Conectar Meta de novo e confira se Página/Instagram '
-            + 'foram selecionados no menuzinho da Meta.',
-          );
-          setTab('conectar');
-        } else if (typeof body.message === 'string') {
-          setMetaError(body.message);
-          setTab('conectar');
-        }
-      }
-      const payload = await refresh();
-      if (payload && payload.connections.length === 0) setTab('conectar');
-      // Automático ao abrir: se a última sincronização tem +10 min, atualiza.
+      const payload = await refresh(presetRange(30));
       if (payload && payload.connections.length > 0 && !autoSyncDone.current) {
         autoSyncDone.current = true;
         const last = Math.max(0, ...payload.connections.map(
@@ -173,92 +147,105 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Automático com a tela aberta: a cada 15 minutos.
+  // Período maior pede snapshots mais antigos (período + anterior).
+  useEffect(() => {
+    const since = snapshotsSince(range);
+    if (since < sinceRef.current) void refresh(range);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [range.start, range.end]);
+
   useEffect(() => {
     const timer = setInterval(() => { void sync(true); }, 15 * 60 * 1000);
     return () => clearInterval(timer);
   }, [sync]);
 
-  async function connect() {
-    setBusy('connect');
-    try {
-      const { body } = await callApi('/api/metrics/meta/start', { method: 'POST', body: '{}' });
-      if (body.ok && typeof body.url === 'string') {
-        window.location.href = body.url;
-        return;
-      }
-      fail(typeof body.message === 'string' ? body.message : 'Não consegui iniciar a conexão com a Meta.');
-    } finally { setBusy(''); }
-  }
-
-  async function link(connectionId: string, clientId: string) {
-    setBusy(connectionId);
-    try {
-      const { body } = await callApi('/api/metrics/meta/link', {
-        method: 'POST',
-        body: JSON.stringify({ connectionId, clientId: clientId || null }),
-      });
-      if (body.ok) {
-        notify(clientId ? 'Ativo vinculado ao cliente. Sincronizando…' : 'Vínculo removido.');
-        await refresh();
-        if (clientId) await sync(true);
-        onSynced();
-      } else if (typeof body.message === 'string') fail(body.message);
-    } finally { setBusy(''); }
-  }
-
-  async function disconnect(connection: Connection) {
-    if (!window.confirm(`Desconectar ${connection.asset_name}? Os snapshots gravados desta conta serão apagados.`)) return;
-    setBusy(connection.id);
-    try {
-      const { body } = await callApi('/api/metrics/meta/link', {
-        method: 'POST',
-        body: JSON.stringify({ connectionId: connection.id, disconnect: true }),
-      });
-      if (body.ok) { notify('Conta desconectada.'); await refresh(); }
-      else if (typeof body.message === 'string') fail(body.message);
-    } finally { setBusy(''); }
-  }
-
-  // Recorte único do dashboard: Cliente em foco × rede × período.
-  // Cálculo puro em lib/metricsDashboard (testado); aqui só apresentação.
   const dashboard = useMemo(() => computeDashboard({
     connections: status?.connections ?? [],
     snapshots: status?.snapshots ?? [],
     posts: status?.posts ?? [],
     focusClientId,
     network,
-    days: Number(period),
-  }), [status, focusClientId, network, period]);
-  const scopedConnections = dashboard.scoped;
+    range,
+  }), [status, focusClientId, network, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const redirectExample = status?.redirectUri ?? `${origin}/api/metrics/meta/callback`;
+  function choosePeriod(value: string) {
+    setPeriod(value);
+    if (value === 'custom') {
+      setDraft(customRange
+        ? { start: customRange.start, end: customRange.end }
+        : { start: null, end: null });
+      setPickerOpen(true);
+    } else {
+      setPickerOpen(false);
+    }
+  }
+
+  function applyCustom() {
+    if (!draft.start) return;
+    const chosen = { start: draft.start, end: draft.end ?? draft.start };
+    setCustomRange(chosen);
+    setPeriod('custom');
+    setPickerOpen(false);
+    void refresh(chosen);
+  }
 
   return (
     <div className="metrics-connect">
-      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
-        <div className="segmented" role="tablist" aria-label="Métricas sincronizadas">
-          <button type="button" className={tab === 'dashboard' ? 'active' : ''}
-            onClick={() => setTab('dashboard')}>Dashboard sincronizado</button>
-          <button type="button" className={tab === 'conectar' ? 'active' : ''}
-            onClick={() => setTab('conectar')}>Conectar contas</button>
+      <div className="mp-topbar">
+        <span className="mp-title">Dashboard sincronizado</span>
+        <div className="mp-select mp-select-network">
+          <SelectControl value={network} onChange={setNetwork} options={NETWORKS}
+            ariaLabel="Rede das métricas" panelMinWidth={200} />
         </div>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          {tab === 'dashboard' && (
-            <>
-              <SelectControl value={network} onChange={setNetwork} options={NETWORKS}
-                ariaLabel="Rede das métricas" panelMinWidth={190} />
-              <SelectControl value={period} onChange={setPeriod} options={PERIODS}
-                ariaLabel="Período das métricas" panelMinWidth={160} />
-            </>
-          )}
-          <button type="button" className="button ghost" disabled={busy === 'sync' || !status?.connections.length}
-            onClick={() => void sync()}>
-            <Icon name="refresh" size={16} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}
-          </button>
+        <div className="mp-select mp-select-period">
+          <SelectControl value={period} onChange={choosePeriod} options={PERIODS}
+            ariaLabel="Período das métricas" panelMinWidth={190} />
         </div>
+        <button type="button" className="button ghost mp-sync"
+          disabled={busy === 'sync' || !status?.connections.length}
+          onClick={() => void sync()}>
+          <Icon name="refresh" size={16} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}
+        </button>
       </div>
+
+      {pickerOpen && (
+        <article className="card mp-picker">
+          <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ minWidth: 0 }}>
+              <strong>Período personalizado</strong>
+              <p className="hint" style={{ fontSize: 13, margin: '4px 0 0' }}>
+                Dois cliques no calendário: primeiro o início, depois o fim.
+                {draft.start
+                  ? ` Selecionado: ${periodLabel({ start: draft.start, end: draft.end ?? draft.start })}`
+                  : ''}
+              </p>
+            </div>
+            <label className="mp-long">
+              <input type="checkbox" checked={longPeriod}
+                onChange={(e) => setLongPeriod(e.target.checked)} />
+              <span>Período maior que 1 mês</span>
+            </label>
+          </div>
+          <div className={`mp-cals${longPeriod ? ' two' : ''}`}>
+            <MiniCalendar year={calA.year} month={calA.month}
+              start={draft.start} end={draft.end}
+              onPick={(key) => setDraft((d) => pickRangeDate(d, key))}
+              onMonth={(year, month) => setCalA({ year, month })} />
+            {longPeriod && (
+              <MiniCalendar year={calB.year} month={calB.month}
+                start={draft.start} end={draft.end}
+                onPick={(key) => setDraft((d) => pickRangeDate(d, key))}
+                onMonth={(year, month) => setCalB({ year, month })} />
+            )}
+          </div>
+          <div className="row" style={{ justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="button ghost small"
+              onClick={() => setPickerOpen(false)}>Cancelar</button>
+            <button type="button" className="button small" disabled={!draft.start}
+              onClick={applyCustom}>Aplicar período</button>
+          </div>
+        </article>
+      )}
 
       {status?.sqlPending && (
         <article className="card" style={{ marginBottom: 16, borderColor: 'var(--amber)' }}>
@@ -266,186 +253,31 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           <p className="hint" style={{ fontSize: 14 }}>
             Rode o arquivo <strong>ecossistema-social-media-metricas-meta.sql</strong> no
             Supabase (SQL Editor → colar tudo → Run). É uma vez só, não apaga nada.
-            Depois volte aqui e conecte a Meta.
           </p>
         </article>
       )}
 
-      {tab === 'conectar' && (
-        <div style={{ display: 'grid', gap: 16 }}>
-          {metaError && (
-            <article className="card" role="alert"
-              style={{ borderColor: 'var(--amber)' }}>
-              <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ minWidth: 0 }}>
-                  <h2 style={{ margin: 0 }}>A conexão com a Meta não trouxe contas</h2>
-                  <p className="hint" style={{ fontSize: 14, marginTop: 4 }}>{metaError}</p>
-                </div>
-                <button type="button" className="button ghost small"
-                  onClick={() => setMetaError('')}>Entendi</button>
-              </div>
-            </article>
-          )}
-          <article className="card">
-            <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-              <div>
-                <h2 style={{ margin: 0 }}>Meta — Instagram + Facebook</h2>
-                <p className="hint" style={{ fontSize: 14, marginTop: 4 }}>
-                  Você libera no menuzinho oficial da Meta (igual Metricool): escolhe as
-                  Páginas e os Instagrams profissionais e as permissões de leitura de métricas.
-                  Nada de senha aqui dentro.
-                </p>
-              </div>
-              <button type="button" className="button" disabled={busy === 'connect' || !status?.configured}
-                onClick={() => void connect()}>
-                {busy === 'connect' ? 'Abrindo a Meta…' : 'Conectar Meta'}
-              </button>
-            </div>
-
-            {status?.configured && !status.configIdPresent && (
-              <div style={{ marginTop: 16 }}>
-                <p style={{ fontWeight: 800 }}>
-                  Falta a configuração do Login for Business pra liberar os clientes:
-                </p>
-                <p className="hint" style={{ fontSize: 14 }}>
-                  Sem ela, o login clássico só mostra Páginas/Instagrams ligados direto
-                  ao seu Facebook — os dos clientes moram nos portfólios empresariais deles.
-                </p>
-                <ol style={{ lineHeight: 1.7, paddingLeft: 20, fontSize: 14 }}>
-                  <li>No app da Meta: <strong>Login do Facebook para empresas</strong> →{' '}
-                    <strong>Configurações</strong> (o segundo Configurações) →{' '}
-                    <strong>Criar configuração</strong>.</li>
-                  <li>Tipo de token: <strong>token de acesso do usuário do sistema</strong> (expiração Nunca). Ativos:{' '}
-                    <strong>Página</strong> + <strong>Conta do Instagram</strong>{' '}
-                    (e portfólio empresarial, se a tela pedir).</li>
-                  <li>Permissões: <strong>pages_show_list</strong>,{' '}
-                    <strong>pages_read_engagement</strong>, <strong>read_insights</strong>,{' '}
-                    <strong>instagram_basic</strong> e <strong>instagram_manage_insights</strong>.</li>
-                  <li>Copie o <strong>ID da configuração</strong> e cadastre na Vercel
-                    (Production) como <code>META_CONFIG_ID</code> — não é segredo.
-                    Depois faça redeploy e clique em Conectar Meta escolhendo o
-                    portfólio e os ativos do cliente.</li>
-                </ol>
-              </div>
-            )}
-
-            {status && !status.configured && (
-              <div style={{ marginTop: 16 }}>
-                <p style={{ fontWeight: 800 }}>Falta criar o app da Meta uma vez (5 min) — passo exato:</p>
-                <ol style={{ lineHeight: 1.7, paddingLeft: 20, fontSize: 14 }}>
-                  <li>Entre em <strong>developers.facebook.com</strong> → Meus apps → <strong>Criar app</strong> → tipo <strong>Empresa</strong>.</li>
-                  <li>No app, adicione o produto <strong>Login do Facebook</strong> e, em Configurações dele, cole em
-                    “URIs de redirecionamento OAuth válidos” exatamente:
-                    <br /><code style={{ wordBreak: 'break-all' }}>{redirectExample}</code></li>
-                  <li>Em Permissões e recursos, solicite/ative: <strong>pages_show_list</strong>,{' '}
-                    <strong>pages_read_engagement</strong>, <strong>read_insights</strong>,{' '}
-                    <strong>instagram_basic</strong> e <strong>instagram_manage_insights</strong>.
-                    Pra contas suas/clientes que você administra, o modo de desenvolvimento já libera;
-                    pra liberar pra qualquer conta, a Meta pede revisão do app (App Review).</li>
-                  <li>Na <strong>Vercel</strong> → projeto ecossistema-social-media → Settings → Environment Variables,
-                    cadastre (Production) e faça redeploy:
-                    <br /><code>META_APP_ID</code> e <code>META_APP_SECRET</code> (do app, em Configurações → Básico),{' '}
-                    <code>META_REDIRECT_URI</code> = <code style={{ wordBreak: 'break-all' }}>{redirectExample}</code> e{' '}
-                    <code>METRICS_ENCRYPTION_KEY</code> = uma chave gerada por você
-                    (ex.: <code>openssl rand -base64 32</code> no terminal).
-                    <strong> Não cole segredo aqui no chat</strong> — só na Vercel.</li>
-                  <li>Volte aqui: o botão <strong>Conectar Meta</strong> acende sozinho.</li>
-                </ol>
-                <p className="hint" style={{ fontSize: 13 }}>
-                  Faltando na Vercel: {status.missing.join(', ')}.
-                </p>
-              </div>
-            )}
-          </article>
-
-          {(status?.connections ?? []).length > 0 && (
-            <article className="card">
-              <h2 style={{ marginTop: 0 }}>Ativos autorizados</h2>
-              <p className="hint" style={{ fontSize: 14 }}>
-                Vincule cada ativo ao cliente do Ecossistema. Ativo recém-conectado
-                sem vínculo aparece aqui independente do Cliente em foco. O dashboard
-                recorta pelo Cliente em foco e o portal do cliente passa a mostrar o
-                mês sincronizado.
-              </p>
-              <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
-                {[...(status?.connections ?? [])]
-                  .sort((a, b) => Number(Boolean(a.client_id)) - Number(Boolean(b.client_id)))
-                  .map((conn) => (
-                  <div key={conn.id} className="row"
-                    style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-                    <div className="row" style={{ gap: 10, alignItems: 'center', minWidth: 0 }}>
-                      <Icon name={networkIcon(conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook')} size={22} />
-                      <div style={{ minWidth: 0 }}>
-                        <strong>{conn.asset_name}</strong>
-                        <div className="hint" style={{ fontSize: 13 }}>
-                          {conn.asset_type === 'instagram' ? 'Instagram' : 'Página do Facebook'}
-                          {conn.asset_handle ? ` · ${conn.asset_handle}` : ''}
-                          {conn.last_sync_at
-                            ? ` · sincronizado ${new Date(conn.last_sync_at).toLocaleString('pt-BR')}`
-                            : ' · ainda não sincronizado'}
-                        </div>
-                        {conn.last_error && (
-                          <div className="hint" title={conn.last_error}
-                            style={{ fontSize: 13, color: 'var(--amber)' }}>
-                            {conn.last_error.split(' · ').map(summarizeUnavailable).join(' · ')}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                      <SelectControl
-                        value={conn.client_id ?? ''}
-                        onChange={(value) => void link(conn.id, value)}
-                        options={[
-                          { value: '', label: 'Sem vínculo' },
-                          ...clients.map((c) => ({ value: c.id, label: c.name })),
-                        ]}
-                        ariaLabel={`Cliente de ${conn.asset_name}`}
-                        panelMinWidth={220}
-                      />
-                      <button type="button" className="button danger small"
-                        disabled={busy === conn.id} onClick={() => void disconnect(conn)}>
-                        Desconectar
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </article>
-          )}
-
-          <article className="card">
-            <h2 style={{ marginTop: 0 }}>Outras redes</h2>
-            <p className="hint" style={{ fontSize: 14 }}>
-              TikTok, YouTube e LinkedIn entram na próxima fase, cada um com o OAuth
-              oficial da própria rede — sem fingir sincronização que não existe.
-              Nesta fase a Meta (Instagram profissional + Página do Facebook) já sincroniza de verdade.
-            </p>
-          </article>
-        </div>
-      )}
-
-      {tab === 'dashboard' && (
-        scopedConnections.length === 0 ? (
-          <article className="card">
-            <h2 style={{ marginTop: 0 }}>Nenhuma conta sincronizada neste recorte</h2>
-            <p className="hint" style={{ fontSize: 14 }}>
-              {focusClientId === 'all'
-                ? 'Conecte a Meta e vincule os ativos aos clientes pra ver seguidores, alcance, visualizações e engajamento em tempo real.'
-                : 'Este cliente ainda não tem ativo vinculado. Conecte a Meta e vincule o Instagram/Página dele.'}
-            </p>
+      {dashboard.scoped.length === 0 ? (
+        <article className="card">
+          <h2 style={{ marginTop: 0 }}>Nenhuma conta sincronizada neste recorte</h2>
+          <p className="hint" style={{ fontSize: 14 }}>
+            {focusClientId === 'all'
+              ? 'Conecte a Meta dentro do cadastro de cada cliente pra ver seguidores, alcance, visualizações e engajamento em tempo real.'
+              : 'Este cliente ainda não tem ativo vinculado. Abra o cadastro dele e conecte/vincule o Instagram ou a Página.'}
+          </p>
+          {onOpenClients && (
             <button type="button" className="button" style={{ marginTop: 10 }}
-              onClick={() => setTab('conectar')}>Ir pra Conectar contas</button>
-          </article>
-        ) : (
-          <MetricsDashboard
-            data={dashboard}
-            clients={clients}
-            focusClientId={focusClientId}
-            network={network}
-            periodLabel={PERIODS.find((p) => p.value === period)?.label ?? `${period} dias`}
-          />
-        )
+              onClick={onOpenClients}>Ir pro cadastro de clientes</button>
+          )}
+        </article>
+      ) : (
+        <MetricsDashboard
+          data={dashboard}
+          clients={clients}
+          focusClientId={focusClientId}
+          network={network}
+          periodLabel={period === 'custom' ? periodLabel(range) : `${range.end >= range.start ? PERIODS.find((p) => p.value === period)?.label : ''}`}
+        />
       )}
     </div>
   );

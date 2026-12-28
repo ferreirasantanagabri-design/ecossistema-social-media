@@ -37,6 +37,7 @@ import {
 } from '@/lib/documents';
 import PushSettings from '@/components/PushSettings';
 import MetricsConnect from '@/components/MetricsConnect';
+import ClientMetricsConnect from '@/components/ClientMetricsConnect';
 import PresetSettings from '@/components/PresetSettings';
 import MessageTemplateSettings from '@/components/MessageTemplateSettings';
 import VerseSettings from '@/components/VerseSettings';
@@ -1570,6 +1571,19 @@ export default function GestorPage() {
   function openClientArea(tab: 'cadastro' | 'senhas' | 'crm' | 'onboarding') {
     setClientTab(tab);
     setView(tab === 'crm' ? 'crm' : tab === 'onboarding' ? 'onboarding' : 'clientes');
+  }
+  /* Preserva o teste de métricas: cliente "Gabriel Teste" criado uma
+     vez (se já existir, reusa) pra vincular Página/Instagram de teste. */
+  async function createGabrielTeste(): Promise<Client | null> {
+    const existing = clients.find((c) => c.name.trim().toLowerCase() === 'gabriel teste');
+    if (existing) return existing;
+    const saved = await saveClient({
+      name: 'Gabriel Teste', handle: '@ferreirasantanagabri', niche: 'Teste de métricas',
+      stage: 'Ativo', color: '#6c5cff',
+      notes: serializeClientMeta({ onboarding: DEFAULT_ONBOARDING, notesText: 'Cliente de teste das métricas Meta.' }),
+    });
+    await load();
+    return saved;
   }
   function openKanbanStatus(status: string) {
     setKanbanFocus(status);
@@ -3520,6 +3534,18 @@ export default function GestorPage() {
                     'Acesso excluído.');
                 }} />
             ) : (<>
+            <article className="card" style={{ marginBottom: 16 }}>
+              <h2 style={{ marginTop: 0 }}>Contas conectadas (Meta)</h2>
+              <p className="hint" style={{ fontSize: 13 }}>
+                A conexão mora no cadastro de cada cliente: abra Editar num cliente
+                pra conectar/vincular as contas dele. Aqui ficam os ativos ainda sem vínculo.
+              </p>
+              <ClientMetricsConnect client={null} clients={clients}
+                notify={(text) => { setMessage(text); setError(''); }}
+                fail={(text) => setError(text)}
+                onChanged={() => { void load(); }}
+                onCreateTestClient={createGabrielTeste} />
+            </article>
             <div className="registry-stats">
               <button type="button" className="registry-stat" onClick={() => setClientStageFilter('Todas')}>
                 <strong><AnimatedNumber value={clients.length} /></strong><span>no cadastro</span>
@@ -4847,7 +4873,8 @@ export default function GestorPage() {
             <MetricsConnect clients={clients} focusClientId={focusId}
               notify={(text) => { setMessage(text); setError(''); }}
               fail={(text) => setError(text)}
-              onSynced={() => { void load(); }} />
+              onSynced={() => { void load(); }}
+              onOpenClients={() => openClientArea('cadastro')} />
             <h2 style={{ margin: '28px 0 4px' }}>Relatório mensal (portal do cliente)</h2>
             <p className="hint" style={{ fontSize: 14, marginTop: 0 }}>
               O mês sincronizado da Meta alimenta este relatório e o portal.
@@ -5857,6 +5884,20 @@ export default function GestorPage() {
                 <label>Briefing<textarea name="briefing" rows={4} defaultValue={meta.briefing ?? ''}
                   placeholder="Serviços, diferenciais, restrições, datas importantes…" /></label>
                 <label>Observações<textarea name="notesText" rows={2} defaultValue={meta.notesText ?? ''} /></label>
+              </div>
+              <div className="form-section">
+                <h3><Icon name="chart" size={18} /> Contas conectadas (Meta)</h3>
+                {client ? (
+                  <ClientMetricsConnect client={client} clients={clients}
+                    notify={(text) => { setMessage(text); setError(''); }}
+                    fail={(text) => setError(text)}
+                    onChanged={() => { void load(); }} />
+                ) : (
+                  <p className="hint" style={{ fontSize: 13 }}>
+                    Salve o cliente primeiro; depois, editando o cadastro dele,
+                    você conecta e vincula Instagram/Página aqui dentro.
+                  </p>
+                )}
               </div>
               <div className="modal-actions">
                 {client ? (
