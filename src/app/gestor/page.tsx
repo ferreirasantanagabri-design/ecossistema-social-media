@@ -1025,16 +1025,16 @@ export default function GestorPage() {
   const dashBlocksRef = useRef<HTMLDivElement | null>(null);
   const [crmHighlight, setCrmHighlight] = useState('');
   const [kanbanHighlight, setKanbanHighlight] = useState('');
-  /* Kanban (Gabriel, 28/12): Ideia e Publicado nascem recolhidas nas
-     laterais, como Rascunho/Concluídos da referência; qualquer coluna
-     recolhe/expande pelo cabeçalho. */
-  const [kanbanCollapsed, setKanbanCollapsed] = useState<ReadonlySet<string>>(
-    () => new Set(['Ideia', 'Publicado']));
-  const toggleKanbanColumn = (status: string) => setKanbanCollapsed((prev) => {
-    const next = new Set(prev);
-    if (next.has(status)) next.delete(status); else next.add(status);
-    return next;
-  });
+  /* Kanban (Gabriel, 28/12): dinâmica de foco — a etapa selecionada e
+     a da esquerda e a da direita ficam completas, todas as demais
+     recolhidas nas laterais. Se a selecionada for uma extremidade,
+     ela e as 2 ao lado dela ficam completas. */
+  const [kanbanFocus, setKanbanFocus] = useState<string>('Aguardando Aprovação');
+  const kanbanFocusIndex = Math.max(0, POST_STATUSES.indexOf(kanbanFocus as PostStatus));
+  const kanbanWindowStart = Math.min(
+    Math.max(kanbanFocusIndex - 1, 0), Math.max(POST_STATUSES.length - 3, 0));
+  const kanbanExpanded = new Set(
+    POST_STATUSES.slice(kanbanWindowStart, kanbanWindowStart + 3) as string[]);
   const [planDayHighlight, setPlanDayHighlight] = useState('');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [message, setMessage] = useState('');
@@ -1571,10 +1571,7 @@ export default function GestorPage() {
     setView(tab === 'crm' ? 'crm' : tab === 'onboarding' ? 'onboarding' : 'clientes');
   }
   function openKanbanStatus(status: string) {
-    setKanbanCollapsed((prev) => {
-      if (!prev.has(status)) return prev;
-      const next = new Set(prev); next.delete(status); return next;
-    });
+    setKanbanFocus(status);
     setKanbanHighlight(status); setPlanMode('kanban'); setView('planejamento');
   }
   function openPlanDay(iso: string) {
@@ -3818,14 +3815,15 @@ export default function GestorPage() {
 
               if (planMode === 'kanban') return (<>
                 <p className="muted small" style={{ margin: '0 0 12px' }}>
-                  Arraste pela alça ⠿ para mudar de etapa · toque no card para editar ·
-                  role pro lado pra ver todas as etapas.
+                  Toque numa etapa pra focar nela e nas vizinhas · arraste pela alça ⠿
+                  para mudar de etapa · toque no card para editar.
                 </p>
                 <div className="stage-columns kanban kanban-board">
                   {POST_STATUSES.map((status) => {
                     const column = visible.filter((p) => p.status === status);
                     const color = STATUS_COLOR[status] ?? '#94a3b8';
-                    const collapsed = kanbanCollapsed.has(status);
+                    const collapsed = !kanbanExpanded.has(status);
+                    const isFocus = kanbanFocus === status;
                     if (collapsed) {
                       return (
                         <section key={status} data-drop-kind="post" data-drop-value={status}
@@ -3833,9 +3831,9 @@ export default function GestorPage() {
                           className={`stage-col kanban-rail ${dragOver === `post:${status}` ? 'over' : ''}${kanbanHighlight === status ? ' highlight' : ''}`}
                           style={{ '--stage-color': color } as React.CSSProperties}>
                           <button type="button" className="kanban-rail-button"
-                            aria-label={`Expandir etapa ${status} (${column.length} post(s))`}
-                            title={`Expandir ${status}`}
-                            onClick={() => toggleKanbanColumn(status)}>
+                            aria-label={`Focar na etapa ${status} (${column.length} post(s))`}
+                            title={`Focar em ${status}`}
+                            onClick={() => setKanbanFocus(status)}>
                             <span className="kanban-stage-icon" style={{ background: color }}>
                               <Icon name={STATUS_ICON[status] ?? 'kanban'} size={15} />
                             </span>
@@ -3848,18 +3846,19 @@ export default function GestorPage() {
                     return (
                       <section key={status} data-drop-kind="post" data-drop-value={status}
                         data-kanban-status={status}
-                        className={`stage-col ${dragOver === `post:${status}` ? 'over' : ''}${kanbanHighlight === status ? ' highlight' : ''}`}
+                        className={`stage-col${isFocus ? ' kanban-focus' : ''} ${dragOver === `post:${status}` ? 'over' : ''}${kanbanHighlight === status ? ' highlight' : ''}`}
                         style={{ '--stage-color': color } as React.CSSProperties}>
                         <header className="kanban-col-head">
-                          <span className="kanban-stage-icon" style={{ background: color }}>
-                            <Icon name={STATUS_ICON[status] ?? 'kanban'} size={15} />
-                          </span>
-                          <strong className="kanban-col-title">{status}</strong>
-                          <span className="kanban-count">{column.length}</span>
-                          <button type="button" className="kanban-collapse"
-                            aria-label={`Recolher etapa ${status}`} title="Recolher coluna"
-                            onClick={() => toggleKanbanColumn(status)}>
-                            <Icon name="chevronLeft" size={15} />
+                          <button type="button" className="kanban-head-button"
+                            aria-label={isFocus ? `Etapa ${status} selecionada` : `Focar na etapa ${status}`}
+                            aria-pressed={isFocus}
+                            title={isFocus ? status : `Focar em ${status}`}
+                            onClick={() => setKanbanFocus(status)}>
+                            <span className="kanban-stage-icon" style={{ background: color }}>
+                              <Icon name={STATUS_ICON[status] ?? 'kanban'} size={15} />
+                            </span>
+                            <strong className="kanban-col-title">{status}</strong>
+                            <span className="kanban-count">{column.length}</span>
                           </button>
                         </header>
                         {column.length === 0
