@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from '@/components/icons';
 import { SelectControl } from '@/components/controls';
 import { networkIcon } from '@/lib/networks';
@@ -35,39 +36,41 @@ const PERIODS = [
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-function MiniCalendar({ year, month, start, end, onPick, onMonth }: {
+function MiniCalendar({ year, month, start, end, onPick, onNavigate, nav }: {
   year: number; month: number;
   start: string | null; end: string | null;
   onPick: (key: string) => void;
-  onMonth: (year: number, month: number) => void;
+  onNavigate: (delta: number) => void;
+  nav: 'both' | 'left' | 'right';
 }) {
   const today = periodDateKey(new Date());
-  const move = (delta: number) => {
-    const d = new Date(Date.UTC(year, month + delta, 1));
-    onMonth(d.getUTCFullYear(), d.getUTCMonth());
-  };
   return (
     <div className="mp-cal">
       <div className="mp-cal-head">
-        <button type="button" className="mp-cal-nav" aria-label="Mês anterior"
-          onClick={() => move(-1)}>‹</button>
-        <strong>{MONTHS[month]} de {year}</strong>
-        <button type="button" className="mp-cal-nav" aria-label="Próximo mês"
-          onClick={() => move(1)}>›</button>
+        {nav !== 'right' ? (
+          <button type="button" className="mp-cal-nav" aria-label="Mês anterior"
+            onClick={() => onNavigate(-1)}>‹</button>
+        ) : <span className="mp-cal-nav-spacer" />}
+        <strong>{MONTHS[month]} {year}</strong>
+        {nav !== 'left' ? (
+          <button type="button" className="mp-cal-nav" aria-label="Próximo mês"
+            onClick={() => onNavigate(1)}>›</button>
+        ) : <span className="mp-cal-nav-spacer" />}
       </div>
       <div className="mp-cal-week" aria-hidden="true">
-        {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}
+        {['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'].map((d) => <span key={d}>{d}</span>)}
       </div>
       <div className="mp-cal-grid">
         {calendarGrid(year, month).map((cell) => {
-          const inRange = start && end && cell.key >= start && cell.key <= end;
-          const isEdge = cell.key === start || cell.key === end;
+          const inRange = cell.inMonth && start && end && cell.key >= start && cell.key <= end;
+          const isEdge = cell.inMonth && (cell.key === start || cell.key === end);
           return (
             <button key={cell.key} type="button"
               className={`mp-cal-day${cell.inMonth ? '' : ' out'}${inRange ? ' in-range' : ''}${isEdge ? ' edge' : ''}${cell.key === today ? ' today' : ''}`}
               aria-label={cell.key} aria-pressed={Boolean(isEdge)}
               onClick={() => onPick(cell.key)}>
-              {cell.day}
+              <span>{cell.day}</span>
+              {cell.key === today && <small>HOJE</small>}
             </button>
           );
         })}
@@ -95,11 +98,13 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     { start: null, end: null },
   );
   const now = new Date();
-  const [calA, setCalA] = useState({ year: now.getFullYear(), month: now.getMonth() });
-  const [calB, setCalB] = useState(() => {
-    const d = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    return { year: d.getFullYear(), month: d.getMonth() };
-  });
+  const [calBase, setCalBase] = useState({ year: now.getFullYear(), month: now.getMonth() });
+  const calNextDate = new Date(Date.UTC(calBase.year, calBase.month + 1, 1));
+  const calNext = { year: calNextDate.getUTCFullYear(), month: calNextDate.getUTCMonth() };
+  const periodAnchorRef = useRef<HTMLDivElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const [pickerStyle, setPickerStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
+  const [pickerTheme, setPickerTheme] = useState<string | undefined>(undefined);
   const autoSyncDone = useRef(false);
   const sinceRef = useRef('');
 
@@ -159,6 +164,52 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     return () => clearInterval(timer);
   }, [sync]);
 
+  // Popover mini ancorado ao seletor de período (Gabriel, 2026-12-28):
+  // nunca um banner na largura da página; clampado na viewport.
+  useLayoutEffect(() => {
+    if (!pickerOpen) return undefined;
+    function place() {
+      const anchorEl = periodAnchorRef.current;
+      if (!anchorEl) return;
+      const rect = anchorEl.getBoundingClientRect();
+      setPickerTheme(anchorEl.closest('[data-theme]')?.getAttribute('data-theme') ?? undefined);
+      const desired = longPeriod ? 640 : 320;
+      const width = Math.min(desired, window.innerWidth - 24);
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+      const top = rect.bottom + 8;
+      setPickerStyle({
+        position: 'fixed', left, top, width, zIndex: 130,
+        maxHeight: Math.max(240, window.innerHeight - top - 12),
+      });
+    }
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [pickerOpen, longPeriod]);
+
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    function onDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (periodAnchorRef.current?.contains(target)) return;
+      if (pickerRef.current?.contains(target)) return;
+      setPickerOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') { event.stopPropagation(); setPickerOpen(false); }
+    }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [pickerOpen]);
+
   const dashboard = useMemo(() => computeDashboard({
     connections: status?.connections ?? [],
     snapshots: status?.snapshots ?? [],
@@ -189,6 +240,13 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     void refresh(chosen);
   }
 
+  function navigateMonths(delta: number) {
+    setCalBase((base) => {
+      const d = new Date(Date.UTC(base.year, base.month + delta, 1));
+      return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
+    });
+  }
+
   return (
     <div className="metrics-connect">
       <div className="mp-topbar">
@@ -197,7 +255,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           <SelectControl value={network} onChange={setNetwork} options={NETWORKS}
             ariaLabel="Rede das métricas" panelMinWidth={200} />
         </div>
-        <div className="mp-select mp-select-period">
+        <div className="mp-select mp-select-period" ref={periodAnchorRef}>
           <SelectControl value={period} onChange={choosePeriod} options={PERIODS}
             ariaLabel="Período das métricas" panelMinWidth={190} />
         </div>
@@ -208,17 +266,18 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
         </button>
       </div>
 
-      {pickerOpen && (
-        <article className="card mp-picker">
-          <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-            <div style={{ minWidth: 0 }}>
+      {pickerOpen && createPortal(
+        <div ref={pickerRef} className={`mp-popover${longPeriod ? ' two' : ''}`}
+          style={pickerStyle} data-theme={pickerTheme} role="dialog"
+          aria-label="Período personalizado">
+          <div className="mp-popover-head">
+            <div className="mp-popover-title">
               <strong>Período personalizado</strong>
-              <p className="hint" style={{ fontSize: 13, margin: '4px 0 0' }}>
-                Dois cliques no calendário: primeiro o início, depois o fim.
+              <span>
                 {draft.start
-                  ? ` Selecionado: ${periodLabel({ start: draft.start, end: draft.end ?? draft.start })}`
-                  : ''}
-              </p>
+                  ? periodLabel({ start: draft.start, end: draft.end ?? draft.start })
+                  : 'Dois cliques: início e fim'}
+              </span>
             </div>
             <label className="mp-long">
               <input type="checkbox" checked={longPeriod}
@@ -227,25 +286,26 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
             </label>
           </div>
           <div className={`mp-cals${longPeriod ? ' two' : ''}`}>
-            <MiniCalendar year={calA.year} month={calA.month}
+            <MiniCalendar year={calBase.year} month={calBase.month}
               start={draft.start} end={draft.end}
+              nav={longPeriod ? 'left' : 'both'}
               onPick={(key) => setDraft((d) => pickRangeDate(d, key))}
-              onMonth={(year, month) => setCalA({ year, month })} />
+              onNavigate={navigateMonths} />
             {longPeriod && (
-              <MiniCalendar year={calB.year} month={calB.month}
+              <MiniCalendar year={calNext.year} month={calNext.month}
                 start={draft.start} end={draft.end}
+                nav="right"
                 onPick={(key) => setDraft((d) => pickRangeDate(d, key))}
-                onMonth={(year, month) => setCalB({ year, month })} />
+                onNavigate={navigateMonths} />
             )}
           </div>
-          <div className="row" style={{ justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+          <div className="mp-popover-actions">
             <button type="button" className="button ghost small"
               onClick={() => setPickerOpen(false)}>Cancelar</button>
             <button type="button" className="button small" disabled={!draft.start}
               onClick={applyCustom}>Aplicar período</button>
           </div>
-        </article>
-      )}
+        </div>, document.body)}
 
       {status?.sqlPending && (
         <article className="card" style={{ marginBottom: 16, borderColor: 'var(--amber)' }}>
