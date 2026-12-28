@@ -1,3 +1,11 @@
+> **Kanban acabamento (28/12/2026, vídeo do Gabriel):** extremidades
+> do board inteiras (sem margem negativa nem overflow recortando o
+> anel/sombra da coluna focada, respiro interno, raio completo),
+> scrollbar da coluna discreta de 4px que só aparece no hover/foco
+> e transição de foco sem ghosting (saiu a animação de opacidade
+> dos filhos a cada troca). Sem rolagem horizontal; dinâmica de
+> foco (selecionada + vizinhas) intacta.
+>
 > **Kanban estilo Gestão de tarefas (28/12/2026):** o Kanban do
 > Planejamento virou board com rolamento horizontal (autorizado por
 > Gabriel só aqui): colunas de etapa com ícone colorido, nome,
