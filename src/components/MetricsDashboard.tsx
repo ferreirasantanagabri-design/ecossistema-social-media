@@ -12,6 +12,7 @@ import { useMemo, useRef, useState } from 'react';
 import Icon from '@/components/icons';
 import ClientLogo from '@/components/ClientLogo';
 import { networkIcon } from '@/lib/networks';
+import { niceAxis, niceAxisRange } from '@/lib/chartTicks';
 import { parseClientMeta, type Client } from '@/types/domain';
 import type {
   DashboardData, DayPoint, KpiValue, SeriesSummary,
@@ -74,7 +75,7 @@ interface Series {
 }
 
 /** Gráfico de linhas SVG com área, grade, eixos e tooltip por dia. */
-function LineChart({ days, series, height = 220, area = true }: {
+function LineChart({ days, series, height = 190, area = true }: {
   days: string[];
   series: Series[];
   height?: number;
@@ -93,17 +94,19 @@ function LineChart({ days, series, height = 220, area = true }: {
   const minRaw = hasData ? Math.min(...all) : 0;
   // Seguidores variam pouco: eixo ancorado perto do mínimo pra evolução
   // aparecer, sem esconder a escala (rótulos mostram o valor real).
+  // Eixo Y de níveis adaptativos "bonitos" (Gabriel, 29/12:
+  // 0, 50, 100, 150, 200…), topo arredondado cobrindo o máximo —
+  // montante alto do nada não corta nem repete rótulo.
   const span = Math.max(1, maxRaw - minRaw);
-  const yMin = series.length === 1 && minRaw > span * 2
-    ? Math.max(0, minRaw - span * 0.25) : 0;
-  const yMax = yMin + Math.max(1, (maxRaw - yMin) * 1.12);
+  const anchored = series.length === 1 && minRaw > span * 2;
+  const axis = anchored
+    ? niceAxisRange(Math.max(0, minRaw - span * 0.25), maxRaw)
+    : { min: 0, ...niceAxis(maxRaw) };
+  const yMin = axis.min;
+  const yMax = axis.max;
+  const ticks = axis.ticks;
   const x = (i: number) => pad.l + (days.length <= 1 ? innerW / 2 : (i / (days.length - 1)) * innerW);
   const y = (v: number) => pad.t + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
-  // Ticks inteiros e únicos: eixo nunca repete rótulo (ex.: 2.164/2.164).
-  const tickValues = [0, 0.25, 0.5, 0.75, 1]
-    .map((f) => Math.round(yMin + (yMax - yMin) * f));
-  const ticks = [...new Set(tickValues)]
-    .filter((tick, i, arr) => i === 0 || tick > arr[i - 1]);
   const labelEvery = Math.max(1, Math.ceil(days.length / 7));
 
   const segments = (values: Array<number | null>) => {
@@ -422,7 +425,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                   </span>
                 </div>
               </div>
-              <LineChart days={days} height={190} series={[
+              <LineChart days={days} height={165} series={[
                 { label: 'Seguidores', color: FOLLOWERS_COLOR, values: data.daily.map((d) => d.followers) },
               ]} />
             </>
@@ -446,7 +449,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
             const avg = present.length
               ? present.reduce((a, b) => a + b, 0) / present.length : null;
             return (
-              <LineChart days={days} height={190} series={[
+              <LineChart days={days} height={165} series={[
                 ...(avg !== null && present.length > 1 ? [{
                   label: `Média do período (${num(Math.round(avg))}/dia)`,
                   color: 'var(--dim)', dashed: true,

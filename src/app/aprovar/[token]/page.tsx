@@ -19,6 +19,7 @@ import {
   computePortalReport, inLinkMonth, linkMonthKey, monthLabel,
   type PortalNetworkReport,
 } from '@/lib/portalReport';
+import { niceAxis } from '@/lib/chartTicks';
 
 type DraftPin = AdjustmentPin & { id: string };
 
@@ -82,16 +83,22 @@ function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: str
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
   }, []);
-  const W = compact ? 420 : 720; const H = compact ? 250 : 210;
-  const pad = { l: 14, r: 14, t: 26, b: 30 };
+  // Gráfico compacto (Gabriel, 29/12: "muito grande") com eixo Y
+  // lateral de níveis adaptativos (0, 50, 100, 150, 200…) — montante
+  // alto do nada arredonda o topo sozinho, sem cortar a linha.
+  const W = compact ? 420 : 720; const H = compact ? 205 : 168;
+  const pad = { l: compact ? 60 : 56, r: 14, t: 24, b: 28 };
   const innerW = W - pad.l - pad.r;
   const innerH = H - pad.t - pad.b;
   const values = data.daily.map((d) => d.reach);
   const present = values.filter((v): v is number => v !== null);
-  const max = Math.max(1, ...present, data.dailyReachAverage ?? 0);
+  const axis = niceAxis(Math.max(0, ...present, data.dailyReachAverage ?? 0));
+  const axisLabel = (v: number) => (v >= 10000
+    ? new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(v)
+    : num(v));
   const x = (i: number) => pad.l + (data.daily.length <= 1
     ? innerW / 2 : (i / (data.daily.length - 1)) * innerW);
-  const y = (v: number) => pad.t + innerH - (v / (max * 1.12)) * innerH;
+  const y = (v: number) => pad.t + innerH - (v / axis.max) * innerH;
   const segments: Array<Array<[number, number, number]>> = [];
   let current: Array<[number, number, number]> = [];
   values.forEach((v, i) => {
@@ -120,10 +127,13 @@ function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: str
             <stop offset="100%" stopColor={color} stopOpacity="0" />
           </linearGradient>
         </defs>
-        {[0.25, 0.5, 0.75, 1].map((f) => (
-          <line key={f} x1={pad.l} x2={W - pad.r}
-            y1={pad.t + innerH * (1 - f)} y2={pad.t + innerH * (1 - f)}
-            className="portal-report-grid" />
+        {axis.ticks.map((tick) => (
+          <g key={tick}>
+            <line x1={pad.l} x2={W - pad.r} y1={y(tick)} y2={y(tick)}
+              className="portal-report-grid" />
+            <text x={pad.l - 8} y={y(tick) + 4} textAnchor="end"
+              className="portal-report-axis-label">{axisLabel(tick)}</text>
+          </g>
         ))}
         {avg !== null && present.length > 1 ? (<>
           <line x1={pad.l} x2={W - pad.r} y1={y(avg)} y2={y(avg)}
