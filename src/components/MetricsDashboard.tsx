@@ -660,14 +660,14 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
         </div>
       </article>
 
-      {/* Audiência (Gabriel, 2026-12-29): subseção só do interno —
-          não vai pro portal nem pro PDF do cliente. */}
+      {/* Audiência (Gabriel, 2026-12-29): leitura mais recente, sem
+          notas técnicas nem histórico; card também no portal. */}
       <article className="card md-audience">
         <div className="md-card-head">
           <h2>Audiência</h2>
           <span className="hint" style={{ fontSize: 13 }}>
             quem segue, quem engaja e de onde vem · leitura mais recente
-            sincronizada · só interno
+            sincronizada
           </span>
         </div>
         <div className="md-aud-accounts">
@@ -697,10 +697,8 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                   </div>
                 ) : !hasData ? (
                   <div className="md-chart-empty">
-                    A Meta não entregou audiência desta conta na última
-                    sincronização. Conta com menos de 100 seguidores (ou
-                    menos de 100 engajamentos no mês) não recebe
-                    demografia — quando passar disso, aparece aqui sozinho.
+                    Audiência disponível quando a conta tiver volume
+                    suficiente.
                   </div>
                 ) : (
                   <>
@@ -720,22 +718,10 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                     <AudienceGroup title="Quem engajou (últimos 30 dias)" data={audience.engaged} />
                   </>
                 )}
-                {audience && audience.notes.length > 0 && (
-                  <ul className="md-aud-notes">
-                    {audience.notes.slice(0, 4).map((note) => (
-                      <li key={note}>{note}</li>
-                    ))}
-                  </ul>
-                )}
               </section>
             );
           })}
         </div>
-        <p className="hint md-chart-foot">
-          A Meta entrega as principais fatias (top 45) e só de quem tem
-          dado demográfico — a soma pode ficar abaixo do total de
-          seguidores. Cidade mostra as 8 maiores.
-        </p>
       </article>
 
       <article className="card">

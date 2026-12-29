@@ -1277,3 +1277,15 @@ por cidade e país (`page_follows_city`/`page_follows_country` — a
 Meta removeu idade/gênero da Página). Leitura guardada no marcador
 do snapshot (v4, sem SQL novo), backfill automático ao abrir
 Métricas, cidade exibe as 8 maiores.
+
+Audiência limpa + card no portal (29/12/2026, métricas v2026-12-29.7):
+fora da tela a lista de erros crus da Meta ("Not enough users") e o
+rodapé técnico — sem dado, só "Audiência disponível quando a conta
+tiver volume suficiente". Audiência é sempre a leitura mais recente
+da sincronização: dado antigo é irrelevante, sem preservar leitura
+anterior nem histórico (sync grava a leitura de hoje mesmo vazia e a
+tela lê só o snapshot mais recente). Card novo Audiência também nos
+Relatórios do portal do cliente, na cor do banner, com ícones e sem
+notas técnicas; SQL cumulativo atualizado expõe a audiência do
+snapshot mais recente no bundle (sem `notes`) — antes de rodar, o
+portal degrada sem o card.

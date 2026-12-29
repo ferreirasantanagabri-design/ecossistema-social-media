@@ -1511,3 +1511,23 @@ test('audiência: conta pequena sem demografia vira nota honesta, sem inventar',
   assert.deepEqual(result.audience.followers.age, []);
   assert.ok(result.audience.notes.some((n) => n.includes('menos de 100 seguidores')));
 });
+
+test('audiência: dado antigo é irrelevante — só o snapshot mais recente', () => {
+  const oldAudience = {
+    date: '2026-12-20',
+    followers: { age: [{ label: '25-34', value: 42 }], gender: [], city: [], country: [] },
+    engaged: { age: [], gender: [], city: [], country: [] },
+    followType: null, notes: [],
+  };
+  const d = computeDashboard({
+    connections: [dashConns[0]], posts: [],
+    snapshots: [
+      snap('ig-1', '2026-12-20', { followers: 500,
+        unavailable: encodeDailyExtra([], { audience: oldAudience }) }),
+      snap('ig-1', '2026-12-29', { followers: 510,
+        unavailable: encodeDailyExtra([], { audience: null }) }),
+    ],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  assert.equal(d.audience[0].audience, null);
+});

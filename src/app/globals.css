@@ -4797,8 +4797,6 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .md-aud-track span{display:block;height:100%;border-radius:999px;background:var(--accent)}
 .md-aud-row strong{font-weight:800;text-align:right}
 .md-aud-row small{color:var(--dim);font-weight:700;text-align:right}
-.md-aud-notes{margin:0;padding-left:16px;color:var(--dim);font-size:12px;
-  line-height:1.55;display:grid;gap:2px;overflow-wrap:anywhere}
 .md-stories{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){.md-stories{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .md-story{display:flex;gap:12px;align-items:center;border:1px solid var(--border);

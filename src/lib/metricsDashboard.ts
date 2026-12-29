@@ -661,17 +661,14 @@ export function computeDashboard(input: {
     }
   }
 
-  // Audiência: leitura mais recente de cada conta do recorte (não é
-  // série do período — é o retrato que a Meta entregou no último sync).
+  // Audiência: só a leitura do snapshot mais recente de cada conta
+  // (Gabriel, 2026-12-29: dado antigo é irrelevante, sem histórico) —
+  // se o último sync não trouxe, estado honesto curto, nunca a
+  // leitura de um dia anterior.
   const audience: AccountAudience[] = scoped.map((conn) => {
-    const ownSnaps = own.filter((s) => s.connection_id === conn.id)
-      .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
-    let found: AudienceData | null = null;
-    for (const snap of ownSnaps) {
-      found = snapshotAudience(snap);
-      if (found) break;
-    }
-    return { conn, audience: found };
+    const latest = own.filter((s) => s.connection_id === conn.id)
+      .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date))[0];
+    return { conn, audience: latest ? snapshotAudience(latest) : null };
   });
 
   return {

@@ -99,24 +99,17 @@ export async function POST(request: Request) {
         const prevExtra = decodeDailyExtra(
           (prev?.unavailable as string[] | undefined) ?? [],
         );
-        // Audiência (só gestor): leitura de hoje no marcador; se a
-        // Meta não entregou nada desta vez, preserva a anterior.
-        const audienceHasData = (a: typeof synced.audience) => Boolean(a && (
-          [...a.followers.age, ...a.followers.gender, ...a.followers.city,
-            ...a.followers.country, ...a.engaged.age, ...a.engaged.gender,
-            ...a.engaged.city, ...a.engaged.country].length
-          || (a.followType && Object.values(a.followType)
-            .some((v) => v !== null))));
+        // Audiência (só gestor): sempre a leitura mais recente desta
+        // sincronização (Gabriel, 2026-12-29: dado antigo é
+        // irrelevante) — se a Meta não entregou desta vez, grava a
+        // leitura vazia de hoje e a tela mostra o estado honesto
+        // curto, sem preservar leitura anterior nem histórico.
         const extra = {
           profileVisits: day.profileVisits ?? prevExtra.extra.profileVisits,
           newFollowers: day.newFollowers ?? prevExtra.extra.newFollowers,
           profileLinksTaps: day.profileLinksTaps ?? prevExtra.extra.profileLinksTaps,
           reposts: day.reposts ?? prevExtra.extra.reposts,
-          audience: date === today
-            ? (audienceHasData(synced.audience)
-              ? synced.audience
-              : (prevExtra.extra.audience ?? synced.audience ?? null))
-            : prevExtra.extra.audience,
+          audience: date === today ? (synced.audience ?? null) : null,
         };
         return {
           owner_id: auth.userId,

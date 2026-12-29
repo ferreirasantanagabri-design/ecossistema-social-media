@@ -41,6 +41,23 @@ export interface PortalReportPost {
     tapsBack?: number | null; exits?: number | null;
   } | null;
 }
+export interface PortalAudienceSlice { label: string; value: number }
+export interface PortalAudienceBreakdowns {
+  age: PortalAudienceSlice[]; gender: PortalAudienceSlice[];
+  city: PortalAudienceSlice[]; country: PortalAudienceSlice[];
+}
+/** Audiência do cliente (Gabriel, 29/12): leitura mais recente
+ * sincronizada, sem notas técnicas — dado antigo é irrelevante. */
+export interface PortalAudience {
+  date: string;
+  followers: PortalAudienceBreakdowns;
+  engaged: PortalAudienceBreakdowns;
+  followType: {
+    reachFollowers: number | null; reachNonFollowers: number | null;
+    reachUnknown: number | null; viewsFollowers: number | null;
+    viewsNonFollowers: number | null; viewsUnknown: number | null;
+  } | null;
+}
 export interface PortalReportAccount {
   id: string;
   network: 'instagram' | 'facebook';
@@ -48,6 +65,8 @@ export interface PortalReportAccount {
   handle: string | null;
   snapshots: PortalReportSnapshot[];
   posts: PortalReportPost[];
+  /** Ausente = bundle antigo (SQL anterior): portal degrada sem o card. */
+  audience?: PortalAudience | null;
 }
 export interface PortalReportData {
   linkCreatedAt: string;
@@ -115,6 +134,7 @@ export interface PortalNetworkReport {
   storiesReach: number | null;
   storiesViews: number | null;
   storiesReplies: number | null;
+  audiences: Array<{ name: string; handle: string | null; audience: PortalAudience | null }>;
   hasData: boolean;
 }
 export interface PortalReport {
@@ -339,6 +359,10 @@ function buildReport(
     storiesReach: sum(stories.map((s) => s.reach)),
     storiesViews: sum(stories.map((s) => s.views)),
     storiesReplies: sum(stories.map((s) => s.replies)),
+    // Audiência por conta, só nas seções por rede (total não duplica).
+    audiences: network === 'total' ? [] : accounts
+      .filter((a) => a.audience !== undefined)
+      .map((a) => ({ name: a.name, handle: a.handle, audience: a.audience ?? null })),
     hasData: [reach, views, engagement, followers].some((v) => v !== null)
       || topPosts.length > 0 || stories.length > 0,
   };

@@ -17,7 +17,8 @@ import { captureDateLabel, captureTimeLabel, todayKey } from '@/lib/captures';
 import { cleanApprovalToken } from '@/lib/approvalToken';
 import {
   computePortalReport, inLinkMonth, linkMonthKey, monthLabel,
-  type PortalNetworkReport,
+  type PortalAudience, type PortalAudienceBreakdowns,
+  type PortalAudienceSlice, type PortalNetworkReport,
 } from '@/lib/portalReport';
 import { niceAxis, niceAxisRange } from '@/lib/chartTicks';
 
@@ -220,8 +221,125 @@ const REPORT_GLOSSARY: Array<[string, string, string]> = [
   ['Novos seguidores', 'users', 'Quantas pessoas começaram a seguir o perfil no período.'],
   ['Toques no link da bio', 'link', 'Quantas vezes clicaram no link que fica na bio, vindo das publicações — é a ponte pro WhatsApp, site ou cardápio.'],
   ['Toques nos links do perfil', 'smartphone', 'Toques nos botões do perfil (ligar, e-mail, endereço, mensagem).'],
+  ['Audiência', 'users', 'Quem é o público do perfil: idade, gênero, cidade e país de quem segue e de quem engaja, na leitura mais recente.'],
   ['Média do período', 'calendar', 'A linha tracejada do gráfico: o alcance típico de um dia nesses 7 dias. Dia acima dela foi melhor que o normal.'],
 ];
+
+
+/** Audiência no portal (Gabriel, 29/12): card novo nos Relatórios do
+ * cliente, cor do banner, ícones, leitura mais recente sincronizada,
+ * sem notas técnicas. Bundle antigo sem audiência = sem card. */
+function PortalAudienceBars({ title, icon, slices, color }: {
+  title: string; icon: string; slices: PortalAudienceSlice[]; color: string;
+}) {
+  if (!slices.length) return null;
+  const total = slices.reduce((a, x) => a + x.value, 0);
+  const max = Math.max(1, ...slices.map((x) => x.value));
+  return (
+    <div className="md-aud-block">
+      <h3><Icon name={icon} size={14} />{title}</h3>
+      <div className="md-aud-rows">
+        {slices.map((slice) => (
+          <div key={slice.label} className="md-aud-row">
+            <span className="md-aud-label" title={slice.label}>{slice.label}</span>
+            <span className="md-aud-track">
+              <span style={{ width: `${(slice.value / max) * 100}%`, background: color }} />
+            </span>
+            <strong>{num(slice.value)}</strong>
+            <small>{total > 0 ? `${((slice.value / total) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : '—'}</small>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+function PortalAudienceGroup({ title, data, color }: {
+  title: string; data: PortalAudienceBreakdowns; color: string;
+}) {
+  const blocks: Array<[string, string, PortalAudienceSlice[]]> = [
+    ['Idade', 'calendar', data.age], ['Gênero', 'users', data.gender],
+    ['Cidade', 'pin', data.city], ['País', 'globe', data.country],
+  ];
+  if (!blocks.some(([, , slices]) => slices.length)) return null;
+  return (
+    <div className="md-aud-group">
+      <h3 className="md-aud-group-title">{title}</h3>
+      <div className="md-aud-grid">
+        {blocks.map(([label, icon, slices]) => (
+          <PortalAudienceBars key={label} title={label} icon={icon} slices={slices} color={color} />
+        ))}
+      </div>
+    </div>
+  );
+}
+function PortalAudienceCard({ audiences, color }: {
+  audiences: PortalNetworkReport['audiences']; color: string;
+}) {
+  if (!audiences.length) return null;
+  const hasData = (a: PortalAudience | null) => Boolean(a && (
+    [...a.followers.age, ...a.followers.gender, ...a.followers.city, ...a.followers.country,
+      ...a.engaged.age, ...a.engaged.gender, ...a.engaged.city, ...a.engaged.country].length
+    || (a.followType && Object.values(a.followType).some((v) => v !== null))));
+  return (
+    <article className="portal-report-chart-card portal-audience"
+      style={{ ['--accent' as string]: color, ['--accent2' as string]: color }}>
+      <div className="portal-report-chart-head">
+        <h3><Icon name="users" size={16} /> Audiência</h3>
+        <div className="portal-report-chart-legend">
+          <span>quem segue, quem engaja e de onde vem</span>
+        </div>
+      </div>
+      <div className="md-aud-accounts">
+        {audiences.map(({ name, handle, audience }) => (
+          <section key={handle || name} className="md-aud-account">
+            {audiences.length > 1 && (
+              <div className="md-aud-account-head"><strong>{handle || name}</strong></div>
+            )}
+            {!hasData(audience) ? (
+              <p className="muted" style={{ margin: 0, lineHeight: 1.6 }}>
+                Audiência disponível quando a conta tiver volume suficiente.
+              </p>
+            ) : audience && (<>
+              {audience.followType && (
+                <div className="md-aud-splits">
+                  {([
+                    ['Alcance · seguidores x não seguidores (30 dias)',
+                      audience.followType.reachFollowers, audience.followType.reachNonFollowers],
+                    ['Visualizações · seguidores x não seguidores (30 dias)',
+                      audience.followType.viewsFollowers, audience.followType.viewsNonFollowers],
+                  ] as Array<[string, number | null, number | null]>)
+                    .filter(([, f, n]) => f !== null || n !== null)
+                    .map(([label, f, n]) => {
+                      const known = (f ?? 0) + (n ?? 0);
+                      const fPct = known > 0 ? ((f ?? 0) / known) * 100 : 0;
+                      return (
+                        <div key={label} className="md-aud-split">
+                          <div className="md-aud-split-head">
+                            <span><Icon name="users" size={14} />{label}</span>
+                            <small>seguidores <strong>{f === null ? '—' : num(f)}</strong>
+                              {known > 0 && <> ({fPct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</>}
+                              {' · '}não seguidores <strong>{n === null ? '—' : num(n)}</strong>
+                              {known > 0 && <> ({(100 - fPct).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</>}
+                            </small>
+                          </div>
+                          <div className="md-aud-split-track" aria-hidden="true">
+                            <span className="followers" style={{ width: `${fPct}%`, background: color }} />
+                            <span className="non" style={{ width: `${100 - fPct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+              <PortalAudienceGroup title="Seguidores" data={audience.followers} color={color} />
+              <PortalAudienceGroup title="Quem engajou (últimos 30 dias)" data={audience.engaged} color={color} />
+            </>)}
+          </section>
+        ))}
+      </div>
+    </article>
+  );
+}
 
 /** Seção de uma rede (ou do total rotulado) nos Relatórios do portal. */
 function NetworkReportSection({ data, color }: { data: PortalNetworkReport; color: string }) {
@@ -344,6 +462,7 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
               label="Interações" average={data.dailyEngagementAverage} />
           </article>
         </div>
+        <PortalAudienceCard audiences={data.audiences} color={color} />
         {data.topPosts.length ? (<>
           <h3 className="portal-report-subtitle">Publicações em destaque no período</h3>
           <div className="portal-report-posts">
