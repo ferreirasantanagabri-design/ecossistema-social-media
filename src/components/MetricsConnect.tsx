@@ -18,6 +18,7 @@ import {
   fetchMetricsStatus, metricsCallApi, type MetricsStatusPayload,
 } from '@/lib/metricsApi';
 import type { Client } from '@/types/domain';
+import { buildSyncPlan, interpretSyncResponse } from '@/lib/metricsSyncPlan';
 
 /**
  * Métricas: só o Dashboard sincronizado + Sincronizar agora.
@@ -127,8 +128,10 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   }, []);
 
   // Botão manual SEMPRE força sync completo (sem throttle de 10 min,
-  // que é só do automático ao abrir). Se um sync automático estiver
-  // rodando, o clique manual entra na fila e roda logo depois.
+  // que é só do automático ao abrir). Uma requisição POR CONTA, todas
+  // as conexões do gestor — Cliente em foco nunca filtra o sync.
+  // Juntar tudo numa requisição estourava os 60s da Vercel e o timeout
+  // (resposta não-JSON) virava "não retornou contas" (2026-12-29).
   const sync = useCallback(async (silent = false) => {
     if (syncingRef.current) {
       if (!silent) queuedManualRef.current = true;
@@ -138,10 +141,36 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     setBusy('sync');
     if (!silent) setSyncState('Sincronizando com a Meta…');
     try {
-      const { body } = await metricsCallApi('/api/metrics/meta/sync', {
-        method: 'POST', body: JSON.stringify({ force: !silent }),
-      });
-      const results = (body.results ?? []) as Array<{ ok: boolean; assetName: string; message?: string }>;
+      const payload = await refresh(range);
+      const plan = buildSyncPlan(payload?.connections ?? status?.connections ?? [], focusClientId);
+      if (!plan.length) {
+        if (!silent) {
+          const message = 'Nenhuma conta conectada encontrada pra sincronizar. '
+            + 'Conecte a Meta dentro do cadastro do cliente.';
+          setSyncState(`Erro na sincronização: ${message}`);
+          fail(message);
+        }
+        return;
+      }
+      const results = [];
+      for (let i = 0; i < plan.length; i += 1) {
+        const conn = plan[i];
+        if (!silent) {
+          setSyncState(`Sincronizando ${i + 1} de ${plan.length}: ${conn.asset_name}…`);
+        }
+        try {
+          const { status: httpStatus, body } = await metricsCallApi('/api/metrics/meta/sync', {
+            method: 'POST',
+            body: JSON.stringify({ force: !silent, connectionId: conn.id }),
+          });
+          results.push(interpretSyncResponse(conn, httpStatus, body));
+        } catch {
+          results.push({
+            connectionId: conn.id, assetName: conn.asset_name, ok: false,
+            message: 'Não consegui falar com o servidor de métricas nesta conta.',
+          });
+        }
+      }
       await refresh(range);
       onSynced();
       const okCount = results.filter((r) => r.ok).length;
@@ -155,8 +184,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           setSyncState(`Sincronização concluída às ${time} com ${failed.length} falha(s) — motivo no dashboard.`);
           fail(failed.map((r) => `${r.assetName}: ${r.message ?? 'falhou'}`).join(' · '));
         } else {
-          const message = failed.map((r) => `${r.assetName}: ${r.message ?? 'falhou'}`).join(' · ')
-            || (typeof body.message === 'string' ? body.message : 'A sincronização não retornou contas.');
+          const message = failed.map((r) => `${r.assetName}: ${r.message ?? 'falhou'}`).join(' · ');
           setSyncState(`Erro na sincronização às ${time}: ${message}`);
           fail(message);
         }
@@ -176,7 +204,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refresh, onSynced, period, customRange]);
+  }, [refresh, onSynced, period, customRange, focusClientId]);
 
   useEffect(() => {
     (async () => {
@@ -361,7 +389,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           <Icon name="refresh" size={16} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}
         </button>
         <span className="hint mp-sync-state" role="status">
-          {syncState || 'métricas v2026-12-29.2'}
+          {syncState || 'métricas v2026-12-29.3'}
         </span>
         <button type="button" className="button mp-pdf"
           disabled={!dashboard.scoped.length}

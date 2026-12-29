@@ -723,6 +723,27 @@ async function insightsTotalValueDaily(
 ): Promise<DailyPoint[]> {
   const points: DailyPoint[] = [];
   let lastError: unknown = null;
+  // Primeiro UMA chamada do período inteiro (period=day): 30 chamadas
+  // por métrica ajudavam a estourar os 60s da Vercel (2026-12-29).
+  // Se a Meta devolver a série diária, acabou; se devolver só o total
+  // agregado ou nada, cai pro um-total-por-dia abaixo.
+  try {
+    const start = new Date(now);
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCDate(start.getUTCDate() - (days - 1));
+    const body = await graphGet<InsightsResponse>(path, {
+      metric,
+      period: 'day',
+      metric_type: 'total_value',
+      since: String(Math.floor(start.getTime() / 1000)),
+      until: String(Math.floor(now.getTime() / 1000)),
+      access_token: token,
+    }, fetchFn);
+    const series = parseInsightsSeries(body)[metric] ?? [];
+    if (series.length > 1) {
+      return series.sort((a, b) => a.date.localeCompare(b.date));
+    }
+  } catch { /* cai pro diário */ }
   const jobs = Array.from({ length: days }, (_, i) => days - 1 - i);
   const concurrency = 8;
   for (let start = 0; start < jobs.length; start += concurrency) {
@@ -1263,7 +1284,8 @@ export async function syncInstagramAsset(
       fields: 'id,media_type,media_url,permalink,timestamp,thumbnail_url',
       access_token: token,
     }, fetchFn);
-    for (const story of (stories.data ?? []).slice(0, 25)) {
+    const storyList = (stories.data ?? []).slice(0, 25);
+    const syncStory = async (story: (typeof storyList)[number]) => {
       const insights: StoryInsights = {
         reach: null, views: null, replies: null,
         tapsForward: null, tapsBack: null, exits: null,
@@ -1307,6 +1329,9 @@ export async function syncInstagramAsset(
         shares: null,
         storyInsights: insights,
       });
+    };
+    for (let i = 0; i < storyList.length; i += 4) {
+      await Promise.all(storyList.slice(i, i + 4).map(syncStory));
     }
   } catch (err) {
     unavailable.push(`Stories: a Meta não entregou nesta conta — detalhe: ${friendlyMetaError(err)}`);

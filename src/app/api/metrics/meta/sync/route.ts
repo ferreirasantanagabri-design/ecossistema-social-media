@@ -37,20 +37,23 @@ export async function POST(request: Request) {
     if (isMissingMetricsTable(error)) {
       return metricsJson({ ok: false, error: 'METRICS_SQL_PENDING', message: METRICS_SQL_MESSAGE }, 503);
     }
-    return metricsJson({ ok: false, error: 'READ_FAILED', message: 'Não consegui ler as conexões.' }, 502);
+    return metricsJson({ ok: false, error: 'READ_FAILED', message: `Não consegui ler as conexões (${error.code ?? 'sem código'}: ${error.message}).` }, 502);
   }
   if (!connections || connections.length === 0) {
-    return metricsJson({ ok: false, error: 'NO_CONNECTION', message: 'Nenhuma conta conectada ainda. Conecte a Meta primeiro.' }, 400);
+    return metricsJson({ ok: false, error: 'NO_CONNECTION', message: onlyId ? 'A conta pedida não foi encontrada nas suas conexões. Recarregue a tela e sincronize de novo.' : 'Nenhuma conta conectada ainda. Conecte a Meta dentro do cadastro do cliente.' }, 400);
   }
 
   const today = new Date().toISOString().slice(0, 10);
   const results: Array<{ connectionId: string; assetName: string; ok: boolean; message?: string; unavailable?: string[] }> = [];
 
-  for (const conn of connections) {
+  // Contas em paralelo (3 por vez): sequencial estourava os 60s da
+  // Vercel com várias contas (logs 2026-12-29). O cliente também pede
+  // uma conta por requisição; isto protege quem pedir todas juntas.
+  const syncOne = async (conn: (typeof connections)[number]) => {
     const token = decryptSecret(conn.token_encrypted ?? '', env.encryptionKey);
     if (!token) {
       results.push({ connectionId: conn.id, assetName: conn.asset_name, ok: false, message: 'Token ilegível (chave de criptografia mudou?). Reconecte a conta.' });
-      continue;
+      return;
     }
     try {
       // Token alternativo: conta irmã do mesmo cliente (IG ligado a
@@ -87,10 +90,10 @@ export async function POST(request: Request) {
       const existingByDate = new Map(
         (existingSnaps ?? []).map((row) => [row.snapshot_date as string, row]),
       );
-      for (const date of dates) {
+      const snapshotRows = [...dates].map((date) => {
         const day = synced.daily[date] ?? {};
         const prev = existingByDate.get(date);
-        const { error: snapError } = await auth.supabase.from('metrics_snapshots').upsert({
+        return {
           owner_id: auth.userId,
           connection_id: conn.id,
           client_id: conn.client_id,
@@ -109,14 +112,16 @@ export async function POST(request: Request) {
           engagement: day.engagement ?? prev?.engagement ?? null,
           unavailable: date === today ? synced.unavailable : (prev?.unavailable ?? []),
           captured_at: new Date().toISOString(),
-        }, { onConflict: 'connection_id,snapshot_date' });
-        if (snapError && isMissingMetricsTable(snapError)) {
-          return metricsJson({ ok: false, error: 'METRICS_SQL_PENDING', message: METRICS_SQL_MESSAGE }, 503);
-        }
+        };
+      });
+      const { error: snapError } = await auth.supabase.from('metrics_snapshots')
+        .upsert(snapshotRows, { onConflict: 'connection_id,snapshot_date' });
+      if (snapError && isMissingMetricsTable(snapError)) {
+        throw new Error(METRICS_SQL_MESSAGE);
       }
 
-      for (const post of synced.posts) {
-        await auth.supabase.from('metrics_posts').upsert({
+      if (synced.posts.length) {
+        await auth.supabase.from('metrics_posts').upsert(synced.posts.map((post) => ({
           owner_id: auth.userId,
           connection_id: conn.id,
           external_id: post.externalId,
@@ -129,7 +134,7 @@ export async function POST(request: Request) {
           comments: post.comments,
           shares: post.shares,
           updated_at: new Date().toISOString(),
-        }, { onConflict: 'connection_id,external_id' });
+        })), { onConflict: 'connection_id,external_id' });
       }
 
       // Portal do cliente: mês atual na tabela metrics (reach/engagement
@@ -177,6 +182,9 @@ export async function POST(request: Request) {
       }).eq('id', conn.id);
       results.push({ connectionId: conn.id, assetName: conn.asset_name, ok: false, message });
     }
+  };
+  for (let i = 0; i < connections.length; i += 3) {
+    await Promise.all(connections.slice(i, i + 3).map(syncOne));
   }
 
   return metricsJson({ ok: results.some((r) => r.ok), results, syncedAt: new Date().toISOString() });

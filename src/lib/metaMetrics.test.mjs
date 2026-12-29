@@ -355,7 +355,8 @@ test('sync Instagram v25: reach série + views/interações total_value por dia'
   assert.equal(result.daily['2026-12-26'].followers, 84);
   assert.equal(Object.keys(result.daily).length, 30);
   assert.deepEqual(result.unavailable, []);
-  assert.equal(calls.filter((u) => u.searchParams.get('metric') === 'views').length, 30);
+  // 1 tentativa do período inteiro + 30 dias (mock só entrega total agregado).
+  assert.equal(calls.filter((u) => u.searchParams.get('metric') === 'views').length, 31);
 });
 
 test('sync Página v25: métricas vigentes, sem page_impressions', async () => {
@@ -1119,4 +1120,32 @@ test('cliente novo do zero: primeira sincronização já traz views por publica�
   assert.equal(post.postInsights.reach, 700);
   assert.equal(post.postInsights.views, 987);
   assert.ok(!result.unavailable.some((u) => u.startsWith('Visualizações por publicação')));
+});
+
+import { buildSyncPlan, interpretSyncResponse } from './metricsSyncPlan.ts';
+
+test('sync manual com Cliente em foco sincroniza TODAS as contas, nunca só o foco', () => {
+  const connections = [
+    { id: 'c-big-ig', asset_name: 'bigmerchandisingoficial', client_id: 'big' },
+    { id: 'c-big-page', asset_name: 'Big Merchandising', client_id: 'big' },
+    { id: 'c-west-ig', asset_name: 'westgardencg', client_id: 'west' },
+    { id: 'c-teste', asset_name: 'ferreirasantanagabri', client_id: null },
+  ];
+  const plan = buildSyncPlan(connections, 'big');
+  assert.deepEqual(plan.map((c) => c.id), connections.map((c) => c.id));
+});
+
+test('timeout/erro de leitura do sync aparece concreto, nunca "não retornou contas"', () => {
+  const conn = { id: 'c1', asset_name: 'Big Merchandising', client_id: 'big' };
+  const timeout = interpretSyncResponse(conn, 504, {});
+  assert.equal(timeout.ok, false);
+  assert.match(timeout.message, /HTTP 504/);
+  assert.match(timeout.message, /timeout/);
+  assert.doesNotMatch(timeout.message, /não retornou contas/);
+  const readFail = interpretSyncResponse(conn, 502, {
+    ok: false, message: 'Não consegui ler as conexões (PGRST205: tabela ausente).',
+  });
+  assert.match(readFail.message, /PGRST205/);
+  const ok = interpretSyncResponse(conn, 200, { results: [{ ok: true }] });
+  assert.equal(ok.ok, true);
 });
