@@ -51,6 +51,10 @@ export interface BusinessDocument {
   clauses: string;
   /** observações internas — nunca imprimem nem vão no compartilhamento */
   internalNotes: string;
+  /** Logo do cliente NESTE documento: undefined = usa a logo cadastrada
+   *  do cliente (padrão sugerido), '' = sem logo neste documento,
+   *  URL = logo inserida/trocada no ato do contrato/orçamento. */
+  clientLogoUrl?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -282,6 +286,7 @@ export function parseDocument(asset: {
       paymentTerms: String(raw.paymentTerms ?? ''),
       clauses: String(raw.clauses ?? ''),
       internalNotes: String(raw.internalNotes ?? ''),
+      clientLogoUrl: typeof raw.clientLogoUrl === 'string' ? raw.clientLogoUrl : undefined,
       createdAt: asset.created_at,
       updatedAt: asset.updated_at,
     };

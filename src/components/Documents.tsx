@@ -6,12 +6,12 @@
  * do Gabriel depois — texto-modelo com variáveis preenchidas sozinhas).
  * Observações internas nunca imprimem nem entram no compartilhamento. */
 
-import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './icons';
 import ClientLogo from './ClientLogo';
 import { ColorControl, DateControl, SelectControl } from './controls';
-import { readCustomIcon } from '@/lib/customIcons';
+import { uploadLogo } from '@/services/storage';
+import { buildDocumentPdf, documentPdfFilename, loadPdfImage } from '@/lib/documentPdf';
 import { parseClientMeta, type Client } from '@/types/domain';
 import {
   DOC_FONTS, DOC_KIND_LABEL, DOC_STATUSES, DOC_STATUS_COLOR, DOC_VARIABLES,
@@ -20,7 +20,8 @@ import {
   type BusinessDocument, type DocKind, type DocumentTemplate,
 } from '@/lib/documents';
 
-const LOGO_NAVY = '/brand/kaules-logo-escura-v3.png';
+const LOGO_WHITE = '/brand/kaules-logo-v3.png'; // branca, sobre a faixa navy
+const KAULES_NAVY = '#11114e';
 const LOGO_WIDTH = { pequena: 110, media: 150, grande: 200 } as const;
 
 function initials(name: string): string {
@@ -50,10 +51,9 @@ export function DocumentSheet({ doc, client, template }: {
   const meta = client ? parseClientMeta(client.notes) : {};
   const clientName = client?.name ?? 'Cliente';
   const accent = template.accentColor;
-  const [customLogo, setCustomLogo] = useState<string | null>(null);
-  useEffect(() => { setCustomLogo(readCustomIcon('system')); }, []);
-  const align = template.logoPosition === 'centro' ? 'center'
-    : template.logoPosition === 'direita' ? 'flex-end' : 'flex-start';
+  /* Logo do cliente neste documento: campo próprio manda; vazio =
+     sem logo; ausente = logo cadastrada do cliente. */
+  const clientLogoUrl = doc.clientLogoUrl !== undefined ? doc.clientLogoUrl : meta.logoUrl;
   const items = doc.items.filter((item) => item.description.trim() || item.unitPrice > 0);
   const modelFilled = fillDocVariables(template.modelText, doc, clientName, template).trim();
   const clausesFilled = fillDocVariables(doc.clauses, doc, clientName, template).trim();
@@ -63,18 +63,17 @@ export function DocumentSheet({ doc, client, template }: {
   return (
     <article className="doc-sheet" style={{ fontFamily: docFontStack(template.font) }}
       aria-label={`Folha do ${DOC_KIND_LABEL[doc.kind].toLowerCase()}`}>
-      <header className="doc-sheet-head" style={{ borderColor: accent }}>
-        <div style={{ display: 'flex', justifyContent: align }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={customLogo ?? LOGO_NAVY} alt={template.issuerName || 'Kaules Marketing'}
-            className="doc-sheet-logo" style={{ width: LOGO_WIDTH[template.logoSize] }} />
-        </div>
-        {headerFilled ? <p className="doc-sheet-header-text">{headerFilled}</p> : null}
-        <div className="doc-sheet-issuer">
-          <strong style={{ color: accent }}>{template.issuerName || 'Kaules Marketing'}</strong>
-          {template.issuerContact ? <span>{template.issuerContact}</span> : null}
-        </div>
+      <header className="doc-sheet-head" style={{ background: KAULES_NAVY }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={LOGO_WHITE} alt={template.issuerName || 'Kaules Marketing'}
+          className="doc-sheet-logo" style={{ width: LOGO_WIDTH[template.logoSize] + 25 }} />
+        {(headerFilled || template.issuerContact) ? (
+          <p className="doc-sheet-header-text">
+            {[headerFilled, template.issuerContact].filter(Boolean).join('  ·  ')}
+          </p>
+        ) : null}
       </header>
+      <div className="doc-sheet-body">
 
       <h1 className="doc-sheet-title" style={{ color: accent }}>
         {doc.title || DOC_KIND_LABEL[doc.kind]}
@@ -85,12 +84,22 @@ export function DocumentSheet({ doc, client, template }: {
       </p>
 
       <section className="doc-sheet-client">
-        <h2 style={{ color: accent }}>Cliente</h2>
-        <strong>{clientName}</strong>
-        {[client?.handle, client?.niche].filter(Boolean).length
-          ? <span>{[client?.handle, client?.niche].filter(Boolean).join(' · ')}</span> : null}
-        {[meta.contact, meta.whatsapp, meta.email].filter(Boolean).length
-          ? <span>{[meta.contact, meta.whatsapp, meta.email].filter(Boolean).join(' · ')}</span> : null}
+        <div className="doc-sheet-client-text">
+          <h2 style={{ color: accent }}>Cliente</h2>
+          <strong>{clientName}</strong>
+          {[client?.handle, client?.niche].filter(Boolean).length
+            ? <span>{[client?.handle, client?.niche].filter(Boolean).join(' · ')}</span> : null}
+          {[meta.contact, meta.whatsapp, meta.email].filter(Boolean).length
+            ? <span>{[meta.contact, meta.whatsapp, meta.email].filter(Boolean).join(' · ')}</span> : null}
+        </div>
+        {clientLogoUrl ? (
+          <span className="doc-sheet-client-logo"
+            style={meta.logoBg && doc.clientLogoUrl === undefined
+              ? { background: meta.logoBg } : undefined}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={clientLogoUrl} alt={`Logo de ${clientName}`} />
+          </span>
+        ) : null}
       </section>
 
       <table className="doc-sheet-table">
@@ -171,7 +180,38 @@ export function DocumentSheet({ doc, client, template }: {
       ) : null}
 
       {footerFilled ? <footer className="doc-sheet-footer">{footerFilled}</footer> : null}
+      </div>
     </article>
+  );
+}
+
+
+/* Preview = a MESMA folha A4 fixa (794×1123), só escalada pra caber
+ * no espaço — sem reflow mobile divergindo do PDF final. */
+export function SheetPreview({ children }: { children: React.ReactNode }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  const [height, setHeight] = useState(1123);
+  useEffect(() => {
+    const wrap = wrapRef.current; const sheet = sheetRef.current;
+    if (!wrap || !sheet) return undefined;
+    const update = () => {
+      setScale(Math.min(1, wrap.clientWidth / 794));
+      setHeight(sheet.offsetHeight);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(wrap); observer.observe(sheet);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={wrapRef} className="doc-sheet-scale" style={{ height: height * scale }}>
+      <div ref={sheetRef} className="doc-sheet-scale-inner"
+        style={{ transform: `scale(${scale})` }}>
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -230,7 +270,9 @@ export default function DocumentsSection({
   const [editorError, setEditorError] = useState('');
   const [templateOpen, setTemplateOpen] = useState(false);
   const [templateDraft, setTemplateDraft] = useState<DocumentTemplate>(template);
-  const [printDoc, setPrintDoc] = useState<BusinessDocument | null>(null);
+  const [savingPdf, setSavingPdf] = useState('');
+  const [logoBusy, setLogoBusy] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   const clientById = (id: string) => clients.find((c) => c.id === id) ?? null;
 
@@ -251,22 +293,41 @@ export default function DocumentsSection({
     setEditor(emptyDocument(kind, focusClient?.id ?? clients[0]?.id ?? '', template));
   }
 
-  function printDocument(doc: BusinessDocument) {
-    setPrintDoc(doc);
+  /* Salvar PDF: baixa direto no dispositivo, sem diálogo de impressão
+   * (logo, sem cabeçalho/rodapé do navegador na folha). */
+  async function savePdf(doc: BusinessDocument) {
+    if (savingPdf) return;
+    setSavingPdf(doc.id || 'editor');
+    try {
+      const client = clientById(doc.clientId);
+      const meta = client ? parseClientMeta(client.notes) : {};
+      const clientLogoUrl = doc.clientLogoUrl !== undefined ? doc.clientLogoUrl : meta.logoUrl;
+      const [kaulesLogo, clientLogo] = await Promise.all([
+        loadPdfImage(LOGO_WHITE, KAULES_NAVY),
+        loadPdfImage(clientLogoUrl,
+          doc.clientLogoUrl === undefined && meta.logoBg ? meta.logoBg : '#ffffff'),
+      ]);
+      const bytes = buildDocumentPdf(doc, {
+        name: client?.name ?? 'Cliente', handle: client?.handle, niche: client?.niche,
+        contact: meta.contact, whatsapp: meta.whatsapp, email: meta.email,
+        logoBg: doc.clientLogoUrl === undefined ? meta.logoBg : null,
+      }, template, kaulesLogo, clientLogo);
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = documentPdfFilename(doc, client?.name ?? 'Cliente');
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      notify('PDF salvo no dispositivo.');
+    } catch {
+      fail('Não consegui gerar o PDF agora. Tente de novo.');
+    } finally {
+      setSavingPdf('');
+    }
   }
-
-  useEffect(() => {
-    if (!printDoc) return undefined;
-    document.body.classList.add('printing-doc');
-    const timer = window.setTimeout(() => window.print(), 80);
-    const done = () => { document.body.classList.remove('printing-doc'); setPrintDoc(null); };
-    window.addEventListener('afterprint', done);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('afterprint', done);
-      document.body.classList.remove('printing-doc');
-    };
-  }, [printDoc]);
 
   async function shareDocument(doc: BusinessDocument) {
     const text = docShareText(doc, clientById(doc.clientId)?.name ?? 'Cliente', template);
@@ -342,7 +403,7 @@ export default function DocumentsSection({
             {focusClient ? `${plural} de ${focusClient.name}` : `${plural} de todos os clientes`}
             {' · '}{documents.length} {documents.length === 1 ? 'documento' : 'documentos'}
             {documents.length ? ` · ${formatBRL(totalOpen)} em aberto/ativo` : ''}
-            {' · '}prontos pra imprimir, salvar em PDF e passar adiante.
+            {' · '}prontos pra salvar em PDF e passar adiante.
           </p>
         </div>
         <div className="row">
@@ -387,8 +448,8 @@ export default function DocumentsSection({
                 {documents.length
                   ? 'Ajuste a busca ou o filtro de status.'
                   : kind === 'contrato'
-                    ? 'Crie o primeiro contrato com itens, vigência e cláusulas — a folha A4 nasce pronta pra imprimir e assinar.'
-                    : 'Crie o primeiro orçamento com itens e validade — a folha A4 nasce pronta pra imprimir ou mandar pro cliente.'}
+                    ? 'Crie o primeiro contrato com itens, vigência e cláusulas — a folha A4 nasce pronta pra salvar em PDF e assinar.'
+                    : 'Crie o primeiro orçamento com itens e validade — a folha A4 nasce pronta pra salvar em PDF e mandar pro cliente.'}
               </p>
               {!documents.length ? (
                 <button type="button" className="button" style={{ marginTop: 16 }} onClick={openNew}>
@@ -426,8 +487,9 @@ export default function DocumentsSection({
                     </div>
                     <strong className="doc-card-total">{formatBRL(total)}</strong>
                     <div className="doc-card-actions">
-                      <button type="button" className="button small" onClick={() => printDocument(doc)}>
-                        <Icon name="printer" size={14} /> Imprimir / PDF
+                      <button type="button" className="button small" disabled={savingPdf === doc.id}
+                        onClick={() => savePdf(doc)}>
+                        <Icon name="download" size={14} /> {savingPdf === doc.id ? 'Gerando…' : 'Salvar PDF'}
                       </button>
                       <button type="button" className="button ghost small" onClick={() => shareDocument(doc)}>
                         <Icon name="share" size={14} /> Compartilhar
@@ -455,7 +517,7 @@ export default function DocumentsSection({
       {editor ? (
         <DocModal
           title={editor.id ? `Editar ${label.toLowerCase()}` : `Novo ${label.toLowerCase()}`}
-          subtitle="A folha A4 ao lado atualiza em tempo real — é exatamente o que imprime."
+          subtitle="A folha A4 ao lado atualiza em tempo real — é exatamente o PDF que baixa."
           onClose={() => setEditor(null)}>
           <div className="doc-editor-grid">
             <form className="form" onSubmit={(e) => { e.preventDefault(); submitEditor(); }}>
@@ -475,6 +537,70 @@ export default function DocumentsSection({
                 <input value={editor.title} onChange={(e) => patchEditor({ title: e.target.value })}
                   placeholder={kind === 'contrato' ? 'Ex.: Contrato de gestão de redes sociais' : 'Ex.: Orçamento — gestão mensal'} />
               </label>
+
+              <div className="form-section">
+                <h3><Icon name="image" size={17} /> Logo do cliente neste {label.toLowerCase()} (opcional)</h3>
+                {(() => {
+                  const registered = editorClient ? parseClientMeta(editorClient.notes).logoUrl : undefined;
+                  const current = editor.clientLogoUrl !== undefined ? editor.clientLogoUrl : registered;
+                  return (
+                    <>
+                      <div className="row" style={{ alignItems: 'center' }}>
+                        {current ? (
+                          <span className="doc-logo-thumb">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={current} alt="Logo do cliente neste documento" />
+                          </span>
+                        ) : <span className="muted small">Sem logo neste documento — a folha sai limpa.</span>}
+                        <input ref={logoInputRef} type="file" hidden
+                          accept="image/png,image/webp,image/svg+xml,image/gif,image/jpeg"
+                          aria-label="Enviar logo do cliente"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            setLogoBusy(true);
+                            try {
+                              const uploaded = await uploadLogo(file);
+                              patchEditor({ clientLogoUrl: uploaded.url });
+                              notify('Logo inserida neste documento.');
+                            } catch (err) {
+                              fail(err instanceof Error ? err.message : 'Não consegui enviar a logo.');
+                            } finally { setLogoBusy(false); }
+                          }} />
+                        <button type="button" className="button ghost small" disabled={logoBusy}
+                          onClick={() => logoInputRef.current?.click()}>
+                          <Icon name="upload" size={14} /> {logoBusy ? 'Enviando…' : 'Enviar logo'}
+                        </button>
+                        {registered && editor.clientLogoUrl !== undefined ? (
+                          <button type="button" className="button ghost small"
+                            onClick={() => patchEditor({ clientLogoUrl: undefined })}>
+                            Usar a cadastrada
+                          </button>
+                        ) : null}
+                        {current ? (
+                          <button type="button" className="button ghost small"
+                            onClick={() => patchEditor({ clientLogoUrl: '' })}>
+                            Remover deste documento
+                          </button>
+                        ) : null}
+                      </div>
+                      <label>Ou cole a URL da logo
+                        <input type="url" placeholder="https://… (PNG/WebP/SVG)"
+                          value={editor.clientLogoUrl ?? ''}
+                          onChange={(e) => patchEditor({ clientLogoUrl: e.target.value })} />
+                      </label>
+                      <p className="muted small" style={{ margin: 0 }}>
+                        {editor.clientLogoUrl === undefined
+                          ? registered
+                            ? 'Usando a logo cadastrada do cliente. Trocar ou remover vale só pra este documento.'
+                            : 'Este cliente ainda não tem logo cadastrada — envie uma aqui se quiser.'
+                          : 'Logo definida só pra este documento; o cadastro do cliente não muda.'}
+                      </p>
+                    </>
+                  );
+                })()}
+              </div>
 
               <div className="form-section">
                 <h3><Icon name="list" size={17} /> Itens de serviço</h3>
@@ -551,9 +677,9 @@ export default function DocumentsSection({
               </label>
               {editorError ? <p className="error" role="alert">{editorError}</p> : null}
               <div className="modal-actions">
-                <button type="button" className="button ghost" disabled={busy}
-                  onClick={() => printDocument(editor)}>
-                  <Icon name="printer" size={15} /> Imprimir / PDF
+                <button type="button" className="button ghost" disabled={busy || savingPdf === 'editor'}
+                  onClick={() => savePdf(editor)}>
+                  <Icon name="download" size={15} /> {savingPdf === 'editor' ? 'Gerando…' : 'Salvar PDF'}
                 </button>
                 <span className="spacer" />
                 <button type="button" className="button ghost" onClick={() => setEditor(null)}>Cancelar</button>
@@ -565,7 +691,9 @@ export default function DocumentsSection({
             <div className="doc-preview-wrap">
               <p className="eyebrow">Preview da folha A4</p>
               <div className="doc-preview-scroll">
-                <DocumentSheet doc={editor} client={editorClient} template={template} />
+                <SheetPreview>
+                  <DocumentSheet doc={editor} client={editorClient} template={template} />
+                </SheetPreview>
               </div>
             </div>
           </div>
@@ -651,7 +779,7 @@ export default function DocumentsSection({
                   placeholder={'Ex.: Eu, {{emissor}}, firmo com {{cliente}} o valor de {{total}}, válido até {{validade}}…'} />
               </label>
               <p className="muted small" style={{ margin: 0 }}>
-                Variáveis preenchidas automaticamente na impressão:{' '}
+                Variáveis preenchidas automaticamente no PDF:{' '}
                 {DOC_VARIABLES.map((v) => <code key={v} className="doc-var">{v}</code>)}
               </p>
               <div className="modal-actions">
@@ -665,19 +793,16 @@ export default function DocumentsSection({
             <div className="doc-preview-wrap">
               <p className="eyebrow">Preview ao vivo{documents.length ? '' : ' (exemplo)'}</p>
               <div className="doc-preview-scroll">
-                <DocumentSheet doc={templatePreviewDoc}
-                  client={clientById(templatePreviewDoc.clientId)} template={templateDraft} />
+                <SheetPreview>
+                  <DocumentSheet doc={templatePreviewDoc}
+                    client={clientById(templatePreviewDoc.clientId)} template={templateDraft} />
+                </SheetPreview>
               </div>
             </div>
           </div>
         </DocModal>
       ) : null}
 
-      {/* folha de impressão: só existe no papel/PDF */}
-      {printDoc ? createPortal(
-        <div className="doc-print-root" aria-hidden="true">
-          <DocumentSheet doc={printDoc} client={clientById(printDoc.clientId)} template={template} />
-        </div>, document.body) : null}
     </section>
   );
 }
