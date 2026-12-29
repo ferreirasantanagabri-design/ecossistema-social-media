@@ -725,8 +725,9 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                       </div>
                       {post.reach === null && post.views === null && (
                         <div className="hint" style={{ fontSize: 12 }}>
-                          Alcance/visualizações/salvamentos entram na próxima
-                          sincronização com insights por publicação.
+                          {data.unavailable.some((item) => item.startsWith('Insights por publicação') && (!conn || item.includes(`(${conn.asset_name})`) || !item.includes('(')))
+                            ? 'A Meta não entregou alcance/visualizações desta conta na última sincronização — o motivo está em “O que a Meta não entregou”.'
+                            : 'Alcance/visualizações/salvamentos entram na próxima sincronização com insights por publicação.'}
                         </div>
                       )}
                     </div>

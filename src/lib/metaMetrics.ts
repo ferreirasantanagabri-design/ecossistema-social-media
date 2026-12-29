@@ -634,6 +634,7 @@ export interface SyncedPost {
   caption: string | null;
   permalink: string | null;
   mediaType: string | null;
+  mediaProductType?: string | null;
   thumbnailUrl: string | null;
   publishedAt: string | null;
   likes: number | null;
@@ -815,12 +816,13 @@ export async function fetchPostInsights(
   wanted: Array<[string, keyof PostInsights]>,
   token: string,
   fetchFn: FetchFn,
-): Promise<{ insights: PostInsights | null; error: unknown }> {
+): Promise<{ insights: PostInsights | null; error: unknown; coreError: unknown }> {
   const insights: PostInsights = {
     reach: null, views: null, likes: null, comments: null,
     shares: null, saved: null, totalInteractions: null,
   };
   let lastError: unknown = null;
+  let coreError: unknown = null;
   try {
     const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
       metric: wanted.map(([name]) => name).join(','),
@@ -829,40 +831,74 @@ export async function fetchPostInsights(
     for (const [name, field] of wanted) insights[field] = readInsightValue(body, name);
   } catch (err) {
     lastError = err;
+    // Métrica inválida pro tipo de mídia derruba o conjunto inteiro:
+    // tenta uma a uma e guarda o que vier (recusa parcial não apaga
+    // o resto, e o erro das métricas centrais não some).
     for (const [name, field] of wanted) {
       try {
         const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
           metric: name, access_token: token,
         }, fetchFn);
         insights[field] = readInsightValue(body, name);
-      } catch (e) { lastError = e; }
+      } catch (e) {
+        lastError = e;
+        if (field === 'reach' || field === 'views') coreError = e;
+      }
     }
   }
   const any = Object.values(insights).some((v) => v !== null);
-  return { insights: any ? insights : null, error: any ? null : lastError };
+  const core = insights.reach !== null || insights.views !== null;
+  return {
+    insights: any ? insights : null,
+    error: any ? null : lastError,
+    coreError: core ? null : (coreError ?? lastError),
+  };
+}
+
+/**
+ * Métricas de insights por tipo de mídia do Instagram (Graph v25):
+ * foto/carrossel não têm "views" — pedir derruba a chamada inteira
+ * em algumas contas; vídeo/Reels têm. O resto vale pra todos.
+ */
+export function instagramPostInsightMetrics(
+  mediaType: string | null, mediaProductType?: string | null,
+): Array<[string, keyof PostInsights]> {
+  const base: Array<[string, keyof PostInsights]> = [
+    ['reach', 'reach'], ['likes', 'likes'], ['comments', 'comments'],
+    ['shares', 'shares'], ['saved', 'saved'],
+    ['total_interactions', 'totalInteractions'],
+  ];
+  const isVideo = mediaType === 'VIDEO' || mediaProductType === 'REELS';
+  return isVideo ? [['reach', 'reach'], ['views', 'views'], ...base.slice(1)] : base;
+}
+
+function isPermissionError(err: unknown): boolean {
+  return err instanceof MetaApiError
+    && (err.code === 10 || err.code === 190 || err.code === 200
+      || /permission/i.test(err.message));
 }
 
 /** Insights por publicação com concorrência limitada (4 por vez). */
 async function attachPostInsights(
   posts: SyncedPost[],
-  wanted: Array<[string, keyof PostInsights]>,
+  wantedFor: (post: SyncedPost) => Array<[string, keyof PostInsights]>,
   token: string,
   fetchFn: FetchFn,
   unavailable: string[],
 ) {
-  let delivered = 0;
-  let lastError: unknown = null;
+  let coreDelivered = 0;
+  let lastCoreError: unknown = null;
   const concurrency = 4;
   for (let start = 0; start < posts.length; start += concurrency) {
     const batch = posts.slice(start, start + concurrency);
     const settled = await Promise.allSettled(batch.map((post) =>
-      fetchPostInsights(post.externalId, wanted, token, fetchFn)));
+      fetchPostInsights(post.externalId, wantedFor(post), token, fetchFn)));
     settled.forEach((result, i) => {
-      if (result.status !== 'fulfilled') { lastError = result.reason; return; }
-      const { insights, error } = result.value;
-      if (error) lastError = error;
+      if (result.status !== 'fulfilled') { lastCoreError = result.reason; return; }
+      const { insights, coreError } = result.value;
+      if (coreError) lastCoreError = coreError;
       if (!insights) return;
-      delivered += 1;
+      if (insights.reach !== null || insights.views !== null) coreDelivered += 1;
       const post = batch[i];
       post.postInsights = insights;
       if (insights.likes !== null) post.likes = insights.likes;
@@ -870,10 +906,16 @@ async function attachPostInsights(
       if (insights.shares !== null) post.shares = insights.shares;
     });
   }
-  if (posts.length && delivered === 0 && lastError !== null) {
-    unavailable.push(
-      `Insights por publicação: a Meta não entregou nesta conta — detalhe: ${friendlyMetaError(lastError)}`,
-    );
+  // Curtidas/comentários vindo não esconde alcance recusado: sem
+  // alcance/visualizações em nenhum post, o motivo aparece resumido
+  // por conta em vez de "—" silencioso.
+  if (posts.length && coreDelivered === 0) {
+    const hint = lastCoreError !== null && isPermissionError(lastCoreError)
+      ? ' Reconecte esta conta em Clientes → Cadastro → Contas conectadas pra renovar as permissões.'
+      : '';
+    unavailable.push(lastCoreError !== null
+      ? `Insights por publicação: a Meta não entregou alcance/visualizações nesta conta — detalhe: ${friendlyMetaError(lastCoreError)}${hint}`
+      : `Insights por publicação: a Meta não retornou alcance/visualizações nesta conta.${hint}`);
   }
 }
 
@@ -917,12 +959,12 @@ export async function syncInstagramAsset(
   try {
     const media = await graphGet<{
       data?: Array<{
-        id: string; caption?: string; media_type?: string; permalink?: string;
+        id: string; caption?: string; media_type?: string; media_product_type?: string; permalink?: string;
         timestamp?: string; like_count?: number; comments_count?: number;
         thumbnail_url?: string; media_url?: string;
       }>;
     }>(`${assetId}/media`, {
-      fields: 'id,caption,media_type,permalink,timestamp,like_count,comments_count,thumbnail_url,media_url',
+      fields: 'id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,thumbnail_url,media_url',
       limit: '12',
       access_token: token,
     }, fetchFn);
@@ -932,6 +974,7 @@ export async function syncInstagramAsset(
         caption: m.caption?.slice(0, 500) ?? null,
         permalink: m.permalink ?? null,
         mediaType: m.media_type ?? null,
+        mediaProductType: m.media_product_type ?? null,
         thumbnailUrl: m.thumbnail_url ?? m.media_url ?? null,
         publishedAt: m.timestamp ?? null,
         likes: m.like_count ?? null,
@@ -942,11 +985,11 @@ export async function syncInstagramAsset(
     // Insights publicação a publicação (Graph v25): alcance,
     // visualizações, curtidas, comentários, compartilhamentos,
     // salvamentos e interações totais de cada mídia recente.
-    await attachPostInsights(posts, [
-      ['reach', 'reach'], ['views', 'views'], ['likes', 'likes'],
-      ['comments', 'comments'], ['shares', 'shares'], ['saved', 'saved'],
-      ['total_interactions', 'totalInteractions'],
-    ], token, fetchFn, unavailable);
+    await attachPostInsights(
+      posts,
+      (post) => instagramPostInsightMetrics(post.mediaType, post.mediaProductType),
+      token, fetchFn, unavailable,
+    );
   } catch (err) {
     unavailable.push(`${summarizeUnavailable('posts recentes:')} — detalhe: ${friendlyMetaError(err)}`);
   }
@@ -1082,7 +1125,7 @@ export async function syncFacebookPageAsset(
       });
     }
     // Insights por post da Página (nomes vigentes Graph v25).
-    await attachPostInsights(posts, [
+    await attachPostInsights(posts, () => [
       ['post_total_media_view_unique', 'reach'],
       ['post_media_view', 'views'],
     ], token, fetchFn, unavailable);

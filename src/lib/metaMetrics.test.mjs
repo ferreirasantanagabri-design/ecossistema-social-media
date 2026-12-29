@@ -780,8 +780,10 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   };
   const result = await syncInstagramAsset('ig-1', 'token', fetchFn, new Date('2026-12-28T18:00:00Z'));
   const post = result.posts.find((p) => p.externalId === 'post-1');
+  // Foto (IMAGE) não pede "views" — métrica inválida pro tipo derrubava
+  // a chamada inteira em algumas contas (West Garden, 2026-12-29).
   assert.deepEqual(post.postInsights, {
-    reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, totalInteractions: 74,
+    reach: 1500, views: null, likes: 42, comments: 6, shares: 9, saved: 17, totalInteractions: 74,
   });
   assert.equal(post.likes, 42);
   assert.equal(post.shares, 9);
@@ -836,4 +838,62 @@ test('sync Página: alcance/visualizações por post; recusa não derruba', asyn
   assert.equal(result.posts[0].postInsights.reach, 800);
   assert.equal(result.posts[0].postInsights.views, 1100);
   assert.equal(result.posts[0].postInsights.saved, null);
+});
+
+
+/* ---- West Garden sem alcance por post (Gabriel, 2026-12-29) ---- */
+import { instagramPostInsightMetrics } from './metaMetrics.ts';
+
+test('métricas por tipo de mídia: foto/carrossel sem views, Reels com views', () => {
+  const names = (list) => list.map(([name]) => name);
+  assert.ok(!names(instagramPostInsightMetrics('IMAGE', 'FEED')).includes('views'));
+  assert.ok(!names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('views'));
+  assert.ok(names(instagramPostInsightMetrics('VIDEO', 'REELS')).includes('views'));
+  assert.ok(names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('reach'));
+});
+
+test('recusa de permissão no alcance aparece em unavailable mesmo com curtidas', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    if (path === 'ig-west') {
+      return { ok: true, status: 200, json: async () => ({ followers_count: 2164, follows_count: 10, media_count: 5 }) };
+    }
+    if (path === 'ig-west/insights') {
+      const metric = parsed.searchParams.get('metric');
+      return { ok: true, status: 200, json: async () => ({ data: [{ name: metric, values: [{ value: 10, end_time: '2026-12-28T07:00:00+0000' }], total_value: { value: 10 } }] }) };
+    }
+    if (path === 'ig-west/media') {
+      return { ok: true, status: 200, json: async () => ({ data: [{
+        id: 'west-1', caption: 'Memórias do casal', media_type: 'CAROUSEL_ALBUM',
+        media_product_type: 'FEED', permalink: 'https://instagram.com/p/w',
+        timestamp: '2026-12-28T14:00:00+0000', like_count: 47, comments_count: 1,
+        thumbnail_url: 'https://img/w.jpg',
+      }] }) };
+    }
+    if (path === 'west-1/insights') {
+      const metrics = parsed.searchParams.get('metric').split(',');
+      // Conjunto recusado; um a um, só curtidas/comentários vêm e o
+      // alcance é recusado por permissão (conta conectada antes).
+      if (metrics.length > 1) {
+        return { ok: false, status: 400, json: async () => ({ error: { message: '(#10) Application does not have permission for this action', code: 10 } }) };
+      }
+      const name = metrics[0];
+      if (name === 'likes' || name === 'comments') {
+        return { ok: true, status: 200, json: async () => ({ data: [{ name, values: [{ value: name === 'likes' ? 47 : 1 }] }] }) };
+      }
+      return { ok: false, status: 400, json: async () => ({ error: { message: '(#10) Application does not have permission for this action', code: 10 } }) };
+    }
+    if (path === 'ig-west/stories') {
+      return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    }
+    throw new Error(`rota inesperada ${path}`);
+  };
+  const result = await syncInstagramAsset('ig-west', 'token', fetchFn, new Date('2026-12-29T12:00:00Z'));
+  const post = result.posts.find((p) => p.externalId === 'west-1');
+  assert.equal(post.likes, 47);
+  assert.equal(post.postInsights.reach, null);
+  const item = result.unavailable.find((u) => u.startsWith('Insights por publicação'));
+  assert.ok(item, `unavailable sem motivo: ${JSON.stringify(result.unavailable)}`);
+  assert.ok(item.includes('Reconecte esta conta'));
 });

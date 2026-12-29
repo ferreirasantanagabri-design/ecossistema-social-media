@@ -56,6 +56,11 @@ export async function POST(request: Request) {
       const synced: AssetSyncResult = conn.asset_type === 'instagram'
         ? await syncInstagramAsset(conn.asset_id, token)
         : await syncFacebookPageAsset(conn.asset_id, token);
+      // Motivo por conta: o dashboard mostra de qual conta é cada recusa.
+      synced.unavailable = synced.unavailable.map((item) =>
+        item.startsWith('Insights por publicação')
+          ? item.replace('Insights por publicação', `Insights por publicação (${conn.asset_name})`)
+          : item);
 
       // Snapshot de hoje carrega seguidores/seguidos/posts atuais; dias
       // anteriores recebem as métricas diárias e o histórico de
