@@ -401,7 +401,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           <Icon name="refresh" size={16} /> {busy === 'sync' ? `Sincronizando ${syncPct ?? 0}%…` : 'Sincronizar agora'}
         </button>
         <span className="hint mp-sync-state" role="status">
-          {syncState || 'métricas v2026-12-29.10'}
+          {syncState || 'métricas v2026-12-29.11'}
           {syncPct !== null && busy === 'sync' && (
             <span className="mp-sync-bar" aria-hidden="true">
               <span style={{ width: `${syncPct}%` }} />

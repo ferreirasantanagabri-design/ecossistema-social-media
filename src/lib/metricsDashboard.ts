@@ -77,12 +77,20 @@ export interface AccountSummary {
   unavailable: string[];
 }
 
+export interface ManualPostAudience {
+  date: string;
+  followersPct: number | null;
+  nonFollowersPct: number | null;
+  age: AudienceSlice[]; gender: AudienceSlice[];
+  city: AudienceSlice[]; country: AudienceSlice[];
+}
 export interface PostAudienceData {
   reachFollowers: number | null; reachNonFollowers: number | null;
   reachUnknown: number | null; viewsFollowers: number | null;
   viewsNonFollowers: number | null; viewsUnknown: number | null;
   age: AudienceSlice[]; gender: AudienceSlice[];
   city: AudienceSlice[]; country: AudienceSlice[];
+  manual?: ManualPostAudience | null;
 }
 export interface RankedPost extends DashPost {
   score: number | null;
@@ -158,6 +166,7 @@ export interface AudienceData {
   date: string;
   followers: AudienceBreakdowns;
   engaged: AudienceBreakdowns;
+  reached?: AudienceBreakdowns;
   followType: {
     reachFollowers: number | null; reachNonFollowers: number | null;
     reachUnknown: number | null; viewsFollowers: number | null;

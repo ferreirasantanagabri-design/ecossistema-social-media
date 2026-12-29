@@ -52,6 +52,7 @@ export interface PortalAudience {
   date: string;
   followers: PortalAudienceBreakdowns;
   engaged: PortalAudienceBreakdowns;
+  reached?: PortalAudienceBreakdowns;
   followType: {
     reachFollowers: number | null; reachNonFollowers: number | null;
     reachUnknown: number | null; viewsFollowers: number | null;

@@ -608,6 +608,9 @@ export interface AudienceData {
   date: string;
   followers: AudienceBreakdowns;
   engaged: AudienceBreakdowns;
+  /** Quem visualizou/foi alcançado pelo conteúdo da conta (30 dias,
+   * reached_audience_demographics — Gabriel, 29/12 print Audience). */
+  reached?: AudienceBreakdowns;
   /** Seguidores x não seguidores (Instagram, últimos 30 dias). */
   followType: {
     reachFollowers: number | null;
@@ -632,7 +635,7 @@ export interface DailyExtra {
   audience?: AudienceData | null;
 }
 export const DAILY_EXTRA_MARKER = '__DAILY_EXTRA__';
-export const DAILY_EXTRA_VERSION = 5;
+export const DAILY_EXTRA_VERSION = 6;
 export function encodeDailyExtra(unavailable: string[], extra: DailyExtra): string[] {
   const clean = unavailable.filter((i) => !i.startsWith(DAILY_EXTRA_MARKER));
   // Marcador SEMPRE gravado (com versão), mesmo se a Meta recusou os
@@ -699,6 +702,18 @@ export function decodeStoryInsights(caption: string | null): StoryInsights | nul
  * no interno): seguidores x não seguidores de alcance/visualizações
  * e demografia de quem foi alcançado, do que a Meta entregar por
  * mídia; vazio/null honesto quando não entregar. */
+/** Audiência micro do post importada do app (Post insights > Audience):
+ * a API oficial não entrega idade/gênero/país por mídia; Gabriel cola os
+ * % do print e ficam rotulados como importados, nunca inventados. */
+export interface ManualPostAudience {
+  date: string;
+  followersPct: number | null;
+  nonFollowersPct: number | null;
+  age: AudienceSlice[];
+  gender: AudienceSlice[];
+  city: AudienceSlice[];
+  country: AudienceSlice[];
+}
 export interface PostAudience {
   /** Versão da leitura de audiência do post (backfill forçado). */
   v?: number;
@@ -712,6 +727,7 @@ export interface PostAudience {
   gender: AudienceSlice[];
   city: AudienceSlice[];
   country: AudienceSlice[];
+  manual?: ManualPostAudience | null;
 }
 export interface PostInsights {
   reach: number | null;
@@ -1667,7 +1683,7 @@ async function fetchInstagramAudience(
   const notes: string[] = [];
   const kinds: Array<keyof AudienceBreakdowns> = ['age', 'gender', 'city', 'country'];
   const demographic = async (
-    metric: 'follower_demographics' | 'engaged_audience_demographics',
+    metric: 'follower_demographics' | 'engaged_audience_demographics' | 'reached_audience_demographics',
     kind: keyof AudienceBreakdowns,
   ): Promise<AudienceSlice[]> => {
     try {
@@ -1680,8 +1696,11 @@ async function fetchInstagramAudience(
         notes.push(metric === 'follower_demographics'
           ? 'Seguidores por ' + kind + ': a Meta respondeu sem entregar '
             + '(conta com menos de 100 seguidores não recebe demografia).'
-          : 'Quem engajou por ' + kind + ': a Meta respondeu sem entregar '
-            + '(menos de 100 engajamentos no mês não recebe demografia).');
+          : metric === 'reached_audience_demographics'
+            ? 'Quem visualizou por ' + kind + ': a Meta respondeu sem entregar '
+              + '(menos de 100 contas alcançadas no mês não recebe demografia).'
+            : 'Quem engajou por ' + kind + ': a Meta respondeu sem entregar '
+              + '(menos de 100 engajamentos no mês não recebe demografia).');
       }
       return slices;
     } catch (err) {
@@ -1714,9 +1733,11 @@ async function fetchInstagramAudience(
     }
   };
   const [followersAge, followersGender, followersCity, followersCountry,
-    engagedAge, engagedGender, engagedCity, engagedCountry] = await Promise.all([
+    engagedAge, engagedGender, engagedCity, engagedCountry,
+    reachedAge, reachedGender, reachedCity, reachedCountry] = await Promise.all([
     ...kinds.map((kind) => demographic('follower_demographics', kind)),
     ...kinds.map((kind) => demographic('engaged_audience_demographics', kind)),
+    ...kinds.map((kind) => demographic('reached_audience_demographics', kind)),
   ]);
   const [reachSplit, viewsSplit] = await Promise.all([
     followTypeMetric('reach'),
@@ -1731,6 +1752,10 @@ async function fetchInstagramAudience(
     engaged: {
       age: engagedAge, gender: engagedGender,
       city: engagedCity, country: engagedCountry,
+    },
+    reached: {
+      age: reachedAge, gender: reachedGender,
+      city: reachedCity, country: reachedCountry,
     },
     followType: {
       reachFollowers: reachSplit.followers,
@@ -1778,6 +1803,7 @@ async function fetchFacebookAudience(
     date: now.toISOString().slice(0, 10),
     followers: { ...emptyAudienceBreakdowns(), city, country },
     engaged: emptyAudienceBreakdowns(),
+    reached: emptyAudienceBreakdowns(),
     followType: null,
     notes,
   };

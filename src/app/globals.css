@@ -5048,3 +5048,10 @@ a.md-rank-thumb-link:focus-visible .md-rank-open{opacity:1}
 
 .mp-sync-bar{display:block;height:4px;border-radius:999px;background:var(--border);overflow:hidden;margin-top:4px;min-width:140px}
 .mp-sync-bar>span{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .4s ease}
+/* Audiência micro importada do app (Gabriel, 2026-12-29 print Audience) */
+.md-aud-row.manual{grid-template-columns:minmax(74px,1.1fr) minmax(0,2fr) 58px}
+.md-manual-form{display:grid;gap:12px;border:1px solid var(--border);border-radius:16px;padding:12px;background:var(--surface);min-width:0}
+.md-manual-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));min-width:0}
+.md-manual-field{display:grid;gap:5px;font-size:12.5px;font-weight:700;color:var(--dim);min-width:0}
+.md-manual-field input,.md-manual-field textarea{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:12px;background:var(--surface2);color:var(--text);padding:9px 11px;font:inherit;font-weight:600;resize:vertical}
+.md-manual-field input:focus,.md-manual-field textarea:focus{outline:2px solid var(--accent);outline-offset:1px}

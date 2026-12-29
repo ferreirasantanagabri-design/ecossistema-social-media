@@ -12,11 +12,12 @@ import { useMemo, useRef, useState } from 'react';
 import Icon from '@/components/icons';
 import ClientLogo from '@/components/ClientLogo';
 import { networkIcon } from '@/lib/networks';
+import { metricsCallApi } from '@/lib/metricsApi';
 import { niceAxis, niceAxisRange } from '@/lib/chartTicks';
 import { parseClientMeta, type Client } from '@/types/domain';
 import type {
   AudienceBreakdowns, AudienceSlice, DashboardData, DayPoint, KpiValue,
-  SeriesSummary,
+  ManualPostAudience, SeriesSummary,
 } from '@/lib/metricsDashboard';
 
 const num = (v: number) => new Intl.NumberFormat('pt-BR').format(Math.round(v));
@@ -356,6 +357,157 @@ function FollowSplit({ label, followers, nonFollowers, unknown }: {
   );
 }
 
+/** Audiência micro igual ao app (Gabriel, 29/12 print Audience):
+ * Quem visualizou (seguidores x não, %) + Detalhes do público
+ * Idade/País/Gênero/Cidade em %. A API oficial não entrega isso por
+ * mídia; vem importado do app e rotulado, nunca inventado. */
+function ManualAudienceBars({ title, icon, slices }: {
+  title: string; icon: string; slices: AudienceSlice[];
+}) {
+  if (!slices.length) return null;
+  return (
+    <div className="md-aud-block">
+      <h3><Icon name={icon} size={14} />{title}</h3>
+      <div className="md-aud-rows">
+        {slices.map((slice) => (
+          <div key={slice.label} className="md-aud-row manual">
+            <span className="md-aud-label" title={slice.label}>{slice.label}</span>
+            <span className="md-aud-track">
+              <span style={{ width: `${Math.min(100, slice.value)}%` }} />
+            </span>
+            <strong>{pct(slice.value)}</strong>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+function ManualPostAudienceView({ manual }: { manual: ManualPostAudience }) {
+  const f = manual.followersPct;
+  const n = manual.nonFollowersPct;
+  return (
+    <div className="md-aud-group">
+      <h3 className="md-aud-group-title">
+        Quem visualizou seu post · importado do app em {dayLabel(manual.date)}
+      </h3>
+      {(f !== null || n !== null) && (
+        <div className="md-aud-split">
+          <div className="md-aud-split-head">
+            <span><Icon name="users" size={14} />Seguidores x não seguidores</span>
+            <small>seguidores <strong>{f === null ? '—' : pct(f)}</strong>
+              {' · '}não seguidores <strong>{n === null ? '—' : pct(n)}</strong></small>
+          </div>
+          <div className="md-aud-split-track" aria-hidden="true">
+            <span className="followers" style={{ width: `${f ?? 0}%` }} />
+            <span className="non" style={{ width: `${n ?? 0}%` }} />
+          </div>
+        </div>
+      )}
+      <div className="md-aud-grid">
+        <ManualAudienceBars title="Idade" icon="calendar" slices={manual.age} />
+        <ManualAudienceBars title="País" icon="globe" slices={manual.country} />
+        <ManualAudienceBars title="Gênero" icon="users" slices={manual.gender} />
+        <ManualAudienceBars title="Cidade" icon="pin" slices={manual.city} />
+      </div>
+    </div>
+  );
+}
+const AGE_BANDS = ['13-17', '18-24', '25-34', '35-44', '45-54', '55-64', '65+'];
+function ManualAudienceForm({ postId, current, onSaved }: {
+  postId: string;
+  current: ManualPostAudience | null;
+  onSaved: (manual: ManualPostAudience) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const initial = (label: string, slices?: AudienceSlice[]) =>
+    slices?.find((s) => s.label === label)?.value?.toString().replace('.', ',') ?? '';
+  const [followers, setFollowers] = useState(current?.followersPct?.toString().replace('.', ',') ?? '');
+  const [nonFollowers, setNonFollowers] = useState(current?.nonFollowersPct?.toString().replace('.', ',') ?? '');
+  const [age, setAge] = useState<Record<string, string>>(() =>
+    Object.fromEntries(AGE_BANDS.map((b) => [b, initial(b, current?.age)])));
+  const [gender, setGender] = useState<Record<string, string>>(() => ({
+    Feminino: initial('Feminino', current?.gender),
+    Masculino: initial('Masculino', current?.gender),
+    'Não informado': initial('Não informado', current?.gender),
+  }));
+  const [country, setCountry] = useState(() =>
+    (current?.country ?? []).map((s) => `${s.label} ${s.value.toString().replace('.', ',')}`).join('\n'));
+  const [city, setCity] = useState(() =>
+    (current?.city ?? []).map((s) => `${s.label} ${s.value.toString().replace('.', ',')}`).join('\n'));
+  const parseLines = (text: string) => text.split('\n').map((line) => {
+    const match = line.trim().match(/^(.*?)[\s:]+([\d.,]+)\s*%?$/);
+    return match ? { label: match[1].trim(), value: match[2] } : null;
+  }).filter(Boolean);
+  const save = async () => {
+    setBusy(true); setError('');
+    const { body } = await metricsCallApi('/api/metrics/meta/post-audience', {
+      method: 'POST',
+      body: JSON.stringify({
+        postId, followersPct: followers, nonFollowersPct: nonFollowers,
+        age: AGE_BANDS.map((label) => ({ label, value: age[label] })).filter((x) => x.value),
+        gender: Object.entries(gender).map(([label, value]) => ({ label, value })).filter((x) => x.value),
+        country: parseLines(country), city: parseLines(city),
+      }),
+    });
+    setBusy(false);
+    if (body.ok && body.manual) {
+      onSaved(body.manual as ManualPostAudience);
+      setOpen(false);
+    } else {
+      setError(typeof body.message === 'string' ? body.message : 'Não consegui salvar.');
+    }
+  };
+  if (!open) {
+    return (
+      <button type="button" className="button ghost small" onClick={() => setOpen(true)}>
+        <Icon name="users" size={14} />
+        {current ? 'Atualizar audiência do app' : 'Importar audiência do app'}
+      </button>
+    );
+  }
+  const field = (label: string, value: string, set: (v: string) => void) => (
+    <label key={label} className="md-manual-field">{label}
+      <input inputMode="decimal" value={value} placeholder="0,0"
+        onChange={(e) => set(e.target.value)} />
+    </label>
+  );
+  return (
+    <div className="md-manual-form">
+      <p className="hint" style={{ margin: 0, lineHeight: 1.6 }}>
+        No Instagram: abra o post → Ver insights → Audience. Cole os %
+        de Quem visualizou e Detalhes do público (Idade, País, Gênero).
+        Fica rotulado como importado do app e o sync não apaga.
+      </p>
+      <div className="md-manual-grid">
+        {field('Seguidores %', followers, setFollowers)}
+        {field('Não seguidores %', nonFollowers, setNonFollowers)}
+        {AGE_BANDS.map((band) => field(`Idade ${band} %`, age[band],
+          (v) => setAge({ ...age, [band]: v })))}
+        {Object.keys(gender).map((label) => field(`${label} %`, gender[label],
+          (v) => setGender({ ...gender, [label]: v })))}
+      </div>
+      <div className="md-manual-grid">
+        <label className="md-manual-field">País (um por linha: Brasil 98,5)
+          <textarea rows={3} value={country} onChange={(e) => setCountry(e.target.value)} />
+        </label>
+        <label className="md-manual-field">Cidade (um por linha: Campo Grande 40,0)
+          <textarea rows={3} value={city} onChange={(e) => setCity(e.target.value)} />
+        </label>
+      </div>
+      {error && <p className="hint" style={{ margin: 0 }}>{error}</p>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="button small" disabled={busy} onClick={save}>
+          {busy ? 'Salvando…' : 'Salvar audiência'}
+        </button>
+        <button type="button" className="button ghost small" disabled={busy}
+          onClick={() => setOpen(false)}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
 const REACH_COLOR = '#6c5cff';
 const VIEWS_COLOR = '#f59e0b';
 const FOLLOWERS_COLOR = '#0d9488';
@@ -372,6 +524,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
   // Modo dos Posts em destaque (Gabriel, 29/12 — só interno):
   // Engajamento (atual) x Audiência daquela publicação.
   const [postMode, setPostMode] = useState<'engajamento' | 'audiencia'>('engajamento');
+  const [manualByPost, setManualByPost] = useState<Record<string, ManualPostAudience>>({});
   const networkLabel = network === 'instagram' ? 'Instagram'
     : network === 'facebook_page' ? 'Facebook' : 'Todas as redes';
   const days = useMemo(() => data.daily.map((d: DayPoint) => d.date), [data.daily]);
@@ -680,7 +833,9 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
               [...audience.followers.age, ...audience.followers.gender,
                 ...audience.followers.city, ...audience.followers.country,
                 ...audience.engaged.age, ...audience.engaged.gender,
-                ...audience.engaged.city, ...audience.engaged.country].length
+                ...audience.engaged.city, ...audience.engaged.country,
+                ...(audience.reached?.age ?? []), ...(audience.reached?.gender ?? []),
+                ...(audience.reached?.city ?? []), ...(audience.reached?.country ?? [])].length
               || (audience.followType && Object.values(audience.followType)
                 .some((v) => v !== null))));
             return (
@@ -717,6 +872,9 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                           nonFollowers={audience.followType.viewsNonFollowers}
                           unknown={audience.followType.viewsUnknown} />
                       </div>
+                    )}
+                    {audience.reached && (
+                      <AudienceGroup title="Quem visualizou (últimos 30 dias)" data={audience.reached} />
                     )}
                     <AudienceGroup title="Seguidores" data={audience.followers} />
                     <AudienceGroup title="Quem engajou (últimos 30 dias)" data={audience.engaged} />
@@ -813,10 +971,11 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
           </div>
           {postMode === 'audiencia' && data.ranking.length > 0 && (
             <p className="hint" style={{ fontSize: 12.5, margin: '0 0 10px', lineHeight: 1.6 }}>
-              Cada card traz a audiência daquela publicação. Seguidores x
-              não seguidores e demografia por post só aparecem quando a
-              Meta entregar na mídia; a audiência da conta fica uma vez
-              só, na subseção Audiência.
+              Cada card traz a audiência daquela publicação. Idade, gênero
+              e país por post o app mostra, mas a API oficial não entrega
+              por mídia — importe os % do app em cada post; a audiência
+              da conta (quem visualizou) fica uma vez só, na subseção
+              Audiência.
             </p>
           )}
           {data.ranking.length === 0 ? (
@@ -928,6 +1087,13 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                                   unknown={aud.viewsUnknown} />
                               </div>
                             )}
+                            {(manualByPost[post.id] ?? aud?.manual) && (
+                              <ManualPostAudienceView
+                                manual={(manualByPost[post.id] ?? aud?.manual) as ManualPostAudience} />
+                            )}
+                            <ManualAudienceForm postId={post.id}
+                              current={manualByPost[post.id] ?? aud?.manual ?? null}
+                              onSaved={(manual) => setManualByPost({ ...manualByPost, [post.id]: manual })} />
                             <div className="md-post-grid">
                               {tiles.map(([label, icon, value]) => (
                                 <div key={label} className="md-post-stat">

@@ -1312,3 +1312,22 @@ automático: post sem a chave `audience` ressincroniza ao abrir.
 
 
 Audiência de cada post concreta (29/12/2026, métricas v2026-12-29.10): auditoria da Graph vigente — `follow_type` (reach) e `follower_type` (views) são breakdowns documentados de conta (`period=day`, `metric_type=total_value`); demografia documentada é de conta (`follower/engaged_audience_demographics`, `period=lifetime` + `timeframe` + `breakdown` + `total_value`). A mídia não lista demografia nem split por seguidor, mas o sync tenta na mídia em sequência isolada com parâmetros exatos e variantes, token alternativo da conta irmã e diagnóstico com cada tentativa (sem token). Corrigido também o breakdown de views da conta (`follower_type`, antes `follow_type`). Modo Audiência por post mostra grade completa do próprio post (alcance/visualizações, split se vier, visitas/novos/link e conversões derivadas rotuladas), nota uma vez no topo da seção, sem repetir audiência da conta nem texto de desculpa por card. Backfill forçado: marcador v5 + audiência do post v2 ressincronizam ao abrir Métricas.
+
+Audiência micro por post (29/12/2026, métricas v2026-12-29.11):
+auditoria de todas as rotas oficiais (Graph com Facebook Login,
+Instagram Login `instagram_business_manage_insights` em
+graph.instagram.com e Unified Login) — nos três, demografia
+(idade/gênero/cidade/país) e split seguidores x não seguidores são
+métricas de CONTA; a lista de mídia não inclui demografia nem split.
+O app mostra o micro por post (Post insights > Audience), a API não
+libera. Concreto entregue: (1) sync passa a buscar também
+`reached_audience_demographics` da conta — "Quem visualizou (últimos
+30 dias)" na subseção Audiência do gestor e no card do portal, ao
+lado de Seguidores/Quem engajou; backfill marcador v6 ao abrir
+Métricas. (2) Modo Audiência por post igual ao exemplo do app:
+"Importar audiência do app" em cada post pra colar os % de Quem
+visualizou (seguidores x não) e Detalhes do público (Idade, País,
+Gênero, Cidade), exibidos em barras % rotulados "importado do app",
+guardados no JSON do post e preservados nas sincronizações. Nada
+inventado nem estimado; se a Meta um dia entregar por mídia, o sync
+já tenta as variantes e entra sozinho.

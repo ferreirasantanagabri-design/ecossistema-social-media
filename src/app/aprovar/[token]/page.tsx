@@ -278,7 +278,9 @@ function PortalAudienceCard({ audiences, color }: {
   if (!audiences.length) return null;
   const hasData = (a: PortalAudience | null) => Boolean(a && (
     [...a.followers.age, ...a.followers.gender, ...a.followers.city, ...a.followers.country,
-      ...a.engaged.age, ...a.engaged.gender, ...a.engaged.city, ...a.engaged.country].length
+      ...a.engaged.age, ...a.engaged.gender, ...a.engaged.city, ...a.engaged.country,
+      ...(a.reached?.age ?? []), ...(a.reached?.gender ?? []),
+      ...(a.reached?.city ?? []), ...(a.reached?.country ?? [])].length
     || (a.followType && Object.values(a.followType).some((v) => v !== null))));
   return (
     <article className="portal-report-chart-card portal-audience"
@@ -330,6 +332,9 @@ function PortalAudienceCard({ audiences, color }: {
                       );
                     })}
                 </div>
+              )}
+              {audience.reached && (
+                <PortalAudienceGroup title="Quem visualizou (últimos 30 dias)" data={audience.reached} color={color} />
               )}
               <PortalAudienceGroup title="Seguidores" data={audience.followers} color={color} />
               <PortalAudienceGroup title="Quem engajou (últimos 30 dias)" data={audience.engaged} color={color} />

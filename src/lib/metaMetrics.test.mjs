@@ -1207,7 +1207,7 @@ test('extras da conta no marcador do snapshot, sem poluir unavailable', () => {
   // Marcador sempre gravado com versão: sync novo rodou mesmo com recusa.
   const empty = encodeDailyExtra(['x'], {});
   assert.equal(empty[0], 'x');
-  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":5\}$/);
+  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":6\}$/);
 });
 
 test('dashboard: KPIs de perfil da conta; sem conta, soma das publicações rotulada', () => {
@@ -1471,7 +1471,7 @@ test('audiência: sync Instagram traz demografia + seguidores x não seguidores'
     else if (path === 'ig-aud/insights') {
       const metric = parsed.searchParams.get('metric');
       const breakdown = parsed.searchParams.get('breakdown');
-      if (metric === 'follower_demographics' || metric === 'engaged_audience_demographics') {
+      if (metric === 'follower_demographics' || metric === 'engaged_audience_demographics' || metric === 'reached_audience_demographics') {
         assert.equal(parsed.searchParams.get('period'), 'lifetime');
         assert.equal(parsed.searchParams.get('timeframe'), 'this_month');
         assert.equal(parsed.searchParams.get('metric_type'), 'total_value');
@@ -1503,6 +1503,8 @@ test('audiência: sync Instagram traz demografia + seguidores x não seguidores'
   assert.equal(result.audience.followers.gender[0].label, 'Feminino');
   assert.equal(result.audience.followers.country[0].label, 'Brasil');
   assert.equal(result.audience.engaged.city[0].value, 42);
+  assert.equal(result.audience.reached.age[0].label, '25-34');
+  assert.equal(result.audience.reached.country[0].label, 'Brasil');
   assert.equal(result.audience.followType.reachFollowers, 70);
   assert.equal(result.audience.followType.viewsNonFollowers, 30);
   // Dashboard lê a audiência do marcador do snapshot mais recente.
@@ -1659,4 +1661,27 @@ test('audiência do post: recusa vira diagnóstico com tentativas, sem repetir c
   assert.ok(diag.includes('breakdown=follow_type'));
   assert.ok(diag.includes('reached_audience_demographics'));
   assert.ok(diag.includes('código 100'));
+});
+
+
+test('audiência micro importada do app: roundtrip no caption sem inventar', () => {
+  const manual = {
+    date: '2026-12-29', followersPct: 34.4, nonFollowersPct: 65.6,
+    age: [{ label: '18-24', value: 56.3 }, { label: '25-34', value: 28.1 }],
+    gender: [{ label: 'Feminino', value: 60 }], city: [],
+    country: [{ label: 'Brasil', value: 98.5 }],
+  };
+  const encoded = encodePostCaption('legenda', {
+    reach: 100, views: 200, likes: 1, comments: 0, shares: 0, saved: 0,
+    totalInteractions: 1, profileVisits: null, follows: null,
+    bioLinkClicks: null, reposts: null,
+    audience: {
+      v: 2, reachFollowers: null, reachNonFollowers: null, reachUnknown: null,
+      viewsFollowers: null, viewsNonFollowers: null, viewsUnknown: null,
+      age: [], gender: [], city: [], country: [], manual,
+    },
+  });
+  const decoded = decodePostCaption(encoded);
+  assert.equal(decoded.caption, 'legenda');
+  assert.deepEqual(decoded.insights.audience.manual, manual);
 });

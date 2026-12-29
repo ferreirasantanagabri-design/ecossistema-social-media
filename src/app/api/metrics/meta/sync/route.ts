@@ -1,6 +1,6 @@
 import {
-  decodeDailyExtra, decryptSecret, encodeDailyExtra, encodePostCaption,
-  friendlyMetaError, readMetaEnv,
+  decodeDailyExtra, decodePostCaption, decryptSecret, encodeDailyExtra,
+  encodePostCaption, friendlyMetaError, readMetaEnv,
   syncFacebookPageAsset, syncInstagramAsset, type AssetSyncResult,
 } from '@/lib/metaMetrics';
 import { isMissingMetricsTable, METRICS_SQL_MESSAGE, metricsJson, requireManager } from '@/lib/metricsServer';
@@ -141,6 +141,38 @@ export async function POST(request: Request) {
       }
 
       if (synced.posts.length) {
+        // Audiência micro importada do app nunca é apagada pelo sync:
+        // lê o manual guardado e recoloca no JSON novo do post.
+        const { data: existingPosts } = await auth.supabase.from('metrics_posts')
+          .select('external_id, caption')
+          .eq('connection_id', conn.id)
+          .in('external_id', synced.posts.map((post) => post.externalId));
+        const manualByExternal = new Map((existingPosts ?? []).map((row) => [
+          row.external_id as string,
+          decodePostCaption(row.caption as string | null).insights?.audience?.manual ?? null,
+        ]));
+        for (const post of synced.posts) {
+          const manual = manualByExternal.get(post.externalId);
+          if (manual && post.postInsights) {
+            post.postInsights = {
+              ...post.postInsights,
+              audience: {
+                v: post.postInsights.audience?.v ?? 2,
+                reachFollowers: post.postInsights.audience?.reachFollowers ?? null,
+                reachNonFollowers: post.postInsights.audience?.reachNonFollowers ?? null,
+                reachUnknown: post.postInsights.audience?.reachUnknown ?? null,
+                viewsFollowers: post.postInsights.audience?.viewsFollowers ?? null,
+                viewsNonFollowers: post.postInsights.audience?.viewsNonFollowers ?? null,
+                viewsUnknown: post.postInsights.audience?.viewsUnknown ?? null,
+                age: post.postInsights.audience?.age ?? [],
+                gender: post.postInsights.audience?.gender ?? [],
+                city: post.postInsights.audience?.city ?? [],
+                country: post.postInsights.audience?.country ?? [],
+                manual,
+              },
+            };
+          }
+        }
         await auth.supabase.from('metrics_posts').upsert(synced.posts.map((post) => ({
           owner_id: auth.userId,
           connection_id: conn.id,

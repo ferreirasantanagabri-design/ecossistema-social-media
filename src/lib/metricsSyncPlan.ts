@@ -122,15 +122,15 @@ export function needsAutoSync(
       .filter((s) => s.connection_id === conn.id)
       .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
     if (!own.length) return true;
-    // Marcador atual (v5 — Gabriel, 2026-12-29): sync anterior à
-    // correção do breakdown de views da conta (follower_type) e da
-    // audiência por post ressincroniza ao abrir, qualquer rede.
+    // Marcador atual (v6 — Gabriel, 2026-12-29): sync anterior a
+    // quem visualizou (reached_audience_demographics) ressincroniza
+    // ao abrir, qualquer rede.
     const markerItem = (own[0].unavailable ?? [])
       .find((i) => i.startsWith('__DAILY_EXTRA__'));
     if (!markerItem) return true;
     try {
       const parsed = JSON.parse(markerItem.slice('__DAILY_EXTRA__'.length));
-      if ((parsed.v ?? 0) < 5 || !('audience' in parsed)) return true;
+      if ((parsed.v ?? 0) < 6 || !('audience' in parsed)) return true;
     } catch { return true; }
     if (conn.asset_type !== 'instagram') continue;
     const ownPosts = posts.filter((post) =>
