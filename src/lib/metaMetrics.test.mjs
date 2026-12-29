@@ -1098,3 +1098,25 @@ test('views: total_views entrega; todas recusadas geram diagnóstico com cada te
   }
   assert.ok(!item.includes('access_token=token'));
 });
+
+test('cliente novo do zero: primeira sincronização já traz views por publicação, sem ajuste manual', async () => {
+  // Conta recém-conectada, nenhum snapshot/post anterior: o sync padrão
+  // (mesmo caminho de qualquer cliente novo ou existente, qualquer
+  // formato) resolve views sozinho pela sequência de variantes.
+  const fetchFn = westFetch(async (parsed) => {
+    const metrics = parsed.searchParams.get('metric').split(',');
+    if (metrics[0] === 'total_views') {
+      return { ok: true, status: 200, json: async () => ({ data: [{ name: 'total_views', total_value: { value: 987 } }] }) };
+    }
+    if (metrics[0] === 'views') {
+      return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    }
+    const values = { reach: 700, likes: 50, comments: 4, shares: 3, saved: 11, total_interactions: 68 };
+    return { ok: true, status: 200, json: async () => ({ data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) }) };
+  });
+  const result = await syncInstagramAsset('ig-west', 'token', fetchFn, new Date('2026-12-29T12:00:00Z'));
+  const post = result.posts[0];
+  assert.equal(post.postInsights.reach, 700);
+  assert.equal(post.postInsights.views, 987);
+  assert.ok(!result.unavailable.some((u) => u.startsWith('Visualizações por publicação')));
+});
