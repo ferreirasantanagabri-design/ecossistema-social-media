@@ -18,7 +18,7 @@ import {
   fetchMetricsStatus, metricsCallApi, type MetricsStatusPayload,
 } from '@/lib/metricsApi';
 import type { Client } from '@/types/domain';
-import { buildSyncPlan, interpretSyncResponse } from '@/lib/metricsSyncPlan';
+import { buildSyncPlan, interpretSyncResponse, needsAutoSync } from '@/lib/metricsSyncPlan';
 
 /**
  * Métricas: só o Dashboard sincronizado + Sincronizar agora.
@@ -211,10 +211,13 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
       const payload = await refresh(presetRange(30));
       if (payload && payload.connections.length > 0 && !autoSyncDone.current) {
         autoSyncDone.current = true;
-        const last = Math.max(0, ...payload.connections.map(
-          (c) => (c.last_sync_at ? new Date(c.last_sync_at).getTime() : 0),
-        ));
-        if (Date.now() - last > 10 * 60 * 1000) void sync(true);
+        // Backfill definitivo: conta velha, nunca sincronizada ou sync
+        // anterior às métricas novas sincroniza sozinha ao abrir —
+        // por conta, nunca pelo sync mais recente de outra conta.
+        if (needsAutoSync(payload.connections, payload.snapshots, payload.posts)) {
+          setSyncState('Atualizando métricas com a Meta…');
+          void sync(true);
+        }
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -389,7 +392,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           <Icon name="refresh" size={16} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}
         </button>
         <span className="hint mp-sync-state" role="status">
-          {syncState || 'métricas v2026-12-29.3'}
+          {syncState || 'métricas v2026-12-29.4'}
         </span>
         <button type="button" className="button mp-pdf"
           disabled={!dashboard.scoped.length}

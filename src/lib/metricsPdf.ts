@@ -403,7 +403,9 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
       data.profileVisitsSource === 'publicações'
         ? 'vindas das publicações do período' : 'visitas ao perfil no período', TEAL],
     ['Novos seguidores', data.newFollowers.value === null ? '-' : num(data.newFollowers.value),
-      data.newFollowersSource === 'publicações'
+      data.newFollowersSource === 'variação'
+        ? 'variação líquida de seguidores no período'
+        : data.newFollowersSource === 'publicações'
         ? 'vindos das publicações do período' : 'entraram no período', GREEN],
     ['Toques no link da bio', data.bioLinkClicks.value === null ? '-' : num(data.bioLinkClicks.value),
       data.profileLinksTaps.value !== null

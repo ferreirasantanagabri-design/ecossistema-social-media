@@ -146,7 +146,7 @@ export interface DashboardData {
   profileVisits: KpiValue;
   profileVisitsSource: 'conta' | 'publicações' | null;
   newFollowers: KpiValue;
-  newFollowersSource: 'conta' | 'publicações' | null;
+  newFollowersSource: 'conta' | 'publicações' | 'variação' | null;
   /** Toques no link da bio vindos das publicações do período. */
   bioLinkClicks: KpiValue;
   /** Toques nos links/botões do perfil (conta, profile_links_taps). */
@@ -411,7 +411,17 @@ export function computeDashboard(input: {
     return { kpi: { value: null, deltaPct: null, deltaAbs: null }, source: null };
   };
   const profileVisitsCalc = accountOrPosts('profileVisits', 'profileVisits');
-  const newFollowersCalc = accountOrPosts('newFollowers', 'follows');
+  const newFollowersBase = accountOrPosts('newFollowers', 'follows');
+  // Novos seguidores nunca "—" quando a série de seguidores já mostra
+  // a variação líquida do período (West: +15 no card, KPI vazio).
+  const newFollowersCalc = newFollowersBase.kpi.value !== null
+    ? newFollowersBase
+    : followersDeltaTotal !== null
+      ? {
+          kpi: { value: followersDeltaTotal, deltaPct: null, deltaAbs: null },
+          source: 'variação' as const,
+        }
+      : newFollowersBase;
   const bioLinkClicks = kpi(
     postSum(start, end, 'bioLinkClicks'), postSum(prevStart, prevEnd, 'bioLinkClicks'),
   );
@@ -442,7 +452,8 @@ export function computeDashboard(input: {
     return {
       conn,
       profileVisits: sumExtra(ownCurrent, 'profileVisits') ?? ownPostSum('profileVisits'),
-      newFollowers: sumExtra(ownCurrent, 'newFollowers') ?? ownPostSum('follows'),
+      newFollowers: sumExtra(ownCurrent, 'newFollowers') ?? ownPostSum('follows')
+        ?? followersDelta(readings, start, end),
       bioLinkClicks: ownPostSum('bioLinkClicks'),
       profileLinksTaps: sumExtra(ownCurrent, 'profileLinksTaps'),
       followers: accountFollowers,
@@ -576,6 +587,24 @@ export function computeDashboard(input: {
         + 'gravada não trouxe alcance/visualizações nem motivo (sync anterior '
         + 'a esta leitura). Clique em Sincronizar agora; se persistir, '
         + 'Reconecte esta conta.',
+      );
+    }
+  }
+
+  for (const account of byAccount) {
+    if (account.conn.asset_type !== 'instagram') continue;
+    const missingProfile = account.profileVisits === null
+      && account.bioLinkClicks === null && account.profileLinksTaps === null;
+    if (!missingProfile) continue;
+    const hasReason = unavailableAll.some((item) =>
+      /Visitas ao perfil|link da bio|links do perfil/i.test(item));
+    if (!hasReason) {
+      unavailableAll.push(
+        `Visitas ao perfil e toques no link da bio (${account.conn.asset_name}): `
+        + 'a última sincronização gravada não trouxe essas métricas nem o '
+        + 'motivo (sync anterior a esta leitura). A sincronização automática '
+        + 'ao abrir Métricas busca de novo; se persistir, o motivo da Meta '
+        + 'aparece aqui.',
       );
     }
   }

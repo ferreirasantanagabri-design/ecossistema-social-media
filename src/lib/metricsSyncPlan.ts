@@ -79,3 +79,65 @@ export function interpretSyncResponse(
       + 'se repetir, o motivo fica registrado aqui.',
   };
 }
+
+export interface AutoSyncConnection {
+  id: string;
+  asset_type?: string;
+  last_sync_at: string | null;
+}
+export interface AutoSyncSnapshot {
+  connection_id: string;
+  snapshot_date: string;
+  unavailable?: string[] | null;
+}
+export interface AutoSyncPost {
+  connection_id: string;
+  caption: string | null;
+  media_type: string | null;
+}
+
+/**
+ * Backfill automático ao abrir Métricas (Gabriel, 2026-12-29: West
+ * Garden sincronizada às 12:00, antes da feature de visitas/link da
+ * bio, abriu às 13:12 com tudo "—"). Sincroniza sem clique quando:
+ * qualquer conta nunca sincronizou ou passou de 10 min (por conta,
+ * nunca pelo sync mais recente de outra), ou o snapshot mais recente
+ * de um Instagram não tem o marcador de extras diários (sync anterior
+ * à feature), ou um post recente não tem as chaves novas no JSON de
+ * insights. Sync novo sempre grava marcador/chaves (mesmo com recusa
+ * da Meta), então não ressincroniza a cada abertura. Cliente novo:
+ * primeira abertura já traz tudo.
+ */
+export function needsAutoSync(
+  connections: AutoSyncConnection[],
+  snapshots: AutoSyncSnapshot[],
+  posts: AutoSyncPost[],
+  now = Date.now(),
+): boolean {
+  if (!connections.length) return false;
+  for (const conn of connections) {
+    const last = conn.last_sync_at ? new Date(conn.last_sync_at).getTime() : 0;
+    if (!last || now - last > 10 * 60 * 1000) return true;
+    if (conn.asset_type !== 'instagram') continue;
+    const own = snapshots
+      .filter((s) => s.connection_id === conn.id)
+      .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
+    if (!own.length) return true;
+    const hasMarker = (own[0].unavailable ?? [])
+      .some((i) => i.startsWith('__DAILY_EXTRA__'));
+    if (!hasMarker) return true;
+    const ownPosts = posts.filter((post) =>
+      post.connection_id === conn.id && post.media_type !== 'STORY');
+    const stalePost = ownPosts.some((post) => {
+      const marker = '\n__POST_INSIGHTS__';
+      const idx = post.caption?.indexOf(marker) ?? -1;
+      if (!post.caption || idx < 0) return false;
+      try {
+        const parsed = JSON.parse(post.caption.slice(idx + marker.length));
+        return !('profileVisits' in parsed) || !('bioLinkClicks' in parsed);
+      } catch { return true; }
+    });
+    if (stalePost) return true;
+  }
+  return false;
+}

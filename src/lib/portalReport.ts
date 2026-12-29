@@ -310,8 +310,10 @@ function buildReport(
     // Conta quando a Meta entrega; senão soma real das publicações.
     profileVisits: accountProfileVisits
       ?? sum(feedPosts.map(({ post }) => post.insights?.profileVisits ?? null)),
+    // Nunca vazio quando a série de seguidores mostra a variação.
     newFollowers: accountNewFollowers
-      ?? sum(feedPosts.map(({ post }) => post.insights?.follows ?? null)),
+      ?? sum(feedPosts.map(({ post }) => post.insights?.follows ?? null))
+      ?? followersDelta,
     bioLinkClicks: sum(feedPosts.map(({ post }) => post.insights?.bioLinkClicks ?? null)),
     profileLinksTaps,
     dailyReachAverage: average(daily.map((d) => d.reach)),

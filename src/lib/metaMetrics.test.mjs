@@ -860,9 +860,9 @@ test('métricas por tipo de mídia: views isolada em foto/carrossel, no conjunto
   const names = (list) => list.map(([name]) => name);
   assert.ok(!names(instagramPostInsightMetrics('IMAGE', 'FEED')).includes('views'));
   assert.ok(!names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('views'));
-  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('IMAGE', 'FEED')), ['views', 'profile_activity']);
-  assert.ok(names(instagramPostInsightMetrics('IMAGE', 'FEED')).includes('profile_visits'));
-  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('CAROUSEL_ALBUM', 'FEED')), ['views', 'profile_activity']);
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('IMAGE', 'FEED')), ['views', 'profile_visits', 'follows', 'profile_activity']);
+  assert.ok(!names(instagramPostInsightMetrics('IMAGE', 'FEED')).includes('profile_visits'));
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('CAROUSEL_ALBUM', 'FEED')), ['views', 'profile_visits', 'follows', 'profile_activity']);
   assert.ok(names(instagramPostInsightMetrics('VIDEO', 'REELS')).includes('views'));
   assert.deepEqual(names(instagramPostInsightIsolatedMetrics('VIDEO', 'REELS')), ['views', 'profile_visits', 'follows', 'profile_activity']);
   assert.ok(names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('reach'));
@@ -1179,7 +1179,10 @@ test('extras da conta no marcador do snapshot, sem poluir unavailable', () => {
   const { extra, clean } = decodeDailyExtra(stored);
   assert.deepEqual(extra, { profileVisits: 40, newFollowers: 6, profileLinksTaps: undefined });
   assert.deepEqual(clean, ['views: recusa']);
-  assert.deepEqual(encodeDailyExtra(['x'], {}), ['x']);
+  // Marcador sempre gravado com versão: sync novo rodou mesmo com recusa.
+  const empty = encodeDailyExtra(['x'], {});
+  assert.equal(empty[0], 'x');
+  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":2\}$/);
 });
 
 test('dashboard: KPIs de perfil da conta; sem conta, soma das publicações rotulada', () => {
@@ -1256,4 +1259,96 @@ test('sync Instagram: totais da conta e recusa de perfil resumida, sem derrubar'
   assert.equal(post.postInsights.bioLinkClicks, null);
   assert.ok(result.unavailable.some((i) => i.startsWith('Visitas ao perfil (conta)')));
   assert.ok(result.unavailable.some((i) => i.startsWith('Visitas ao perfil, novos seguidores')));
+});
+
+
+/* ---- Backfill definitivo métricas novas (West, 29/12 13:12) ---- */
+import { needsAutoSync } from './metricsSyncPlan.ts';
+
+test('backfill: sync anterior à feature ressincroniza ao abrir, por conta', () => {
+  const now = new Date('2026-12-29T13:12:00-04:00').getTime();
+  const west = { id: 'west', asset_type: 'instagram',
+    last_sync_at: '2026-12-29T12:00:25-04:00' };
+  const big = { id: 'big', asset_type: 'instagram',
+    last_sync_at: '2026-12-29T13:10:00-04:00' };
+  const snapsOld = [{ connection_id: 'west', snapshot_date: '2026-12-29', unavailable: [] },
+    { connection_id: 'big', snapshot_date: '2026-12-29',
+      unavailable: encodeDailyExtra([], { profileVisits: 3 }) }];
+  // Outra conta sincronizada agora não segura o backfill da West.
+  assert.equal(needsAutoSync([west, big], snapsOld, [], now), true);
+  // Mesmo dentro de 10 min, sem marcador = sync anterior à feature.
+  const westFresh = { ...west, last_sync_at: '2026-12-29T13:10:00-04:00' };
+  assert.equal(needsAutoSync([westFresh], snapsOld, [], now), true);
+  // Com marcador (mesmo vazio/recusado) e sync recente: não ressincroniza.
+  const snapsNew = [{ connection_id: 'west', snapshot_date: '2026-12-29',
+    unavailable: encodeDailyExtra(['Visitas ao perfil (conta): recusa'], {}) }];
+  assert.equal(needsAutoSync([westFresh], snapsNew, [], now), false);
+  // Cliente novo, nunca sincronizou: primeira abertura sincroniza.
+  assert.equal(needsAutoSync(
+    [{ id: 'novo', asset_type: 'instagram', last_sync_at: null }], [], [], now), true);
+  // Post com JSON antigo sem as chaves novas também pede backfill.
+  const stalePost = [{ connection_id: 'west', media_type: 'IMAGE',
+    caption: 'x\n__POST_INSIGHTS__{"reach":10,"views":20}' }];
+  assert.equal(needsAutoSync([westFresh], snapsNew, stalePost, now), true);
+});
+
+test('novos seguidores: variação líquida quando extra/publicações faltam', () => {
+  const d = computeDashboard({
+    connections: [dashConns[0]], posts: [],
+    snapshots: [
+      snap('ig-1', '2026-12-21', { followers: 194 }),
+      snap('ig-1', '2026-12-28', { followers: 209, reach: 571, views: 2337 }),
+    ],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  assert.equal(d.followers.deltaAbs, 15);
+  assert.equal(d.newFollowers.value, 15);
+  assert.equal(d.newFollowersSource, 'variação');
+  assert.equal(d.byAccount[0].newFollowers, 15);
+  // Sem visitas/link e sem motivo gravado: diagnóstico concreto aparece.
+  assert.ok(d.unavailable.some((i) => i.startsWith('Visitas ao perfil e toques')));
+});
+
+test('sync Instagram foto: profile_visits/follows isolados, conjunto não derruba', async () => {
+  const seen = [];
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-3') body = { followers_count: 209, follows_count: 10, media_count: 5 };
+    else if (path === 'ig-3/insights') {
+      const metric = parsed.searchParams.get('metric');
+      body = { data: [{ name: metric,
+        values: [{ value: 10, end_time: '2026-12-28T07:00:00+0000' }],
+        total_value: { value: 10 } }] };
+    } else if (path === 'ig-3/media') {
+      body = { data: [{ id: 'post-3', caption: 'x', media_type: 'IMAGE',
+        timestamp: '2026-12-28T14:00:00+0000', like_count: 52, comments_count: 5 }] };
+    } else if (path === 'post-3/insights') {
+      const metric = parsed.searchParams.get('metric');
+      seen.push(metric);
+      if (metric === 'profile_visits') {
+        body = { data: [{ name: metric, values: [{ value: 41 }] }] };
+      } else if (metric === 'follows') {
+        body = { data: [{ name: metric, values: [{ value: 6 }] }] };
+      } else if (metric === 'profile_activity') {
+        body = { data: [{ name: metric, total_value: { breakdowns: [{ results: [
+          { dimension_values: ['BIO_LINK_CLICKED'], value: 4 }] }] } }] };
+      } else {
+        const values = { reach: 232, views: 636, likes: 52, comments: 5,
+          shares: 2, saved: 0, total_interactions: 63 };
+        body = { data: metric.split(',').map((name) => ({ name, values: [{ value: values[name] }] })) };
+      }
+    } else if (path === 'ig-3/stories') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-3', 'token', fetchFn, new Date('2026-12-29T17:00:00Z'));
+  const post = result.posts.find((p) => p.externalId === 'post-3');
+  assert.equal(post.postInsights.reach, 232);
+  assert.equal(post.postInsights.profileVisits, 41);
+  assert.equal(post.postInsights.follows, 6);
+  assert.equal(post.postInsights.bioLinkClicks, 4);
+  assert.ok(seen.includes('profile_visits') && seen.includes('follows'));
+  assert.ok(!seen.some((m) => m.includes(',') && m.includes('profile_visits')));
 });

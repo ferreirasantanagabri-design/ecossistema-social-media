@@ -322,7 +322,10 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
     {
       label: 'Novos seguidores', icon: 'users', kpi: data.newFollowers, format: num,
       hint: data.newFollowersSource === 'publicações'
-        ? 'vindos das publicações do período' : 'entraram no período',
+        ? 'vindos das publicações do período'
+        : data.newFollowersSource === 'variação'
+          ? 'variação líquida de seguidores no período'
+          : 'entraram no período',
     },
     {
       label: 'Toques no link da bio', icon: 'link', kpi: data.bioLinkClicks, format: num,

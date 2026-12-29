@@ -589,11 +589,13 @@ export interface DailyExtra {
   profileVisits?: number; newFollowers?: number; profileLinksTaps?: number;
 }
 export const DAILY_EXTRA_MARKER = '__DAILY_EXTRA__';
+export const DAILY_EXTRA_VERSION = 2;
 export function encodeDailyExtra(unavailable: string[], extra: DailyExtra): string[] {
   const clean = unavailable.filter((i) => !i.startsWith(DAILY_EXTRA_MARKER));
-  const has = [extra.profileVisits, extra.newFollowers, extra.profileLinksTaps]
-    .some((v) => typeof v === 'number');
-  return has ? [...clean, DAILY_EXTRA_MARKER + JSON.stringify(extra)] : clean;
+  // Marcador SEMPRE gravado (com versão), mesmo se a Meta recusou os
+  // três extras: é assim que a tela sabe que o sync novo já rodou e
+  // não fica ressincronizando a cada abertura (West, 2026-12-29).
+  return [...clean, DAILY_EXTRA_MARKER + JSON.stringify({ v: DAILY_EXTRA_VERSION, ...extra })];
 }
 export function decodeDailyExtra(unavailable: string[] | null | undefined): {
   extra: DailyExtra; clean: string[];
@@ -822,10 +824,11 @@ async function insightsTotalValueDaily(
       else if (result.status === 'rejected') lastError = result.reason;
     }
   }
-  if (points.length === 0 && lastError !== null) {
-    unavailable.push(
-      `${summarizeUnavailable(`${metric}:`)} — detalhe: ${friendlyMetaError(lastError)}`,
-    );
+  if (points.length === 0) {
+    unavailable.push(lastError !== null
+      ? `${summarizeUnavailable(`${metric}:`)} — detalhe: ${friendlyMetaError(lastError)}`
+      : `${summarizeUnavailable(`${metric}:`)} — detalhe: a Meta respondeu `
+        + 'sem entregar nenhum dia desta métrica (data vazio).');
   }
   return points.sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -1108,15 +1111,14 @@ export function instagramPostInsightMetrics(
     ['reach', 'reach'], ['likes', 'likes'], ['comments', 'comments'],
     ['shares', 'shares'], ['saved', 'saved'],
     ['total_interactions', 'totalInteractions'],
-    // Feed/carrossel: visitas ao perfil e novos seguidores da publicação
-    // existem na Graph (profile_visits/follows). Se a conta recusar o
-    // conjunto, o fallback métrica a métrica guarda o que vier.
-    ['profile_visits', 'profileVisits'], ['follows', 'follows'],
   ];
   const isVideo = mediaType === 'VIDEO' || mediaProductType === 'REELS';
-  // Reels/vídeo: profile_visits/follows nem sempre valem — vão isolados.
+  // profile_visits/follows NUNCA no conjunto principal: no conjunto a
+  // Meta pode responder 200 omitindo as duas, o fallback não rodava e
+  // elas ficavam "—" mudas (West Garden, 2026-12-29). Vão isoladas
+  // sempre, em qualquer formato (instagramPostInsightIsolatedMetrics).
   return isVideo
-    ? [['reach', 'reach'], ['views', 'views'], ...base.slice(1, 6)]
+    ? [['reach', 'reach'], ['views', 'views'], ...base.slice(1)]
     : base;
 }
 
@@ -1128,10 +1130,9 @@ export function instagramPostInsightIsolatedMetrics(
   // Views isolada sempre (sequência de variantes); toques no link da
   // bio via profile_activity isolado; em vídeo/Reels, visitas ao
   // perfil e novos seguidores também isolados. Já entregue = pulado.
-  return isVideo
-    ? [['views', 'views'], ['profile_visits', 'profileVisits'],
-       ['follows', 'follows'], ['profile_activity', 'bioLinkClicks']]
-    : [['views', 'views'], ['profile_activity', 'bioLinkClicks']];
+  void isVideo;
+  return [['views', 'views'], ['profile_visits', 'profileVisits'],
+    ['follows', 'follows'], ['profile_activity', 'bioLinkClicks']];
 }
 
 function isPermissionError(err: unknown): boolean {
