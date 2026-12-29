@@ -63,6 +63,7 @@ export interface PortalDayPoint {
   reach: number | null;
   views: number | null;
   engagement: number | null;
+  followers: number | null;
 }
 export interface PortalRankedPost extends PortalReportPost {
   /** Só o título do conteúdo (clean); sem título casado, 1ª linha curta. */
@@ -108,6 +109,7 @@ export interface PortalNetworkReport {
   daily: PortalDayPoint[];
   /** Média de alcance por dia do período (só dias com leitura). */
   dailyReachAverage: number | null;
+  dailyEngagementAverage: number | null;
   topPosts: PortalRankedPost[];
   stories: PortalStory[];
   storiesReach: number | null;
@@ -255,11 +257,22 @@ function buildReport(
   const daily: PortalDayPoint[] = [];
   for (let date = start; date <= end; date = addDaysKey(date, 1)) {
     const daySnaps = periodSnaps.filter((s) => s.date === date);
+    // Seguidores do dia: última leitura de cada conta até aquela data.
+    let dayFollowers: number | null = null;
+    for (const account of accounts) {
+      const readings = account.snapshots
+        .filter((s) => s.followers !== null && s.date <= date)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (readings.length) {
+        dayFollowers = (dayFollowers ?? 0) + (readings[readings.length - 1].followers as number);
+      }
+    }
     daily.push({
       date,
       reach: sum(daySnaps.map((s) => s.reach)),
       views: sum(daySnaps.map((s) => s.views)),
       engagement: sum(daySnaps.map((s) => s.engagement)),
+      followers: dayFollowers,
     });
   }
 
@@ -324,6 +337,7 @@ function buildReport(
     reposts: accountReposts
       ?? sum(feedPosts.map(({ post }) => post.insights?.reposts ?? null)),
     dailyReachAverage: average(daily.map((d) => d.reach)),
+    dailyEngagementAverage: average(daily.map((d) => d.engagement)),
     topPosts, stories,
     storiesReach: sum(stories.map((s) => s.reach)),
     storiesViews: sum(stories.map((s) => s.views)),

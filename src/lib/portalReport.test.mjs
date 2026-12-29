@@ -76,6 +76,8 @@ test('relatório separado por rede, total só rotulado com as duas', () => {
   assert.equal(ig.postsCount, 3); // delta posts_count 40 -> 43
   assert.equal(ig.daily.length, 8); // 22..29 inclusive
   assert.equal(ig.daily[0].reach, null); // sem leitura = buraco honesto
+  assert.equal(ig.daily[ig.daily.length - 1].followers, 2161); // série p/ gráfico
+  assert.equal(ig.dailyEngagementAverage, 30); // média interações/dia
   assert.equal(ig.topPosts.length, 1); // fora do período não entra
   assert.equal(ig.topPosts[0].views, 512);
   assert.equal(ig.stories.length, 1);

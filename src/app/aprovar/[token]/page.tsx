@@ -19,7 +19,7 @@ import {
   computePortalReport, inLinkMonth, linkMonthKey, monthLabel,
   type PortalNetworkReport,
 } from '@/lib/portalReport';
-import { niceAxis } from '@/lib/chartTicks';
+import { niceAxis, niceAxisRange } from '@/lib/chartTicks';
 
 type DraftPin = AdjustmentPin & { id: string };
 
@@ -70,7 +70,13 @@ const fmtRate = (v: number | null) => (v === null ? '—'
  * período em segundo plano (tracejada, rotulada com o valor). Dia sem
  * leitura quebra a linha — buraco honesto, sem inventar ponto.
  */
-function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: string }) {
+function MetricLineChart({ data, color, metric, label, average, anchored }: {
+  data: PortalNetworkReport; color: string;
+  metric: 'reach' | 'engagement' | 'followers'; label: string;
+  average: number | null; anchored?: boolean;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   // No celular o gráfico ganha proporção mais alta pra linha e os
   // números ficarem legíveis (mesma geometria, viewBox menor).
   const [compact, setCompact] = useState(false);
@@ -88,15 +94,20 @@ function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: str
   const pad = { l: compact ? 60 : 56, r: compact ? 30 : 38, t: 24, b: 28 };
   const innerW = W - pad.l - pad.r;
   const innerH = H - pad.t - pad.b;
-  const values = data.daily.map((d) => d.reach);
+  const values = data.daily.map((d) => d[metric]);
   const present = values.filter((v): v is number => v !== null);
-  const axis = niceAxis(Math.max(0, ...present, data.dailyReachAverage ?? 0));
+  const maxRaw = Math.max(0, ...present, average ?? 0);
+  const minRaw = present.length ? Math.min(...present) : 0;
+  const span = Math.max(1, maxRaw - minRaw);
+  const axis = anchored && present.length && minRaw > span * 2
+    ? niceAxisRange(Math.max(0, minRaw - span * 0.25), maxRaw)
+    : { min: 0, ...niceAxis(maxRaw) };
   const axisLabel = (v: number) => (v >= 10000
     ? new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(v)
     : num(v));
   const x = (i: number) => pad.l + (data.daily.length <= 1
     ? innerW / 2 : (i / (data.daily.length - 1)) * innerW);
-  const y = (v: number) => pad.t + innerH - (v / axis.max) * innerH;
+  const y = (v: number) => pad.t + innerH - ((v - axis.min) / (axis.max - axis.min)) * innerH;
   const segments: Array<Array<[number, number, number]>> = [];
   let current: Array<[number, number, number]> = [];
   values.forEach((v, i) => {
@@ -113,12 +124,20 @@ function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: str
     }
     return d;
   };
-  const avg = data.dailyReachAverage;
-  const gradId = `portal-reach-${data.network}`;
+  const avg = average;
+  const gradId = `portal-${metric}-${data.network}`;
   return (
-    <div className="portal-report-line-wrap">
+    <div className="portal-report-line-wrap" ref={wrapRef}
+      onPointerMove={(event) => {
+        const rect = wrapRef.current?.getBoundingClientRect();
+        if (!rect || data.daily.length === 0) return;
+        const svgX = ((event.clientX - rect.left) / rect.width) * W;
+        const i = Math.round(((svgX - pad.l) / innerW) * (data.daily.length - 1));
+        setHover(Math.min(data.daily.length - 1, Math.max(0, i)));
+      }}
+      onPointerLeave={() => setHover(null)}>
       <svg className="portal-report-line" viewBox={`0 0 ${W} ${H}`} role="img"
-        aria-label={`Alcance dia a dia em linha${avg !== null ? `, média do período ${num(Math.round(avg))} por dia` : ''}`}>
+        aria-label={`${label} dia a dia em linha${avg !== null ? `, média do período ${num(Math.round(avg))} por dia` : ''}`}>
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity="0.30" />
@@ -143,20 +162,20 @@ function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: str
               <path d={`${smooth(pts)} L ${pts[pts.length - 1][0]} ${pad.t + innerH} L ${pts[0][0]} ${pad.t + innerH} Z`}
                 fill={`url(#${gradId})`} />
             ) : null}
-            <path className="portal-report-line-main" d={smooth(pts)} fill="none" stroke={color} strokeWidth="3"
+            <path className="portal-report-line-main" d={smooth(pts)} fill="none" stroke={color} strokeWidth="2.6"
               strokeLinecap="round" strokeLinejoin="round" />
           </g>
         ))}
         {data.daily.map((day, i) => (
           <g key={day.date}>
-            {day.reach !== null ? (<>
-              <circle className="portal-report-line-dot" cx={x(i)} cy={y(day.reach)} r="4.5" fill={color}
+            {day[metric] !== null ? (<>
+              <circle className="portal-report-line-dot" cx={x(i)} cy={y(day[metric] as number)} r="4.5" fill={color}
                 stroke="var(--surface)" strokeWidth="2">
-                <title>{`${day.date.split('-').reverse().join('/')}: ${num(day.reach)} de alcance`}</title>
+                <title>{`${day.date.split('-').reverse().join('/')}: ${num(day[metric] as number)}`}</title>
               </circle>
-              <text x={x(i)} y={Math.max(12, y(day.reach) - 11)}
+              <text x={x(i)} y={Math.max(12, y(day[metric] as number) - 11)}
                 textAnchor={i === 0 ? 'start' : i === data.daily.length - 1 ? 'end' : 'middle'}
-                className="portal-report-point-label">{num(day.reach)}</text>
+                className="portal-report-point-label">{num(day[metric] as number)}</text>
             </>) : (
               <text x={x(i)} y={pad.t + innerH - 4} textAnchor="middle"
                 className="portal-report-point-label muted">—</text>
@@ -170,7 +189,19 @@ function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: str
             </text>
           </g>
         ))}
+        {hover !== null && (
+          <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + innerH}
+            className="portal-report-hover-line" />
+        )}
       </svg>
+      {hover !== null && (
+        <div className="portal-report-tooltip"
+          style={{ left: `${Math.min(82, Math.max(2, (x(hover) / W) * 100))}%` }}>
+          <strong>{data.daily[hover].date.split('-').reverse().join('/')}</strong>
+          <span><i style={{ background: color }} />{label}:{' '}
+            {values[hover] === null ? '—' : num(values[hover] as number)}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -270,8 +301,49 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                 : null}
             </span>
           </div>
-          <ReachLineChart data={data} color={color} />
+          <MetricLineChart data={data} color={color} metric="reach" label="Alcance" average={data.dailyReachAverage} />
         </article>
+        {/* Seguidores + Engajamento lado a lado (Gabriel, 29/12),
+            mesma pegada do gestor; empilha no mobile. */}
+        <div className="portal-report-chart-pair">
+          <article className="portal-report-chart-card">
+            <div className="portal-report-chart-head">
+              <h3>Seguidores</h3>
+              <div className="portal-report-chart-legend">
+                <span><i style={{ background: color }} />Seguidores</span>
+              </div>
+            </div>
+            <div className="portal-report-chart-summary">
+              <small><i style={{ background: color }} />Seguidores</small>
+              <span>
+                <strong>{fmt(data.followers)}</strong> seguidores
+                {data.followersDelta !== null
+                  ? <> · <strong>{data.followersDelta >= 0 ? '+' : '−'}{num(Math.abs(data.followersDelta))}</strong> líquido no período</> : null}
+              </span>
+            </div>
+            <MetricLineChart data={data} color={color} metric="followers"
+              label="Seguidores" average={null} anchored />
+          </article>
+          <article className="portal-report-chart-card">
+            <div className="portal-report-chart-head">
+              <h3>Engajamento por dia</h3>
+              <div className="portal-report-chart-legend">
+                <span><i style={{ background: color }} />Interações</span>
+                <span><i className="dashed" />Média do período</span>
+              </div>
+            </div>
+            <div className="portal-report-chart-summary">
+              <small><i style={{ background: color }} />Interações</small>
+              <span>
+                <strong>{fmt(data.engagement)}</strong> no período
+                {data.dailyEngagementAverage !== null
+                  ? <> · média <strong>{num(Math.round(data.dailyEngagementAverage))}/dia</strong></> : null}
+              </span>
+            </div>
+            <MetricLineChart data={data} color={color} metric="engagement"
+              label="Interações" average={data.dailyEngagementAverage} />
+          </article>
+        </div>
         {data.topPosts.length ? (<>
           <h3 className="portal-report-subtitle">Publicações em destaque no período</h3>
           <div className="portal-report-posts">
@@ -791,7 +863,7 @@ export default function ApprovalPage() {
           <p className={`success feedback-notice ${noticeKind}`} role="status">
             <span className="feedback-check" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-                strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
                 {noticeKind === 'approve'
                   ? <path className="feedback-check-path" d="M4 12.5l5 5L20 6.5" />
                   : <path className="feedback-check-path" d="M17 3l4 4L8 20l-5 1 1-5L17 3z" />}
@@ -864,7 +936,7 @@ export default function ApprovalPage() {
                     <div className="decision-overlay" aria-hidden="true">
                       <span className="decision-seal">
                         <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor"
-                          strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
                           {decided.kind === 'approve'
                             ? <path className="feedback-check-path" d="M4 12.5l5 5L20 6.5" />
                             : <path className="feedback-check-path" d="M17 3l4 4L8 20l-5 1 1-5L17 3z" />}
