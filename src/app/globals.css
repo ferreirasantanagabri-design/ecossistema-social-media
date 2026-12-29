@@ -484,6 +484,44 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .portal-kpi{background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:16px}
 .portal-kpi small{text-transform:uppercase;letter-spacing:.08em;font-weight:800;font-size:11px;margin:0}
 .portal-kpi strong{display:block;font-size:24px;font-weight:800;margin:4px 0 2px}
+/* Relatórios do portal por rede (29/12) + cabeçalho de seção */
+.portal-section-head{display:grid;gap:4px}
+.portal-section-head h2{margin:0;font-size:20px}
+.portal-section-head p{margin:0;color:var(--dim);font-size:13.5px;line-height:1.55}
+.portal-report-net{display:grid;gap:16px}
+.portal-report-net-head{display:flex;gap:12px;align-items:center;min-width:0}
+.portal-report-net-icon{width:44px;height:44px;border-radius:14px;color:#fff;display:grid;place-items:center;flex:none}
+.portal-report-net-head h2{margin:0;font-size:19px;overflow-wrap:anywhere}
+.portal-report-net-head p{margin:2px 0 0;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+.portal-report-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.portal-report-kpis.stories{grid-template-columns:repeat(3,minmax(0,1fr))}
+.portal-report-kpi{background:color-mix(in srgb,var(--surface2) 55%,var(--surface));border:1px solid var(--border);border-radius:18px;padding:13px 14px;min-width:0}
+.portal-report-kpi small{display:block;text-transform:uppercase;letter-spacing:.07em;font-weight:800;font-size:10.5px;color:var(--dim);overflow-wrap:anywhere}
+.portal-report-kpi strong{display:block;font-size:23px;font-weight:800;margin:3px 0 1px;overflow-wrap:anywhere}
+.portal-report-kpi span{display:block;font-size:11.5px;color:var(--dim);line-height:1.4}
+.portal-report-subtitle{margin:2px 0 0;font-size:15px}
+.portal-report-bars{height:170px;padding-top:8px}
+.portal-report-bars .metric-bar .col{flex:none;max-height:calc(100% - 36px)}
+.portal-report-posts{display:grid;gap:10px}
+.portal-report-post{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--border);border-radius:18px;padding:12px;min-width:0;background:color-mix(in srgb,var(--surface2) 35%,var(--surface))}
+.portal-report-rank{width:26px;height:26px;border-radius:50%;color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center;flex:none;margin-top:4px}
+.portal-report-post img{width:56px;height:56px;border-radius:12px;object-fit:cover;flex:none}
+.portal-report-thumb-empty{width:56px;height:56px;border-radius:12px;background:var(--surface2);color:var(--dim);display:grid;place-items:center;flex:none}
+.portal-report-post strong{display:block;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.portal-report-post small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+.portal-report-post-metrics{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:9px;font-size:12px;color:var(--dim)}
+.portal-report-post-metrics b{color:var(--text);font-weight:800}
+@media(min-width:700px){.portal-report-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){
+  .portal-report-post{flex-wrap:wrap}
+  .portal-report-post .button{margin-left:auto}
+  .portal-report-post-metrics{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px}
+  .portal-report-kpis.stories .portal-report-kpi{padding:11px 10px}
+  .portal-report-kpis.stories .portal-report-kpi small{font-size:9.5px;letter-spacing:.04em}
+  .portal-report-bars{gap:5px}
+  .portal-report-bars .metric-bar .lab{font-size:9.5px}
+  .portal-report-bars .metric-bar .val{font-size:9px}
+}
 
 /* ---------- landing / login ---------- */
 .hero{min-height:100svh;background:var(--bg);padding:20px 16px 48px}

@@ -27,7 +27,7 @@ export interface PortalView {
   aprovar: boolean; calendario: boolean; relatorios: boolean; pdf: boolean;
   /** Roteiro Associado nos cards de Stories/vídeo do portal. */
   roteiro: boolean;
-  /** Dia de Captação: próxima captação + item no Calendário Aprovado. */
+  /** Dia de Captação: próxima captação + item em Aprovações do Mês. */
   captacao: boolean;
   /** Comentário da agência escrito no post, no card do portal. */
   comentario: boolean;
@@ -85,7 +85,17 @@ export interface PortalCapture {
   startTime?: string | null; endTime?: string | null;
   location?: string | null; agenda?: string | null;
 }
-export interface ApprovalBundle { client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; logoBg?: string | null; portalLogoUrl?: string | null; portalView?: PortalView }; pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[]; scripts?: PortalScript[]; captures?: PortalCapture[] }
+export interface ApprovalBundle {
+  client: Pick<Client, 'id' | 'name' | 'handle' | 'niche' | 'color'> & { logoUrl?: string | null; logoBg?: string | null; portalLogoUrl?: string | null; portalView?: PortalView };
+  pending: Post[]; approved: Post[]; metrics: Metric[]; comments: ApprovalComment[];
+  scripts?: PortalScript[]; captures?: PortalCapture[];
+  /** Geração do link: critério dos Relatórios (7 dias) e de Aprovações
+   *  do Mês (mês vigente da geração). Ausente = banco sem o SQL novo. */
+  linkCreatedAt?: string | null;
+  /** Relatório por rede dos últimos 7 dias até a geração do link.
+   *  Ausente = banco sem o SQL novo (portal degrada com aviso). */
+  report?: import('@/lib/portalReport').PortalReportData | null;
+}
 export const AUTOMATION_TRIGGERS = [
   { value: 'post_created', label: 'Um post for criado' },
   { value: 'post_status_changed', label: 'Um post mudar de etapa' },

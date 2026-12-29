@@ -15,6 +15,10 @@ import { visibleClientComment } from '@/lib/clientComment';
 import { commentPins, stripPinMarker, type AdjustmentPin } from '@/lib/pins';
 import { captureDateLabel, captureTimeLabel, todayKey } from '@/lib/captures';
 import { cleanApprovalToken } from '@/lib/approvalToken';
+import {
+  computePortalReport, inLinkMonth, linkMonthKey, monthLabel,
+  type PortalNetworkReport,
+} from '@/lib/portalReport';
 
 type DraftPin = AdjustmentPin & { id: string };
 
@@ -55,6 +59,138 @@ function AnimatedNumber({ value }: { value: number }) {
 const STATUS_COLOR: Record<string, string> = {
   'Aguardando Aprovação': '#db2777', Aprovado: '#16a34a', Agendado: '#2563eb', Publicado: '#0d9488',
 };
+const fmt = (v: number | null) => (v === null ? '—' : num(v));
+const fmtRate = (v: number | null) => (v === null ? '—'
+  : `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
+const fmtDelta = (v: number | null) => (v === null ? 'sem base de comparação'
+  : `${v >= 0 ? '+' : ''}${num(v)} no período`);
+
+/** Seção de uma rede (ou do total rotulado) nos Relatórios do portal. */
+function NetworkReportSection({ data, color }: { data: PortalNetworkReport; color: string }) {
+  const maxReach = Math.max(1, ...data.daily.map((d) => d.reach ?? 0));
+  const kpis: Array<[string, string, string]> = [
+    ['Alcance', fmt(data.reach), 'pessoas alcançadas'],
+    ['Visualizações', fmt(data.views), 'no período'],
+    ['Interações', fmt(data.engagement), 'engajamento total'],
+    ['Seguidores', fmt(data.followers), fmtDelta(data.followersDelta)],
+    ['Publicações', fmt(data.postsCount), 'no período'],
+    ['Taxa de engajamento', fmtRate(data.engagementRate), 'interações ÷ alcance'],
+  ];
+  return (
+    <section className="card reveal portal-report-net" aria-label={`Relatório ${data.label}`}>
+      <div className="portal-report-net-head">
+        <span className="portal-report-net-icon" style={{ background: color }}>
+          <Icon name={data.network === 'total' ? 'chart'
+            : networkIcon(data.network === 'instagram' ? 'Instagram' : 'Facebook')} size={20} />
+        </span>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <h2>{data.label}</h2>
+          <p>{data.accounts.map((a) => a.handle || a.name).join(' · ')}</p>
+        </div>
+      </div>
+      {!data.hasData ? (
+        <p className="muted" style={{ margin: 0, lineHeight: 1.6 }}>
+          Sem números sincronizados desta rede no período ainda — assim que a
+          equipe sincronizar, eles aparecem aqui.
+        </p>
+      ) : (<>
+        <div className="portal-report-kpis">
+          {kpis.map(([label, value, hint]) => (
+            <div key={label} className="portal-report-kpi">
+              <small>{label}</small>
+              <strong>{value}</strong>
+              <span>{hint}</span>
+            </div>
+          ))}
+        </div>
+        <h3 className="portal-report-subtitle">Alcance dia a dia</h3>
+        <div className="metric-bars portal-report-bars">
+          {data.daily.map((day) => (
+            <div key={day.date} className="metric-bar"
+              title={`${day.date.split('-').reverse().join('/')}: ${day.reach === null ? 'sem leitura' : `${num(day.reach)} de alcance`}`}>
+              <span className="val">{day.reach === null ? '—' : num(day.reach)}</span>
+              <span className="col" style={{
+                height: `${day.reach === null ? 2 : Math.max(3, (day.reach / maxReach) * 100)}%`,
+                background: day.reach === null ? 'var(--border)' : color,
+              }} />
+              <span className="lab">
+                {new Intl.DateTimeFormat('pt-BR', { weekday: 'short' })
+                  .format(new Date(`${day.date}T12:00:00Z`)).replace('.', '')}
+                {' '}{day.date.slice(8, 10)}/{day.date.slice(5, 7)}
+              </span>
+            </div>
+          ))}
+        </div>
+        {data.topPosts.length ? (<>
+          <h3 className="portal-report-subtitle">Publicações em destaque no período</h3>
+          <div className="portal-report-posts">
+            {data.topPosts.map((post, i) => (
+              <article key={post.id} className="portal-report-post">
+                <span className="portal-report-rank" style={{ background: color }}>{i + 1}</span>
+                {post.thumbnailUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={post.thumbnailUrl} alt="" loading="lazy" />
+                ) : <span className="portal-report-thumb-empty"><Icon name="image" size={18} /></span>}
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <strong className="clamp2">{post.caption || 'Publicação sem legenda'}</strong>
+                  <small>
+                    {post.network === 'instagram' ? 'Instagram' : 'Facebook'}
+                    {post.publishedAt ? ` · ${formatDateFull(post.publishedAt)}` : ''}
+                  </small>
+                  <div className="portal-report-post-metrics">
+                    <span>Alcance <b>{fmt(post.reach)}</b></span>
+                    <span>Visualizações <b>{fmt(post.views)}</b></span>
+                    <span>Curtidas <b>{fmt(post.likes)}</b></span>
+                    <span>Comentários <b>{fmt(post.comments)}</b></span>
+                    <span>Compart. <b>{fmt(post.shares)}</b></span>
+                    <span>Salvamentos <b>{fmt(post.saved)}</b></span>
+                    <span>Interações <b>{fmt(post.interactions)}</b></span>
+                    <span>Taxa <b>{fmtRate(post.engagementRate)}</b></span>
+                  </div>
+                </div>
+                {post.permalink ? (
+                  <a className="button ghost small" href={post.permalink}
+                    target="_blank" rel="noreferrer">Abrir</a>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </>) : null}
+        {data.stories.length ? (<>
+          <h3 className="portal-report-subtitle">
+            Stories no período · {data.stories.length} {data.stories.length === 1 ? 'Story' : 'Stories'}
+          </h3>
+          <div className="portal-report-kpis stories">
+            <div className="portal-report-kpi"><small>Alcance</small><strong>{fmt(data.storiesReach)}</strong><span>nos Stories</span></div>
+            <div className="portal-report-kpi"><small>Visualizações</small><strong>{fmt(data.storiesViews)}</strong><span>nos Stories</span></div>
+            <div className="portal-report-kpi"><small>Respostas</small><strong>{fmt(data.storiesReplies)}</strong><span>nos Stories</span></div>
+          </div>
+          <div className="portal-report-posts">
+            {data.stories.slice(0, 5).map((story) => (
+              <article key={story.id} className="portal-report-post">
+                {story.thumbnailUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={story.thumbnailUrl} alt="" loading="lazy" />
+                ) : <span className="portal-report-thumb-empty"><Icon name="smartphone" size={18} /></span>}
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <strong>Story{story.publishedAt ? ` · ${formatDateFull(story.publishedAt)}` : ''}</strong>
+                  <div className="portal-report-post-metrics">
+                    <span>Alcance <b>{fmt(story.reach)}</b></span>
+                    <span>Visualizações <b>{fmt(story.views)}</b></span>
+                    <span>Respostas <b>{fmt(story.replies)}</b></span>
+                    <span>Avançou <b>{fmt(story.tapsForward)}</b></span>
+                    <span>Voltou <b>{fmt(story.tapsBack)}</b></span>
+                    <span>Saídas <b>{fmt(story.exits)}</b></span>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>) : null}
+      </>)}
+    </section>
+  );
+}
 
 export default function ApprovalPage() {
   const params = useParams<{ token: string }>();
@@ -251,32 +387,30 @@ export default function ApprovalPage() {
     </div></main>
   );
 
-  const { client, pending, approved, metrics } = bundle;
+  const { client, pending, approved } = bundle;
   const portalView = resolvePortalView(client.portalView);
   const visibleTabs: Tab[] = (['aprovar', 'calendario', 'relatorios'] as Tab[])
     .filter((t) => portalView[t]);
   const activeTab: Tab = visibleTabs.includes(tab) ? tab : visibleTabs[0];
   const bundleComments = bundle.comments ?? [];
-  /* Dia de Captação: só futuras/agendadas (o servidor já filtra; aqui é
-     cinto e suspensório) e só se a Visualização do Cliente permitir. */
-  const captures = portalView.captacao
+  /* Critério do link (Gabriel, 29/12): Relatórios = últimos 7 dias até
+     a geração DESTE link; Aprovações do Mês = mês vigente da geração.
+     Link antigo usa a data dele. Sem linkCreatedAt (banco sem o SQL
+     novo), degrada pro mês atual com aviso nos Relatórios. */
+  const linkMonth = bundle.linkCreatedAt
+    ? linkMonthKey(bundle.linkCreatedAt) : todayKey().slice(0, 7);
+  const monthApproved = approved.filter((p) => inLinkMonth(p.scheduled_at, linkMonth));
+  /* Dia de Captação: banner = próxima futura; Aprovações do Mês =
+     captações daquele mês. Só se a Visualização do Cliente permitir. */
+  const allCaptures = portalView.captacao
     ? [...(bundle.captures ?? [])]
-      .filter((c) => c.date >= todayKey())
       .sort((a, b) => `${a.date}T${a.startTime || '99:99'}`
         .localeCompare(`${b.date}T${b.startTime || '99:99'}`))
     : [];
+  const captures = allCaptures.filter((c) => c.date >= todayKey());
+  const monthCaptures = allCaptures.filter((c) => c.date.slice(0, 7) === linkMonth);
   const nextCapture = captures[0];
-  const latest = metrics[0];
-  const previous = metrics[1];
-  const metricRows: Array<[string, number, number | undefined, string]> = latest ? [
-    ['Alcance', latest.reach, previous?.reach, 'var(--blue)'],
-    ['Engajamento', latest.engagement, previous?.engagement, 'var(--pink)'],
-    ['Seguidores', latest.followers, previous?.followers, 'var(--accent2)'],
-    ['Cliques', latest.clicks, previous?.clicks, 'var(--amber)'],
-    ['Leads', latest.leads, previous?.leads, 'var(--green)'],
-  ] : [];
-  const reachRows = [...metrics].reverse().slice(-8);
-  const maxReach = Math.max(1, ...reachRows.map((m) => m.reach));
+  const report = bundle.report ? computePortalReport(bundle.report) : null;
 
   return (
     <main className="portal"
@@ -321,7 +455,7 @@ export default function ApprovalPage() {
           ) : null}
           {portalView.calendario ? (
             <button className={activeTab === 'calendario' ? 'active' : ''} onClick={() => setTab('calendario')}>
-              Calendário Aprovado
+              Aprovações do Mês
             </button>
           ) : null}
           {portalView.relatorios ? (
@@ -362,7 +496,7 @@ export default function ApprovalPage() {
               {nextCapture.agenda ? <p>{nextCapture.agenda}</p> : null}
               {captures.length > 1 ? (
                 <p className="muted small" style={{ marginTop: 4 }}>
-                  + {captures.length - 1} captação(ões) agendada(s) — veja no Calendário Aprovado.
+                  + {captures.length - 1} captação(ões) agendada(s) — veja em Aprovações do Mês.
                 </p>
               ) : null}
             </div>
@@ -825,26 +959,33 @@ export default function ApprovalPage() {
             | { kind: 'post'; key: string; sort: string; tie: string; post: (typeof approved)[number] }
             | { kind: 'capture'; key: string; sort: string; tie: string; capture: (typeof captures)[number] };
           const items: CalItem[] = [
-            ...approved.map((post): CalItem => ({
+            ...monthApproved.map((post): CalItem => ({
               kind: 'post', key: `post-${post.id}`,
               sort: post.scheduled_at ?? '9999',
               // Empate de data: primeiro salve primeiro; id fecha a estabilidade.
               tie: `${post.created_at ?? ''}|${post.id}`, post,
             })),
-            ...captures.map((capture): CalItem => ({
+            ...monthCaptures.map((capture): CalItem => ({
               kind: 'capture', key: `capture-${capture.id}`,
               sort: `${capture.date}T${capture.startTime || '12:00'}:00`,
               tie: capture.id, capture,
             })),
           ].sort((a, b) => a.sort.localeCompare(b.sort) || a.tie.localeCompare(b.tie));
-          if (items.length === 0) return (
-            <div className="empty reveal">
-              <span className="big"><Icon name="calendar" size={36} /></span>
-              <h2>Nenhum post aprovado ainda</h2>
-              <p>Assim que você aprovar um conteúdo, ele aparece aqui no calendário.</p>
+          const monthHead = (
+            <div className="portal-section-head reveal">
+              <h2>Aprovações de {monthLabel(linkMonth)}</h2>
+              <p>Conteúdos aprovados, agendados e publicados do mês em que este link foi gerado.</p>
             </div>
           );
-          return items.map((item) => {
+          if (items.length === 0) return (<>
+            {monthHead}
+            <div className="empty reveal">
+              <span className="big"><Icon name="calendar" size={36} /></span>
+              <h2>Nenhum conteúdo aprovado neste mês ainda</h2>
+              <p>Assim que você aprovar um conteúdo de {monthLabel(linkMonth).toLowerCase()}, ele aparece aqui.</p>
+            </div>
+          </>);
+          return <>{monthHead}{items.map((item) => {
             if (item.kind === 'capture') {
               const capture = item.capture;
               const d = new Date(`${capture.date}T12:00:00`);
@@ -900,56 +1041,43 @@ export default function ApprovalPage() {
                 </span>
               </article>
             );
-          });
+          })}</>;
         })()}
 
         {activeTab === 'relatorios' && (
-          latest ? (<>
-            <div className="portal-kpis">
-              {metricRows.map(([label, value, prev, color]) => {
-                const delta = prev !== undefined && prev > 0 ? Math.round(((value - prev) / prev) * 100) : null;
-                return (
-                  <div key={label} className="portal-kpi reveal">
-                    <small>{label}</small>
-                    <strong style={{ color }}><AnimatedNumber value={value} /></strong>
-                    {delta !== null
-                      ? <span className={`delta ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% vs. mês anterior</span>
-                      : <span className="muted small">mês mais recente</span>}
-                  </div>
-                );
-              })}
+          report ? (<>
+            <div className="portal-section-head reveal">
+              <h2>Relatório dos últimos 7 dias</h2>
+              <p>{report.periodLabel}. Cada rede separada — o total, quando aparece, diz de quais redes ele soma.</p>
             </div>
-            <article className="card reveal">
-              <h2>Alcance mês a mês</h2>
-              <div className="metric-bars">
-                {reachRows.map((m) => (
-                  <div key={m.month} className="metric-bar">
-                    <span className="val">{num(m.reach)}</span>
-                    <span className="col" style={{
-                      height: `${Math.max(3, (m.reach / maxReach) * 100)}%`, background: client.color,
-                    }} />
-                    <span className="lab">
-                      {new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(new Date(`${m.month}T12:00:00`)).replace('.', '')}
-                    </span>
-                  </div>
-                ))}
+            {report.networks.length === 0 ? (
+              <div className="empty reveal">
+                <span className="big"><Icon name="chart" size={36} /></span>
+                <h2>Relatório em preparação</h2>
+                <p>Assim que as contas forem conectadas e sincronizadas pela equipe, os números dos últimos 7 dias aparecem aqui, rede por rede.</p>
               </div>
-            </article>
-            <article className="card reveal">
-              <h2 style={{ marginBottom: 10 }}>Resumo do período</h2>
-              <p style={{ margin: 0, lineHeight: 1.7, fontSize: 14 }}>
-                Em <strong>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${latest.month}T12:00:00`))}</strong>,
-                alcançamos <strong>{num(latest.reach)}</strong> pessoas, geramos{' '}
-                <strong>{num(latest.engagement)}</strong> interações e{' '}
-                <strong>{num(latest.leads)}</strong> leads, com base de{' '}
-                <strong>{num(latest.followers)}</strong> seguidores.
-              </p>
-            </article>
+            ) : report.networks.map((net) => (
+              <NetworkReportSection key={net.network} data={net} color={client.color} />
+            ))}
+            {report.total ? (
+              <NetworkReportSection data={report.total} color={client.color} />
+            ) : null}
+            {report.manual ? (
+              <article className="card reveal">
+                <h2 style={{ marginBottom: 8 }}>Cliques e leads (lançamento da equipe)</h2>
+                <p style={{ margin: 0, lineHeight: 1.7, fontSize: 14 }}>
+                  {report.manual.clicks > 0 ? <><strong>{num(report.manual.clicks)}</strong> cliques</> : null}
+                  {report.manual.clicks > 0 && report.manual.leads > 0 ? ' · ' : null}
+                  {report.manual.leads > 0 ? <><strong>{num(report.manual.leads)}</strong> leads</> : null}
+                  {' '}registrados em {monthLabel(report.manual.month.slice(0, 7)).toLowerCase()}.
+                </p>
+              </article>
+            ) : null}
           </>) : (
             <div className="empty reveal">
               <span className="big"><Icon name="chart" size={36} /></span>
               <h2>Relatório em preparação</h2>
-              <p>As métricas do mês aparecem aqui quando forem publicadas pela equipe.</p>
+              <p>Os números dos últimos 7 dias, separados por rede, aparecem aqui assim que a equipe concluir a atualização do portal. Peça um link novo em instantes.</p>
             </div>
           )
         )}

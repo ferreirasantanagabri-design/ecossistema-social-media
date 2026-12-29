@@ -227,7 +227,7 @@
 > nada quebra — só o roteiro não aparece no card do cliente.
 >
 > **Visualização do Cliente (16/12/2026):** em Configurações, por cliente,
-> checks do que consta no portal dele — Para Aprovar, Calendário Aprovado,
+> checks do que consta no portal dele — Para Aprovar, Aprovações do Mês,
 > Relatórios e botão Imprimir/PDF (pelo menos uma aba sempre visível).
 > Para ativar em banco já existente, rode **uma vez**
 > `supabase/visualizacao-cliente-2026-12-16.sql` no SQL Editor do Supabase
@@ -485,7 +485,7 @@ WhatsApp. Gerar um link novo revoga automaticamente o anterior daquele cliente.
 2. Cadastre um cliente de teste e um post **Aguardando Aprovação**.
 3. Clique em **Gerar Link de Aprovação (WhatsApp)** e cole o link numa
    **aba anônima** ou no celular, sem estar logado.
-4. Confira as 3 abas: **Para Aprovar**, **Calendário Aprovado** e
+4. Confira as 3 abas: **Para Aprovar**, **Aprovações do Mês** e
    **Relatórios**.
 5. Aprove um post pelo celular e volte ao gestor: o status deve estar
    **Aprovado**.
@@ -1014,7 +1014,7 @@ Stories: tela 9:19,5 com faixas pretas em cima/embaixo — progresso/avatar (log
   Sem tabela nova: linha em `assets` kind 'Captação' com JSON tipado
   (`src/lib/captures.ts`, mesmo padrão dos Roteiros) — o gestor
   funciona sem SQL. Portal: card "📸 Próxima captação" (data/hora/
-  local/pauta) e item no Calendário Aprovado em ordem de data, só
+  local/pauta) e item no Aprovações do Mês em ordem de data, só
   captações futuras/agendadas, com check próprio "Dia de Captação" em
   Configurações → Visualização do Cliente (desligado, nem viaja no
   bundle; observações internas e status nunca viajam). O lado do

@@ -136,7 +136,7 @@ export async function getApprovalBundle(token: string): Promise<ApprovalBundle> 
       // tudo visível, exatamente como hoje.
       portalView: resolvePortalView(client.portalView),
     },
-    // Para Aprovar / Calendário Aprovado: data de publicação e, no empate,
+    // Para Aprovar / Aprovações do Mês: data de publicação e, no empate,
     // ordem do primeiro salve — editar nunca reordena pro cliente.
     pending: sortPosts(Array.isArray(raw.pending) ? raw.pending : []),
     approved: sortPosts(Array.isArray(raw.approved) ? raw.approved : []),
@@ -146,6 +146,13 @@ export async function getApprovalBundle(token: string): Promise<ApprovalBundle> 
     // Banco sem o SQL cumulativo: captures ausente = portal sem captação,
     // sem quebrar nada (o gestor já agenda; o cliente vê após o SQL).
     captures: Array.isArray(raw.captures) ? raw.captures : [],
+    // Relatórios 7 dias / Aprovações do Mês (29/12): banco sem o SQL
+    // novo não manda linkCreatedAt/report — o portal degrada com aviso
+    // claro em vez de mostrar número sem critério.
+    linkCreatedAt: typeof raw.linkCreatedAt === 'string' && raw.linkCreatedAt
+      ? raw.linkCreatedAt : null,
+    report: raw.report && typeof raw.report === 'object'
+      && Array.isArray(raw.report.accounts) ? raw.report : null,
   };
 }
 export async function approvePostByToken(
