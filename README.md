@@ -1251,3 +1251,12 @@ player e recusando `blueprints` com mais de 512 caracteres (agora
 repassa todos os parâmetros re-encodados, `extension` validado) e
 teto de 2 MB na resposta de recursos (agora 10 MB). Testes em
 `src/lib/canvaEmbed.test.mjs`.
+
+Posts em destaque compacto (29/12/2026): número ao lado do título,
+imagem maior embaixo do número na proporção do formato (4:5 feed,
+9:16 vídeo, contain sem cortar) no gestor e no portal Relatórios.
+Botão "Abrir" saiu do card: hover (desktop) ou pressionar (mobile)
+sobre a imagem deixa ela inteira na cor do sistema com "Abrir"
+sobreposto; clicar abre a publicação. Ícone de Alcance virou
+barrinhas de gráfico (KPI e grade do gestor; portal/PDF não usam
+ícone nessa grade).

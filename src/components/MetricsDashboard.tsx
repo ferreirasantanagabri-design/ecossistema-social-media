@@ -303,7 +303,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
         ? `${data.followers.deltaAbs >= 0 ? '+' : '−'}${num(Math.abs(data.followers.deltaAbs))} no período (líquido)`
         : 'variação com 2+ dias de leitura',
     },
-    { label: 'Alcance', icon: 'eye', kpi: data.reach, format: num, hint: 'contas alcançadas no período' },
+    { label: 'Alcance', icon: 'chart', kpi: data.reach, format: num, hint: 'contas alcançadas no período' },
     { label: 'Visualizações', icon: 'play', kpi: data.views, format: num, hint: 'exibições no período' },
     { label: 'Engajamento', icon: 'heart', kpi: data.engagement, format: num, hint: 'interações no período' },
     { label: 'Posts no período', icon: 'image', kpi: data.postsInPeriod, format: num, hint: 'publicações no recorte' },
@@ -665,35 +665,56 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
               {data.ranking.map((post, index) => {
                 const conn = connById.get(post.connection_id);
                 const maxScore = Math.max(1, ...data.ranking.map((p) => p.score ?? 0));
+                const tall = post.media_type === 'VIDEO';
+                const thumb = post.thumbnail_url
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={post.thumbnail_url} alt="" className="md-rank-thumb" />
+                  : (
+                    <span className="md-rank-thumb placeholder">
+                      <Icon name="image" size={24} />
+                    </span>
+                  );
                 return (
                   <li key={post.id} className="md-rank-item">
-                    <span className={`md-rank-pos${index < 3 ? ' top' : ''}`}>{index + 1}</span>
-                    {post.thumbnail_url
-                      // eslint-disable-next-line @next/next/no-img-element
-                      ? <img src={post.thumbnail_url} alt="" className="md-rank-thumb" />
-                      : (
-                        <span className="md-rank-thumb placeholder">
-                          <Icon name="image" size={20} />
-                        </span>
+                    {/* Gabriel, 2026-12-29: número sobe pra junto do título,
+                        imagem maior embaixo do número, na proporção do
+                        formato; "Abrir" sai do card e aparece sobre a
+                        imagem (hover desktop / pressionar mobile), ela
+                        inteira na cor do sistema. Clicar abre. */}
+                    <div className="md-rank-head">
+                      <span className={`md-rank-pos${index < 3 ? ' top' : ''}`}>{index + 1}</span>
+                      <div className="md-rank-titlewrap">
+                        <div className="md-rank-caption">
+                          {post.caption?.split('\n')[0] || post.media_type || 'Post'}
+                        </div>
+                        <div className="hint" style={{ fontSize: 12.5 }}>
+                          {conn
+                            ? `${conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook'} · ${conn.asset_handle ?? conn.asset_name} · `
+                            : ''}
+                          {post.published_at
+                            ? new Date(post.published_at).toLocaleDateString('pt-BR')
+                            : ''}
+                        </div>
+                        <div className="md-rank-bar">
+                          <span style={{ width: `${((post.score ?? 0) / maxScore) * 100}%` }} />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="md-rank-body">
+                      {post.permalink ? (
+                        <a className={`md-rank-thumb-link${tall ? ' tall' : ''}`}
+                          href={post.permalink} target="_blank" rel="noreferrer"
+                          aria-label="Abrir publicação">
+                          {thumb}
+                          <span className="md-rank-open">Abrir</span>
+                        </a>
+                      ) : (
+                        <span className={`md-rank-thumb-link${tall ? ' tall' : ''}`}>{thumb}</span>
                       )}
                     <div className="md-rank-main">
-                      <div className="md-rank-caption">
-                        {post.caption?.split('\n')[0] || post.media_type || 'Post'}
-                      </div>
-                      <div className="hint" style={{ fontSize: 12.5 }}>
-                        {conn
-                          ? `${conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook'} · ${conn.asset_handle ?? conn.asset_name} · `
-                          : ''}
-                        {post.published_at
-                          ? new Date(post.published_at).toLocaleDateString('pt-BR')
-                          : ''}
-                      </div>
-                      <div className="md-rank-bar">
-                        <span style={{ width: `${((post.score ?? 0) / maxScore) * 100}%` }} />
-                      </div>
                       <div className="md-post-grid">
                         {([
-                          ['Alcance', 'eye', post.reach],
+                          ['Alcance', 'chart', post.reach],
                           ['Visualizações', 'play', post.views],
                           ['Curtidas', 'heart', post.likes],
                           ['Comentários', 'message', post.comments],
@@ -741,10 +762,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                         </div>
                       )}
                     </div>
-                    {post.permalink && (
-                      <a className="button ghost small" href={post.permalink}
-                        target="_blank" rel="noreferrer">Abrir</a>
-                    )}
+                    </div>
                   </li>
                 );
               })}

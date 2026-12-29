@@ -532,15 +532,35 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .portal-report-post strong{display:block;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
 .portal-report-post small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
 .portal-report-post-metrics{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:9px;font-size:12px;color:var(--dim)}
-.portal-report-post-metrics.wide{flex-basis:100%;order:4;margin-top:2px;padding-left:94px}
-.portal-report-post .button{order:3}
+/* Gabriel, 2026-12-29: mesmo card do gestor — número junto do título,
+   imagem maior embaixo dele na proporção do formato, "Abrir" sobre a
+   imagem no hover/pressionar, ela inteira na cor do sistema. */
+.portal-report-post.ranked{display:grid;gap:10px}
+.portal-report-post-head{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.portal-report-post-body{display:flex;gap:14px;align-items:flex-start;min-width:0}
+.portal-report-thumb-link{position:relative;flex:none;width:124px;aspect-ratio:4/5;
+  border-radius:16px;overflow:hidden;background:var(--surface2);display:block}
+.portal-report-thumb-link.tall{width:94px;aspect-ratio:9/16}
+.portal-report-thumb-link img{width:100%;height:100%;object-fit:contain;display:block}
+.portal-report-thumb-link .portal-report-thumb-empty{width:100%;height:100%;border-radius:0}
+.portal-report-open{position:absolute;inset:0;display:grid;place-items:center;
+  background:var(--accent);color:var(--on-accent);font-weight:800;font-size:15px;
+  opacity:0;transition:opacity .18s ease;pointer-events:none}
+@media(hover:hover){a.portal-report-thumb-link:hover .portal-report-open{opacity:1}}
+a.portal-report-thumb-link:active .portal-report-open,
+a.portal-report-thumb-link:focus-visible .portal-report-open{opacity:1}
+.portal-report-post-metrics.wide{flex:1;min-width:0;margin-top:2px}
 .portal-report-post-metrics b{color:var(--text);font-weight:800}
 @media(min-width:700px){.portal-report-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:480px){
   .portal-report-post{flex-wrap:wrap}
-  .portal-report-post .button{margin-left:auto}
-  .portal-report-post-metrics.wide{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;padding-left:0}
-  .portal-report-post-metrics.wide span{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);white-space:nowrap}
+  .portal-report-post-body{gap:10px}
+  .portal-report-thumb-link{width:100px;border-radius:14px}
+  .portal-report-thumb-link.tall{width:78px}
+  /* Ao lado da imagem maior, 1 coluna: rótulo+valor numa linha, sem
+     quebrar palavra nem número no meio. */
+  .portal-report-post-metrics.wide{display:grid;grid-template-columns:1fr;gap:0;margin-top:0}
+  .portal-report-post-metrics.wide span{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
   .portal-report-kpis.stories .portal-report-kpi{padding:11px 10px}
   .portal-report-kpis.stories .portal-report-kpi small{font-size:9.5px;letter-spacing:.04em}
   .portal-report-point-label{font-size:15px}
@@ -4700,16 +4720,31 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .md-accounts>.md-account:only-child{grid-column:1/-1}
   .md-stories>.md-story:only-child{grid-column:1/-1}}
 .md-rank-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.md-rank-item{display:flex;gap:12px;align-items:center;padding:10px;border-radius:16px;
+/* Gabriel, 2026-12-29: número junto do título, imagem maior embaixo do
+   número na proporção do formato (4:5 feed, 9:16 vídeo, contain sem
+   cortar), botão "Abrir" fora do card — aparece sobre a imagem no
+   hover (desktop) / pressionar (mobile), ela inteira na cor do sistema. */
+.md-rank-item{display:grid;gap:10px;padding:12px;border-radius:16px;
   min-width:0;transition:background .15s ease}
 .md-rank-item:hover{background:var(--surface2)}
+.md-rank-head{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.md-rank-titlewrap{flex:1;min-width:0;display:grid;gap:3px}
+.md-rank-body{display:flex;gap:14px;align-items:flex-start;min-width:0}
 .md-rank-pos{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
   background:var(--surface2);font-weight:800;font-size:13px;color:var(--dim)}
 .md-rank-pos.top{background:#11114e;color:#fff}
 [data-theme='dark'] .md-rank-pos.top{background:#6c5cff}
-.md-rank-thumb{flex:none;width:56px;height:56px;border-radius:14px;object-fit:cover}
-.md-rank-thumb.placeholder{display:grid;place-items:center;background:var(--surface2);
-  color:var(--dim)}
+.md-rank-thumb-link{position:relative;flex:none;width:132px;aspect-ratio:4/5;
+  border-radius:16px;overflow:hidden;background:var(--surface2);display:block}
+.md-rank-thumb-link.tall{width:98px;aspect-ratio:9/16}
+.md-rank-thumb{width:100%;height:100%;object-fit:contain;display:block}
+.md-rank-thumb.placeholder{display:grid;place-items:center;color:var(--dim)}
+.md-rank-open{position:absolute;inset:0;display:grid;place-items:center;
+  background:var(--accent);color:var(--on-accent);font-weight:800;font-size:15px;
+  opacity:0;transition:opacity .18s ease;pointer-events:none}
+@media(hover:hover){a.md-rank-thumb-link:hover .md-rank-open{opacity:1}}
+a.md-rank-thumb-link:active .md-rank-open,
+a.md-rank-thumb-link:focus-visible .md-rank-open{opacity:1}
 .md-rank-main{flex:1;min-width:0;display:grid;gap:3px}
 .md-rank-caption{font-weight:700;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap}
@@ -4729,10 +4764,14 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .md-post-stat strong{font-size:15px;font-weight:800;overflow-wrap:anywhere}
 .md-post-stat.total{border-color:transparent;background:linear-gradient(135deg,#6c5cff,#db2777);color:#fff}
 .md-post-stat.total small{color:rgba(255,255,255,.82)}
-@media(max-width:640px){.md-post-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.md-post-stat small{font-size:8.5px;letter-spacing:.02em}
-  .md-rank-item{align-items:flex-start;flex-wrap:wrap}
-  .md-rank-main{order:3;flex:1 1 100%}
-  .md-rank-item>.button{margin-left:auto}}
+@media(max-width:640px){.md-post-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  /* Ícone acima do rótulo: ao lado da imagem maior, rótulo longo
+     (COMPARTILHAMENTOS) não quebra no meio da palavra. */
+  .md-post-stat{padding:7px}
+  .md-post-stat small{flex-direction:column;gap:2px;font-size:7.4px;letter-spacing:-.02em;min-height:0}
+  .md-rank-body{gap:10px}
+  .md-rank-thumb-link{width:76px;border-radius:14px}
+  .md-rank-thumb-link.tall{width:66px}}
 @media(max-width:640px){
   .md-head{padding:14px}
   .md-head h2{font-size:17px}
@@ -4744,8 +4783,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .md-bar-value.peak{font-size:11.5px}
   .md-summary-item span{font-size:12.5px}
   .md-followers-single strong{font-size:34px}
-  .md-rank-item{padding:8px;gap:9px}
-  .md-rank-thumb{width:46px;height:46px}
+  .md-rank-item{padding:10px;gap:9px}
   .md-tooltip{min-width:118px}
 }
 
@@ -4839,3 +4877,9 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 }
 
 .mp-sync-state{font-size:12.5px}
+
+/* Contas conectadas: grupo por cliente na subseção dedicada
+   (Gabriel, 2026-12-29). */
+.cmc-group{margin-top:18px;padding:16px;border:1px solid var(--border);
+  border-radius:18px;background:var(--surface)}
+@media(max-width:640px){.cmc-group{padding:12px}}

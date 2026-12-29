@@ -254,19 +254,39 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
           <h3 className="portal-report-subtitle">Publicações em destaque no período</h3>
           <div className="portal-report-posts">
             {data.topPosts.map((post, i) => (
-              <article key={post.id} className="portal-report-post">
-                <span className="portal-report-rank" style={{ background: color }}>{i + 1}</span>
-                {post.thumbnailUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={post.thumbnailUrl} alt="" loading="lazy" />
-                ) : <span className="portal-report-thumb-empty"><Icon name="image" size={18} /></span>}
-                <div className="grow" style={{ minWidth: 0 }}>
-                  <strong className="clamp2">{post.displayTitle}</strong>
-                  <small>
-                    {post.network === 'instagram' ? 'Instagram' : 'Facebook'}
-                    {post.publishedAt ? ` · ${formatDateFull(post.publishedAt)}` : ''}
-                  </small>
+              <article key={post.id} className="portal-report-post ranked">
+                {/* Gabriel, 2026-12-29: número junto do título, imagem
+                    maior embaixo dele na proporção do formato, "Abrir"
+                    sobre a imagem no hover/pressionar, cor do sistema. */}
+                <div className="portal-report-post-head">
+                  <span className="portal-report-rank" style={{ background: color }}>{i + 1}</span>
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <strong className="clamp2">{post.displayTitle}</strong>
+                    <small>
+                      {post.network === 'instagram' ? 'Instagram' : 'Facebook'}
+                      {post.publishedAt ? ` · ${formatDateFull(post.publishedAt)}` : ''}
+                    </small>
+                  </div>
                 </div>
+                <div className="portal-report-post-body">
+                  {post.permalink ? (
+                    <a className={`portal-report-thumb-link${post.mediaType === 'VIDEO' ? ' tall' : ''}`}
+                      href={post.permalink} target="_blank" rel="noreferrer"
+                      aria-label="Abrir publicação">
+                      {post.thumbnailUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={post.thumbnailUrl} alt="" loading="lazy" />
+                      ) : <span className="portal-report-thumb-empty"><Icon name="image" size={22} /></span>}
+                      <span className="portal-report-open">Abrir</span>
+                    </a>
+                  ) : (
+                    <span className={`portal-report-thumb-link${post.mediaType === 'VIDEO' ? ' tall' : ''}`}>
+                      {post.thumbnailUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={post.thumbnailUrl} alt="" loading="lazy" />
+                      ) : <span className="portal-report-thumb-empty"><Icon name="image" size={22} /></span>}
+                    </span>
+                  )}
                 <div className="portal-report-post-metrics wide">
                     <span>Alcance <b>{fmt(post.reach)}</b></span>
                     <span>Visualizações <b>{fmt(post.views)}</b></span>
@@ -281,10 +301,7 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                     <span>Toques no link da bio <b>{fmt(post.bioLinkClicks)}</b></span>
                     <span>Reposts <b>{fmt(post.reposts)}</b></span>
                 </div>
-                {post.permalink ? (
-                  <a className="button ghost small" href={post.permalink}
-                    target="_blank" rel="noreferrer">Abrir</a>
-                ) : null}
+                </div>
               </article>
             ))}
           </div>
