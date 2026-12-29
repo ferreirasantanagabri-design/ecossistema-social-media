@@ -773,7 +773,6 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                     <span>{item}</span>
                     {needsReconnect && client && onReconnectClient && (
                       <button type="button" className="button small"
-                        style={{ marginLeft: 10 }}
                         onClick={() => onReconnectClient(client.id)}>
                         Reconectar {client.name}
                       </button>

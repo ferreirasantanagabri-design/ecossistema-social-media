@@ -780,10 +780,10 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   };
   const result = await syncInstagramAsset('ig-1', 'token', fetchFn, new Date('2026-12-28T18:00:00Z'));
   const post = result.posts.find((p) => p.externalId === 'post-1');
-  // Foto (IMAGE) não pede "views" — métrica inválida pro tipo derrubava
-  // a chamada inteira em algumas contas (West Garden, 2026-12-29).
+  // Foto (IMAGE): "views" vai isolada, numa chamada própria depois do
+  // conjunto principal — entregue, guarda e exibe (Big, 2026-12-29).
   assert.deepEqual(post.postInsights, {
-    reach: 1500, views: null, likes: 42, comments: 6, shares: 9, saved: 17, totalInteractions: 74,
+    reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, totalInteractions: 74,
   });
   assert.equal(post.likes, 42);
   assert.equal(post.shares, 9);
@@ -804,6 +804,7 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   });
   assert.equal(d.ranking[0].caption, 'Lançamento da semana');
   assert.equal(d.ranking[0].reach, 1500);
+  assert.equal(d.ranking[0].views, 2100);
   assert.equal(d.ranking[0].saved, 17);
   assert.equal(d.ranking[0].score, 74);
   assert.ok(Math.abs(d.ranking[0].engagementRate - (74 / 1500) * 100) < 0.001);
@@ -842,14 +843,49 @@ test('sync Página: alcance/visualizações por post; recusa não derruba', asyn
 
 
 /* ---- West Garden sem alcance por post (Gabriel, 2026-12-29) ---- */
-import { instagramPostInsightMetrics } from './metaMetrics.ts';
+import { friendlyMetaError, instagramPostInsightIsolatedMetrics, instagramPostInsightMetrics, MetaApiError } from './metaMetrics.ts';
 
-test('métricas por tipo de mídia: foto/carrossel sem views, Reels com views', () => {
+test('métricas por tipo de mídia: views isolada em foto/carrossel, no conjunto em Reels', () => {
   const names = (list) => list.map(([name]) => name);
   assert.ok(!names(instagramPostInsightMetrics('IMAGE', 'FEED')).includes('views'));
   assert.ok(!names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('views'));
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('IMAGE', 'FEED')), ['views']);
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('CAROUSEL_ALBUM', 'FEED')), ['views']);
   assert.ok(names(instagramPostInsightMetrics('VIDEO', 'REELS')).includes('views'));
+  assert.deepEqual(instagramPostInsightIsolatedMetrics('VIDEO', 'REELS'), []);
   assert.ok(names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('reach'));
+});
+
+test('views recusada isolada não derruba alcance/salvamentos e vira unavailable só de visualizações', async () => {
+  const fetchFn = westFetch(async (parsed) => {
+    const metrics = parsed.searchParams.get('metric').split(',');
+    if (metrics.length === 1 && metrics[0] === 'views') {
+      return { ok: false, status: 400, json: async () => ({ error: { message: '(#100) metric views is not supported', code: 100 } }) };
+    }
+    const values = { reach: 406, likes: 29, comments: 1, shares: 2, saved: 7, total_interactions: 32 };
+    return { ok: true, status: 200, json: async () => ({ data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) }) };
+  });
+  const result = await syncInstagramAsset('ig-west', 'token', fetchFn, new Date('2026-12-29T12:00:00Z'));
+  const post = result.posts.find((p) => p.externalId === 'west-1');
+  assert.equal(post.postInsights.reach, 406);
+  assert.equal(post.postInsights.saved, 7);
+  assert.equal(post.postInsights.views, null);
+  assert.ok(!result.unavailable.some((u) => u.startsWith('Insights por publicação')), JSON.stringify(result.unavailable));
+  const item = result.unavailable.find((u) => u.startsWith('Visualizações por publicação'));
+  assert.ok(item, JSON.stringify(result.unavailable));
+  assert.ok(item.includes('0 de 1 posts com visualizações'));
+  assert.ok(item.includes('metric=views'));
+});
+
+test('erro #10 pages_read_user_content resumido em português, sem URL', () => {
+  const err = new MetaApiError(
+    "(#10) This endpoint requires the 'pages_read_user_content' permission. Refer to https://developers.facebook.com/docs/apps/review/login-permissions#manage-pages for details.",
+    10, null, 400,
+  );
+  const msg = friendlyMetaError(err);
+  assert.ok(msg.includes('posts recentes da Página'));
+  assert.ok(msg.includes('não dos insights do Instagram'));
+  assert.ok(!msg.includes('http'));
 });
 
 test('recusa de permissão no alcance aparece em unavailable mesmo com curtidas', async () => {

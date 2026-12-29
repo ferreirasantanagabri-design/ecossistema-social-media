@@ -193,12 +193,18 @@ async function graphGet<T>(path: string, params: Record<string, string>, fetchFn
 /** Erro de permissão vira orientação honesta, sem culpar o usuário. */
 export function friendlyMetaError(err: unknown): string {
   if (err instanceof MetaApiError) {
-    if (err.code === 190) return 'A autorização da Meta expirou ou foi revogada. Reconecte a conta em Métricas → Conectar contas.';
-    if (err.code === 200 || err.code === 10 || /permission/i.test(err.message)) {
-      return `A Meta não liberou esta métrica com as permissões atuais (${err.message}). Confira as permissões do app e reconecte.`;
+    // Mensagem da Meta vem com URLs de documentação — nunca despejar
+    // na tela; o resumo em português é o que o gestor precisa.
+    const clean = err.message.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
+    if (err.code === 190) return 'A autorização da Meta expirou ou foi revogada. Reconecte a conta em Clientes → Cadastro → Contas conectadas.';
+    if (/pages_read_user_content/.test(err.message)) {
+      return 'A Meta não liberou a leitura dos posts recentes da Página com as permissões atuais (falta pages_read_user_content). Isso é da Página do Facebook, não dos insights do Instagram.';
     }
-    if (err.code === 100) return `A Meta recusou a métrica pedida (${err.message}). Ela pode não existir pra este tipo de conta.`;
-    return `A Meta respondeu com erro: ${err.message}`;
+    if (err.code === 200 || err.code === 10 || /permission/i.test(err.message)) {
+      return `A Meta não liberou esta métrica com as permissões atuais (${clean}). Confira as permissões do app e reconecte.`;
+    }
+    if (err.code === 100) return `A Meta recusou a métrica pedida (${clean}). Ela pode não existir pra este tipo de conta.`;
+    return `A Meta respondeu com erro: ${clean}`;
   }
   return 'Não consegui falar com a Meta agora. Tente sincronizar de novo em instantes.';
 }
@@ -871,9 +877,10 @@ export async function fetchPostInsights(
   token: string,
   fetchFn: FetchFn,
   tokenLabel = 'principal',
+  isolated: Array<[string, keyof PostInsights]> = [],
 ): Promise<{
   insights: PostInsights | null; error: unknown; coreError: unknown;
-  attempts: PostInsightsAttempt[];
+  isolatedError: unknown; attempts: PostInsightsAttempt[];
 }> {
   const insights: PostInsights = {
     reach: null, views: null, likes: null, comments: null,
@@ -883,6 +890,7 @@ export async function fetchPostInsights(
   const endpoint = `/${postId}/insights`;
   let lastError: unknown = null;
   let coreError: unknown = null;
+  let isolatedError: unknown = null;
   const coreFields: Array<keyof PostInsights> = ['reach', 'views'];
   const coreMissing = () => wanted.some(
     ([, field]) => coreFields.includes(field) && insights[field] === null,
@@ -925,22 +933,53 @@ export async function fetchPostInsights(
       }
     }
   }
+  // Métricas isoladas (ex.: views de foto/carrossel): uma chamada só
+  // pra ela, depois do conjunto principal já garantido. Se a Meta
+  // entregar, guarda; se recusar ou voltar vazio, o erro fica só
+  // nela — alcance/salvamentos nunca caem junto.
+  for (const [name, field] of isolated) {
+    if (insights[field] !== null) continue;
+    try {
+      const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
+        metric: name, access_token: token,
+      }, fetchFn);
+      insights[field] = readInsightValue(body, name);
+      attempts.push({
+        endpoint, metrics: [name], tokenLabel, ok: true,
+        delivered: insights[field] !== null ? [name] : [],
+        code: null, subcode: null, status: 200, message: null,
+      });
+      if (insights[field] === null && isolatedError === null) {
+        isolatedError = new MetaApiError(
+          `A Meta respondeu sem entregar ${name} (data vazio).`, null, null, 200,
+        );
+      }
+    } catch (e) {
+      if (isolatedError === null) isolatedError = e;
+      attempts.push(attemptFromError(endpoint, [name], tokenLabel, e));
+    }
+  }
   const any = Object.values(insights).some((v) => v !== null);
   const core = insights.reach !== null || insights.views !== null;
   return {
     insights: any ? insights : null,
     error: any ? null : lastError,
     coreError: core ? null : (coreError ?? lastError),
+    isolatedError: insights.views !== null ? null : isolatedError,
     attempts,
   };
 }
 
 /**
  * Métricas de insights por tipo de mídia do Instagram (Graph v25):
- * foto/carrossel não têm "views" — pedir derruba a chamada inteira
- * em algumas contas; vídeo/Reels têm. O resto vale pra todos.
- * media_product_type ausente não inventa vídeo: cai no conjunto sem
- * views (o fallback métrica a métrica cobre o resto).
+ * "views" é o nome vigente de visualizações em TODOS os formatos
+ * (foto, carrossel, Stories e Reels — "impressions"/"plays" foram
+ * aposentadas). Mesmo assim, pra foto/carrossel ela NÃO entra no
+ * conjunto principal: pedir junto já derrubou a chamada inteira em
+ * algumas contas (West Garden, 2026-12-29) e o Gabriel sentiu falta
+ * das visualizações na Big no mesmo dia. Ela vai isolada, numa
+ * chamada própria (instagramPostInsightIsolatedMetrics), depois do
+ * alcance garantido. Vídeo/Reels mantém views no conjunto.
  */
 export function instagramPostInsightMetrics(
   mediaType: string | null, mediaProductType?: string | null,
@@ -952,6 +991,14 @@ export function instagramPostInsightMetrics(
   ];
   const isVideo = mediaType === 'VIDEO' || mediaProductType === 'REELS';
   return isVideo ? [['reach', 'reach'], ['views', 'views'], ...base.slice(1)] : base;
+}
+
+/** Views isolada pra foto/carrossel: tenta sem derrubar o resto. */
+export function instagramPostInsightIsolatedMetrics(
+  mediaType: string | null, mediaProductType?: string | null,
+): Array<[string, keyof PostInsights]> {
+  const isVideo = mediaType === 'VIDEO' || mediaProductType === 'REELS';
+  return isVideo ? [] : [['views', 'views']];
 }
 
 function isPermissionError(err: unknown): boolean {
@@ -977,6 +1024,7 @@ async function attachPostInsights(
   fetchFn: FetchFn,
   unavailable: string[],
   altToken?: string | null,
+  isolatedFor?: (post: SyncedPost) => Array<[string, keyof PostInsights]>,
 ) {
   if (!posts.length) return;
   const applyInsights = (post: SyncedPost, insights: PostInsights) => {
@@ -1001,6 +1049,9 @@ async function attachPostInsights(
   let sampleAttempts: PostInsightsAttempt[] = [];
   let samplePost: SyncedPost | null = null;
   let lastCoreError: unknown = null;
+  let viewsSampleAttempts: PostInsightsAttempt[] = [];
+  let viewsSamplePost: SyncedPost | null = null;
+  let lastViewsError: unknown = null;
 
   const runBatch = async (
     targets: SyncedPost[], useToken: string, tokenLabel: string,
@@ -1009,7 +1060,10 @@ async function attachPostInsights(
     for (let start = 0; start < targets.length; start += concurrency) {
       const batch = targets.slice(start, start + concurrency);
       const settled = await Promise.allSettled(batch.map((post) =>
-        fetchPostInsights(post.externalId, wantedFor(post), useToken, fetchFn, tokenLabel)));
+        fetchPostInsights(
+          post.externalId, wantedFor(post), useToken, fetchFn, tokenLabel,
+          isolatedFor?.(post) ?? [],
+        )));
       settled.forEach((result, i) => {
         const post = batch[i];
         if (result.status !== 'fulfilled') {
@@ -1023,9 +1077,19 @@ async function attachPostInsights(
           }
           return;
         }
-        const { insights, coreError, attempts } = result.value;
+        const { insights, coreError, isolatedError, attempts } = result.value;
         if (coreError) lastCoreError = coreError;
         if (insights) applyInsights(post, insights);
+        if (post.postInsights?.views == null && isolatedError) {
+          lastViewsError = isolatedError;
+          if (!viewsSamplePost || viewsSamplePost === post) {
+            viewsSamplePost = post;
+            const viewsAttempts = attempts.filter((a) => a.metrics.includes('views'));
+            viewsSampleAttempts = tokenLabel === 'principal'
+              ? viewsAttempts
+              : [...viewsSampleAttempts, ...viewsAttempts];
+          }
+        }
         if (!hasCore(post) && (!samplePost || samplePost === post)) {
           samplePost = post;
           sampleAttempts = tokenLabel === 'principal'
@@ -1037,7 +1101,8 @@ async function attachPostInsights(
   };
 
   await runBatch(posts, token, 'principal');
-  const missing = posts.filter((post) => !hasCore(post));
+  const missing = posts.filter((post) =>
+    !hasCore(post) || post.postInsights?.views == null);
   if (missing.length && altToken && altToken !== token) {
     await runBatch(missing, altToken, 'alternativo (conta irmã)');
   }
@@ -1058,6 +1123,27 @@ async function attachPostInsights(
       `Insights por publicação: ${withCore} de ${posts.length} posts com alcance/visualizações`
       + ` na última sincronização.${hint} — detalhe: posts tentados ${posts.length},`
       + ` com alcance ${withCore}.${sample}`,
+    );
+  }
+  // Alcance veio, visualizações não: motivo só das visualizações,
+  // resumido, sem poluir nem confundir com o diagnóstico de alcance.
+  const withViews = posts.filter((post) => post.postInsights?.views != null).length;
+  if (withCore === posts.length && withViews < posts.length) {
+    const permission = lastViewsError !== null && isPermissionError(lastViewsError);
+    const hint = permission
+      ? ' Reconecte esta conta em Clientes → Cadastro → Contas conectadas pra renovar as permissões.'
+      : '';
+    const sampleRef = viewsSamplePost as SyncedPost | null;
+    const sample = sampleRef
+      ? ` Exemplo: post …${sampleRef.externalId.slice(-6)}`
+        + ` (${sampleRef.mediaType ?? 'tipo ?'}/${sampleRef.mediaProductType ?? 'produto ?'}): `
+        + viewsSampleAttempts.map(formatPostInsightsAttempt).join(' | ')
+      : '';
+    const reason = lastViewsError ? ` ${friendlyMetaError(lastViewsError)}` : '';
+    unavailable.push(
+      `Visualizações por publicação: a Meta não entregou nesta conta`
+      + ` — detalhe: ${withViews} de ${posts.length} posts com visualizações`
+      + ` na última sincronização.${reason}${hint}${sample}`,
     );
   }
 }
@@ -1133,6 +1219,7 @@ export async function syncInstagramAsset(
       posts,
       (post) => instagramPostInsightMetrics(post.mediaType, post.mediaProductType),
       token, fetchFn, unavailable, opts?.altToken,
+      (post) => instagramPostInsightIsolatedMetrics(post.mediaType, post.mediaProductType),
     );
   } catch (err) {
     unavailable.push(`${summarizeUnavailable('posts recentes:')} — detalhe: ${friendlyMetaError(err)}`);
