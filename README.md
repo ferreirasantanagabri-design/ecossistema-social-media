@@ -1331,3 +1331,18 @@ Gênero, Cidade), exibidos em barras % rotulados "importado do app",
 guardados no JSON do post e preservados nas sincronizações. Nada
 inventado nem estimado; se a Meta um dia entregar por mídia, o sync
 já tenta as variantes e entra sozinho.
+
+Audiência automática, sem manual (29/12/2026, métricas
+v2026-12-29.12): Gabriel rejeitou importar do app — o botão/formulário
+"Importar audiência do app" saiu da frente (dado já importado continua
+guardado e visível, preservado no sync). O sync amplia as tentativas
+automáticas na mídia: além de reached_audience_demographics em todos
+os timeframes, tenta engaged/follower/audience_demographics e
+breakdown age,gender na mídia, e split reach/views também com
+period=day; cada tentativa entra no diagnóstico com a resposta exata
+da Meta (sem token). Auditoria vigente: demografia e split são
+documentados de conta em Graph Facebook Login, Instagram Login e
+Unified Login/Business Suite — nenhuma rota oficial lista demografia
+por mídia. Modo Audiência fica automático com o máximo real de cada
+post + "Quem visualizou" da conta uma vez na subseção, sem enrolação
+na tela. Backfill: marcador v7 + audiência do post v3.

@@ -130,7 +130,7 @@ export function needsAutoSync(
     if (!markerItem) return true;
     try {
       const parsed = JSON.parse(markerItem.slice('__DAILY_EXTRA__'.length));
-      if ((parsed.v ?? 0) < 6 || !('audience' in parsed)) return true;
+      if ((parsed.v ?? 0) < 7 || !('audience' in parsed)) return true;
     } catch { return true; }
     if (conn.asset_type !== 'instagram') continue;
     const ownPosts = posts.filter((post) =>
@@ -143,7 +143,7 @@ export function needsAutoSync(
         const parsed = JSON.parse(post.caption.slice(idx + marker.length));
         return !('profileVisits' in parsed) || !('bioLinkClicks' in parsed)
           || !('reposts' in parsed) || !('audience' in parsed)
-          || (parsed.audience?.v ?? 0) < 2;
+          || (parsed.audience?.v ?? 0) < 3;
       } catch { return true; }
     });
     if (stalePost) return true;

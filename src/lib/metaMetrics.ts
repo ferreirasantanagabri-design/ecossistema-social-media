@@ -635,7 +635,7 @@ export interface DailyExtra {
   audience?: AudienceData | null;
 }
 export const DAILY_EXTRA_MARKER = '__DAILY_EXTRA__';
-export const DAILY_EXTRA_VERSION = 6;
+export const DAILY_EXTRA_VERSION = 7;
 export function encodeDailyExtra(unavailable: string[], extra: DailyExtra): string[] {
   const clean = unavailable.filter((i) => !i.startsWith(DAILY_EXTRA_MARKER));
   // Marcador SEMPRE gravado (com versão), mesmo se a Meta recusou os
@@ -1227,6 +1227,7 @@ export async function fetchPostInsights(
       for (const breakdown of breakdowns) {
         for (const extra of [
           { metric_type: 'total_value', period: 'lifetime' },
+          { metric_type: 'total_value', period: 'day' },
           { metric_type: 'total_value' },
           {},
         ] as Array<Record<string, string>>) {
@@ -1253,26 +1254,38 @@ export async function fetchPostInsights(
       return { followers: null, nonFollowers: null, unknown: null };
     };
     const demo = async (kind: keyof AudienceBreakdowns) => {
-      for (const extra of [
-        { timeframe: 'this_month' }, { timeframe: 'last_30_days' },
-        { timeframe: 'this_week' }, {},
-      ] as Array<Record<string, string>>) {
-        const params = {
-          period: 'lifetime', ...extra, breakdown: kind,
-          metric_type: 'total_value',
-        };
+      // Automático (Gabriel, 29/12 — nada de importar manual): além de
+      // reached_audience_demographics em todos os timeframes, tenta os
+      // outros nomes demográficos na mídia (engaged/follower/audience)
+      // e breakdown combinado idade+gênero quando o kind é age/gender.
+      // Cada tentativa entra no diagnóstico com a resposta exata.
+      const attemptsList: Array<{ metric: string; params: Record<string, string> }> = [
+        ...([{ timeframe: 'this_month' }, { timeframe: 'last_30_days' },
+          { timeframe: 'this_week' }, {}] as Array<Record<string, string>>).map((extra) => ({
+          metric: 'reached_audience_demographics',
+          params: { period: 'lifetime', ...extra, breakdown: kind, metric_type: 'total_value' },
+        })),
+        ...['engaged_audience_demographics', 'follower_demographics',
+          'audience_demographics'].map((metric) => ({
+          metric,
+          params: { period: 'lifetime', timeframe: 'this_month', breakdown: kind, metric_type: 'total_value' },
+        })),
+        ...(kind === 'age' || kind === 'gender' ? [{
+          metric: 'reached_audience_demographics',
+          params: { period: 'lifetime', timeframe: 'this_month', breakdown: 'age,gender', metric_type: 'total_value' },
+        }] : []),
+      ];
+      for (const { metric, params } of attemptsList) {
         try {
           const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
-            metric: 'reached_audience_demographics', ...params,
-            access_token: token,
+            metric, ...params, access_token: token,
           }, fetchFn);
-          const slices = parseAudienceBreakdown(
-            body, 'reached_audience_demographics', kind);
-          record(['reached_audience_demographics'], params, true,
-            slices.length ? [`reached_audience_demographics:${kind}`] : []);
+          const slices = parseAudienceBreakdown(body, metric, kind);
+          record([metric], params, true,
+            slices.length ? [`${metric}:${kind}`] : []);
           if (slices.length) return slices;
         } catch (e) {
-          record(['reached_audience_demographics'], params, false, [], e);
+          record([metric], params, false, [], e);
         }
       }
       return [] as AudienceSlice[];
@@ -1282,7 +1295,7 @@ export async function fetchPostInsights(
       demo('age'), demo('gender'), demo('city'), demo('country'),
     ]);
     insights.audience = {
-      v: 2,
+      v: 3,
       reachFollowers: reachSplit.followers,
       reachNonFollowers: reachSplit.nonFollowers,
       reachUnknown: reachSplit.unknown,
@@ -1462,7 +1475,7 @@ async function attachPostInsights(
           && (!audienceSamplePost || audienceSamplePost === post)) {
           audienceSamplePost = post;
           const audAttempts = attempts.filter((a) =>
-            a.metrics.includes('reached_audience_demographics')
+            a.metrics.some((m) => m.includes('demographics'))
             || (a.params ?? '').includes('follow'));
           audienceSampleAttempts = tokenLabel === 'principal'
             ? audAttempts : [...audienceSampleAttempts, ...audAttempts];

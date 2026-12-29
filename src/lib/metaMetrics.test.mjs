@@ -801,7 +801,7 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
     reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17,
     totalInteractions: 74, profileVisits: 88, follows: 4, bioLinkClicks: 12, reposts: 7,
     audience: {
-      v: 2,
+      v: 3,
       reachFollowers: 900, reachNonFollowers: 600, reachUnknown: null,
       viewsFollowers: 900, viewsNonFollowers: 600, viewsUnknown: null,
       age: [{ label: '25-34', value: 300 }],
@@ -1207,7 +1207,7 @@ test('extras da conta no marcador do snapshot, sem poluir unavailable', () => {
   // Marcador sempre gravado com versão: sync novo rodou mesmo com recusa.
   const empty = encodeDailyExtra(['x'], {});
   assert.equal(empty[0], 'x');
-  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":6\}$/);
+  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":7\}$/);
 });
 
 test('dashboard: KPIs de perfil da conta; sem conta, soma das publicações rotulada', () => {
@@ -1610,7 +1610,7 @@ test('audiência do post: variantes isoladas até entregar + diagnóstico sem to
   };
   const result = await syncInstagramAsset('ig-var', 'token-secreto', fetchFn, new Date('2026-12-29T17:00:00Z'));
   const post = result.posts[0];
-  assert.equal(post.postInsights.audience.v, 2);
+  assert.equal(post.postInsights.audience.v, 3);
   assert.equal(post.postInsights.audience.reachFollowers, 60);
   assert.equal(post.postInsights.audience.viewsNonFollowers, 40);
   assert.equal(post.postInsights.audience.age[0].label, '35-44');
@@ -1653,7 +1653,7 @@ test('audiência do post: recusa vira diagnóstico com tentativas, sem repetir c
   };
   const result = await syncInstagramAsset('ig-no', 'token', fetchFn, new Date('2026-12-29T17:00:00Z'));
   const aud = result.posts[0].postInsights.audience;
-  assert.equal(aud.v, 2);
+  assert.equal(aud.v, 3);
   assert.equal(aud.reachFollowers, null);
   assert.deepEqual(aud.age, []);
   const diag = result.unavailable.find((i) => i.startsWith('Audiência por publicação'));
@@ -1661,6 +1661,8 @@ test('audiência do post: recusa vira diagnóstico com tentativas, sem repetir c
   assert.ok(diag.includes('breakdown=follow_type'));
   assert.ok(diag.includes('reached_audience_demographics'));
   assert.ok(diag.includes('código 100'));
+  assert.ok(diag.includes('engaged_audience_demographics'));
+  assert.ok(diag.includes('period=day'));
 });
 
 
