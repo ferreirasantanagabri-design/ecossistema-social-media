@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  computePortalReport, inLinkMonth, linkMonthKey, linkReportPeriod,
+  average, computePortalReport, inLinkMonth, linkMonthKey, linkReportPeriod,
+  postDisplayTitle,
 } from './portalReport.ts';
 
 const snap = (date, reach, views, engagement, followers, postsCount = null) =>
@@ -103,4 +104,31 @@ test('uma rede só: sem total; métrica ausente fica null', () => {
   assert.equal(report.networks[0].topPosts[0].reach, null);
   assert.equal(report.networks[0].topPosts[0].interactions, 48);
   assert.equal(report.manual.clicks, 12);
+});
+
+test('título clean: título do sistema manda; sem ele, 1ª linha curta', () => {
+  assert.equal(postDisplayTitle({ title: 'Post de Natal', caption: 'legenda inteira aqui' }),
+    'Post de Natal');
+  assert.equal(postDisplayTitle({ title: null, caption: 'Primeira linha\nsegunda linha enorme' }),
+    'Primeira linha');
+  const long = postDisplayTitle({ caption: 'a'.repeat(40) + ' ' + 'b'.repeat(60) });
+  assert.ok(long.length <= 73 && long.endsWith('…'));
+  assert.equal(postDisplayTitle({ caption: null }), 'Publicação sem título');
+});
+
+test('média de alcance do período só com dias com leitura', () => {
+  assert.equal(average([200, 32, 43, null]), 275 / 3);
+  assert.equal(average([null, null]), null);
+  const report = computePortalReport({
+    linkCreatedAt: '2026-12-29T14:25:00-03:00',
+    periodStart: '2026-12-22', periodEnd: '2026-12-29', manual: null,
+    accounts: [{
+      id: 'ig', network: 'instagram', name: 'Big', handle: '@big',
+      snapshots: [snap('2026-12-28', 400, 600, 40, 2100), snap('2026-12-29', 200, 300, 20, 2161)],
+      posts: [post('p1', '2026-12-28T15:00:00-03:00', { reach: 406, totalInteractions: 32 },
+        { title: 'Olá Natalina!', caption: 'legenda longa do post de natal' })],
+    }],
+  });
+  assert.equal(report.networks[0].dailyReachAverage, 300);
+  assert.equal(report.networks[0].topPosts[0].displayTitle, 'Olá Natalina!');
 });

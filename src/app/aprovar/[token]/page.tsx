@@ -65,9 +65,132 @@ const fmtRate = (v: number | null) => (v === null ? '—'
 const fmtDelta = (v: number | null) => (v === null ? 'sem base de comparação'
   : `${v >= 0 ? '+' : ''}${num(v)} no período`);
 
+
+/**
+ * Alcance dia a dia sempre em LINHA (Gabriel, 29/12), com a média do
+ * período em segundo plano (tracejada, rotulada com o valor). Dia sem
+ * leitura quebra a linha — buraco honesto, sem inventar ponto.
+ */
+function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: string }) {
+  // No celular o gráfico ganha proporção mais alta pra linha e os
+  // números ficarem legíveis (mesma geometria, viewBox menor).
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 560px)');
+    const apply = () => setCompact(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+  const W = compact ? 420 : 720; const H = compact ? 250 : 210;
+  const pad = { l: 14, r: 14, t: 26, b: 30 };
+  const innerW = W - pad.l - pad.r;
+  const innerH = H - pad.t - pad.b;
+  const values = data.daily.map((d) => d.reach);
+  const present = values.filter((v): v is number => v !== null);
+  const max = Math.max(1, ...present, data.dailyReachAverage ?? 0);
+  const x = (i: number) => pad.l + (data.daily.length <= 1
+    ? innerW / 2 : (i / (data.daily.length - 1)) * innerW);
+  const y = (v: number) => pad.t + innerH - (v / (max * 1.12)) * innerH;
+  const segments: Array<Array<[number, number, number]>> = [];
+  let current: Array<[number, number, number]> = [];
+  values.forEach((v, i) => {
+    if (v === null) { if (current.length) segments.push(current); current = []; }
+    else current.push([x(i), y(v), v]);
+  });
+  if (current.length) segments.push(current);
+  const smooth = (pts: Array<[number, number, number]>) => {
+    if (pts.length === 1) return `M ${pts[0][0]} ${pts[0][1]}`;
+    let d = `M ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+      d += ` C ${mx} ${pts[i][1]}, ${mx} ${pts[i + 1][1]}, ${pts[i + 1][0]} ${pts[i + 1][1]}`;
+    }
+    return d;
+  };
+  const avg = data.dailyReachAverage;
+  const gradId = `portal-reach-${data.network}`;
+  return (
+    <div className="portal-report-line-wrap">
+      <svg className="portal-report-line" viewBox={`0 0 ${W} ${H}`} role="img"
+        aria-label={`Alcance dia a dia em linha${avg !== null ? `, média do período ${num(Math.round(avg))} por dia` : ''}`}>
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity="0.30" />
+            <stop offset="100%" stopColor={color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {[0.25, 0.5, 0.75, 1].map((f) => (
+          <line key={f} x1={pad.l} x2={W - pad.r}
+            y1={pad.t + innerH * (1 - f)} y2={pad.t + innerH * (1 - f)}
+            className="portal-report-grid" />
+        ))}
+        {avg !== null && present.length > 1 ? (<>
+          <line x1={pad.l} x2={W - pad.r} y1={y(avg)} y2={y(avg)}
+            className="portal-report-avg-line" />
+          <text x={W * 0.64} y={Math.max(12, y(avg) - 7)} textAnchor="middle"
+            className="portal-report-avg-label">
+            Média do período: {num(Math.round(avg))}/dia
+          </text>
+        </>) : null}
+        {segments.map((pts, idx) => (
+          <g key={idx}>
+            {pts.length > 1 ? (
+              <path d={`${smooth(pts)} L ${pts[pts.length - 1][0]} ${pad.t + innerH} L ${pts[0][0]} ${pad.t + innerH} Z`}
+                fill={`url(#${gradId})`} />
+            ) : null}
+            <path className="portal-report-line-main" d={smooth(pts)} fill="none" stroke={color} strokeWidth="3"
+              strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        ))}
+        {data.daily.map((day, i) => (
+          <g key={day.date}>
+            {day.reach !== null ? (<>
+              <circle className="portal-report-line-dot" cx={x(i)} cy={y(day.reach)} r="4.5" fill={color}
+                stroke="var(--surface)" strokeWidth="2">
+                <title>{`${day.date.split('-').reverse().join('/')}: ${num(day.reach)} de alcance`}</title>
+              </circle>
+              <text x={x(i)} y={Math.max(12, y(day.reach) - 11)}
+                textAnchor={i === 0 ? 'start' : i === data.daily.length - 1 ? 'end' : 'middle'}
+                className="portal-report-point-label">{num(day.reach)}</text>
+            </>) : (
+              <text x={x(i)} y={pad.t + innerH - 4} textAnchor="middle"
+                className="portal-report-point-label muted">—</text>
+            )}
+            <text x={x(i)} y={H - 8}
+              textAnchor={i === 0 ? 'start' : i === data.daily.length - 1 ? 'end' : 'middle'}
+              className={`portal-report-day-label${i % 2 ? ' alt' : ''}`}>
+              {new Intl.DateTimeFormat('pt-BR', { weekday: 'short' })
+                .format(new Date(`${day.date}T12:00:00Z`)).replace('.', '')}
+              {' '}{day.date.slice(8, 10)}/{day.date.slice(5, 7)}
+            </text>
+          </g>
+        ))}
+      </svg>
+      {avg !== null && present.length > 1 ? (
+        <p className="portal-report-line-legend">
+          <span><i style={{ background: color }} /> Alcance de cada dia</span>
+          <span><i className="dashed" /> Média do período ({num(Math.round(avg))} por dia)</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Explicativo dos termos pro cliente (Gabriel, 29/12): linguagem simples. */
+const REPORT_GLOSSARY: Array<[string, string]> = [
+  ['Alcance', 'Quantas pessoas diferentes viram o conteúdo. É gente de verdade, não repetida.'],
+  ['Visualizações', 'Quantas vezes o conteúdo foi exibido na tela — a mesma pessoa pode ver mais de uma vez.'],
+  ['Interações', 'Tudo que o público fez com o conteúdo: curtidas, comentários, compartilhamentos e salvamentos somados.'],
+  ['Taxa de engajamento', 'De cada 100 pessoas alcançadas, quantas interagiram. Quanto maior, mais o conteúdo mexeu com quem viu.'],
+  ['Salvamentos', 'Quantas pessoas guardaram a publicação pra ver depois — sinal forte de conteúdo útil.'],
+  ['Compartilhamentos', 'Quantas pessoas enviaram a publicação pra alguém ou repostaram — o conteúdo viajando sozinho.'],
+  ['Seguidores', 'Total de pessoas que seguem o perfil, e quantas entraram ou saíram no período.'],
+  ['Média do período', 'A linha tracejada do gráfico: o alcance típico de um dia nesses 7 dias. Dia acima dela foi melhor que o normal.'],
+];
+
 /** Seção de uma rede (ou do total rotulado) nos Relatórios do portal. */
 function NetworkReportSection({ data, color }: { data: PortalNetworkReport; color: string }) {
-  const maxReach = Math.max(1, ...data.daily.map((d) => d.reach ?? 0));
   const kpis: Array<[string, string, string]> = [
     ['Alcance', fmt(data.reach), 'pessoas alcançadas'],
     ['Visualizações', fmt(data.views), 'no período'],
@@ -104,23 +227,7 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
           ))}
         </div>
         <h3 className="portal-report-subtitle">Alcance dia a dia</h3>
-        <div className="metric-bars portal-report-bars">
-          {data.daily.map((day) => (
-            <div key={day.date} className="metric-bar"
-              title={`${day.date.split('-').reverse().join('/')}: ${day.reach === null ? 'sem leitura' : `${num(day.reach)} de alcance`}`}>
-              <span className="val">{day.reach === null ? '—' : num(day.reach)}</span>
-              <span className="col" style={{
-                height: `${day.reach === null ? 2 : Math.max(3, (day.reach / maxReach) * 100)}%`,
-                background: day.reach === null ? 'var(--border)' : color,
-              }} />
-              <span className="lab">
-                {new Intl.DateTimeFormat('pt-BR', { weekday: 'short' })
-                  .format(new Date(`${day.date}T12:00:00Z`)).replace('.', '')}
-                {' '}{day.date.slice(8, 10)}/{day.date.slice(5, 7)}
-              </span>
-            </div>
-          ))}
-        </div>
+        <ReachLineChart data={data} color={color} />
         {data.topPosts.length ? (<>
           <h3 className="portal-report-subtitle">Publicações em destaque no período</h3>
           <div className="portal-report-posts">
@@ -132,21 +239,21 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                   <img src={post.thumbnailUrl} alt="" loading="lazy" />
                 ) : <span className="portal-report-thumb-empty"><Icon name="image" size={18} /></span>}
                 <div className="grow" style={{ minWidth: 0 }}>
-                  <strong className="clamp2">{post.caption || 'Publicação sem legenda'}</strong>
+                  <strong className="clamp2">{post.displayTitle}</strong>
                   <small>
                     {post.network === 'instagram' ? 'Instagram' : 'Facebook'}
                     {post.publishedAt ? ` · ${formatDateFull(post.publishedAt)}` : ''}
                   </small>
-                  <div className="portal-report-post-metrics">
+                </div>
+                <div className="portal-report-post-metrics wide">
                     <span>Alcance <b>{fmt(post.reach)}</b></span>
                     <span>Visualizações <b>{fmt(post.views)}</b></span>
                     <span>Curtidas <b>{fmt(post.likes)}</b></span>
                     <span>Comentários <b>{fmt(post.comments)}</b></span>
-                    <span>Compart. <b>{fmt(post.shares)}</b></span>
+                    <span>Compartilhamentos <b>{fmt(post.shares)}</b></span>
                     <span>Salvamentos <b>{fmt(post.saved)}</b></span>
                     <span>Interações <b>{fmt(post.interactions)}</b></span>
-                    <span>Taxa <b>{fmtRate(post.engagementRate)}</b></span>
-                  </div>
+                    <span>Taxa de engajamento <b>{fmtRate(post.engagementRate)}</b></span>
                 </div>
                 {post.permalink ? (
                   <a className="button ghost small" href={post.permalink}
@@ -1072,6 +1179,19 @@ export default function ApprovalPage() {
                   {' '}registrados em {monthLabel(report.manual.month.slice(0, 7)).toLowerCase()}.
                 </p>
               </article>
+            ) : null}
+            {report.networks.length ? (
+              <section className="card reveal portal-report-glossary" aria-label="O que significa cada número">
+                <h2>O que significa cada número</h2>
+                <dl>
+                  {REPORT_GLOSSARY.map(([term, meaning]) => (
+                    <div key={term}>
+                      <dt>{term}</dt>
+                      <dd>{meaning}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
             ) : null}
           </>) : (
             <div className="empty reveal">

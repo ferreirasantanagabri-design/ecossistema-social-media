@@ -9,7 +9,8 @@
 -- futuras/agendadas no bundle do portal, a cor de fundo da logo, a logo
 -- própria da área do cliente (portalLogoUrl; vazia = logo principal
 -- sem fundo no portal), os Relatórios do portal por rede dos últimos
--- 7 dias até a geração do link + Aprovações do Mês (mês vigente da
+-- 7 dias até a geração do link, título do conteúdo nas publicações
+-- em destaque + Aprovações do Mês (mês vigente da
 -- geração do link) e os aparelhos
 -- com acesso (sessões do gestor: listar ao vivo e desconectar de verdade).
 -- Antes de rodar: o portal segue como hoje (sem roteiro no card, sem
@@ -181,6 +182,42 @@ begin
           'posts', coalesce((
             select jsonb_agg(jsonb_build_object(
               'id', mp.id,
+              -- Título atribuído ao conteúdo no sistema (Gabriel, 29/12):
+              -- casa a publicação sincronizada com o post do cliente pela
+              -- legenda (a publicada começa com a legenda cadastrada,
+              -- hashtags/CTA vêm depois). Sem casamento, null e o portal
+              -- mostra só a primeira linha curta — nunca legenda inteira.
+              'title', (
+                select nullif(trim(p.title), '')
+                from public.posts p
+                where p.client_id = v_link.client_id
+                  and nullif(trim(p.title), '') is not null
+                  and length(trim(regexp_replace(lower(coalesce(p.caption, '')),
+                        '[[:space:]]+', ' ', 'g'))) >= 12
+                  and (
+                    position(
+                      trim(regexp_replace(lower(p.caption), '[[:space:]]+', ' ', 'g'))
+                      in trim(regexp_replace(lower(coalesce(
+                        nullif(split_part(mp.caption, E'\n__POST_INSIGHTS__', 1), ''),
+                        '')), '[[:space:]]+', ' ', 'g'))) = 1
+                    or (
+                      p.scheduled_at is not null
+                      and mp.published_at is not null
+                      and abs(extract(epoch from (p.scheduled_at - mp.published_at))) <= 172800
+                      and position(
+                        left(trim(regexp_replace(lower(p.caption),
+                          '[[:space:]]+', ' ', 'g')), 40)
+                        in trim(regexp_replace(lower(coalesce(
+                          nullif(split_part(mp.caption, E'\n__POST_INSIGHTS__', 1), ''),
+                          '')), '[[:space:]]+', ' ', 'g'))) = 1
+                    )
+                  )
+                order by length(coalesce(p.caption, '')) desc,
+                         abs(extract(epoch from
+                           (coalesce(p.scheduled_at, mp.published_at)
+                            - coalesce(mp.published_at, p.scheduled_at)))) asc nulls last
+                limit 1
+              ),
               'caption', case
                 when mp.media_type = 'STORY' then null
                 when position(E'\n__POST_INSIGHTS__' in coalesce(mp.caption, '')) > 0

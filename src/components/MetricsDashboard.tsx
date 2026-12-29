@@ -69,6 +69,8 @@ interface Series {
   label: string;
   color: string;
   values: Array<number | null>;
+  /** Linha de fundo (média do período): tracejada, sem área. */
+  dashed?: boolean;
 }
 
 /** Gráfico de linhas SVG com área, grade, eixos e tooltip por dia. */
@@ -182,12 +184,15 @@ function LineChart({ days, series, height = 220, area = true }: {
           <g key={s.label}>
             {segments(s.values).map((pts, idx) => (
               <g key={idx}>
-                {area && pts.length > 1 && (
+                {area && !s.dashed && pts.length > 1 && (
                   <path
                     d={`${smooth(pts)} L ${pts[pts.length - 1][0]} ${pad.t + innerH} L ${pts[0][0]} ${pad.t + innerH} Z`}
                     fill={`url(#md-grad-${s.label.replace(/\W+/g, '')})`} />
                 )}
-                <path d={smooth(pts)} fill="none" stroke={s.color} strokeWidth="2.6"
+                <path d={smooth(pts)} fill="none" stroke={s.color}
+                  strokeWidth={s.dashed ? 2 : 2.6}
+                  strokeDasharray={s.dashed ? '7 6' : undefined}
+                  opacity={s.dashed ? 0.75 : 1}
                   strokeLinecap="round" strokeLinejoin="round" />
                 {pts.length === 1 && (
                   <circle cx={pts[0][0]} cy={pts[0][1]} r="3.6" fill={s.color} />
@@ -213,74 +218,6 @@ function LineChart({ days, series, height = 220, area = true }: {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-/** Barras diárias com eixo Y, valor nas barras e tooltip completo. */
-function BarChart({ days, values, color }: {
-  days: string[]; values: Array<number | null>; color: string;
-}) {
-  const [hover, setHover] = useState<number | null>(null);
-  const max = Math.max(1, ...values.map((v) => v ?? 0));
-  const hasData = values.some((v) => v !== null && v > 0);
-  if (!hasData) {
-    return <div className="md-chart-empty">Sem engajamento entregue neste recorte.</div>;
-  }
-  const peakIndex = values.indexOf(Math.max(...values.map((v) => v ?? -1)));
-  const yTicks = [...new Set([max, Math.round(max / 2), 0])];
-  const labelEvery = Math.max(1, Math.ceil(days.length / 6));
-  return (
-    <div className="md-bars-wrap">
-      <div className="md-bars-axis" aria-hidden="true">
-        {yTicks.map((tick) => <span key={tick}>{compact(tick)}</span>)}
-      </div>
-      <div className="md-bars-main">
-        <div className="md-bars" role="img" aria-label="Engajamento por dia">
-          {yTicks.slice(0, -1).map((tick) => (
-            <span key={tick} className="md-bars-grid"
-              style={{ bottom: `${(tick / max) * 100}%` }} />
-          ))}
-          {values.map((value, i) => {
-            const showValue = value !== null && value > 0
-              && (i === peakIndex || value >= max * 0.18 || days.length <= 14);
-            return (
-              <div key={days[i]} className="md-bar-col"
-                onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}
-                title={`${fullDay(days[i])} · engajamento ${value === null ? '— não veio da Meta' : num(value)}`}>
-                {showValue && (
-                  <span className={`md-bar-value${i === peakIndex ? ' peak' : ''}`}
-                    style={{ bottom: `calc(${Math.max(2, ((value as number) / max) * 100)}% + 3px)` }}>
-                    {compact(value as number)}
-                  </span>
-                )}
-                <span className="md-bar" style={{
-                  height: `${value === null ? 0 : Math.max(2, (value / max) * 100)}%`,
-                  background: color,
-                  opacity: hover === null || hover === i ? 1 : 0.45,
-                }} />
-              </div>
-            );
-          })}
-          {hover !== null && (
-            <div className="md-tooltip md-bars-tooltip"
-              style={{ left: `${Math.min(84, Math.max(8, ((hover + 0.5) / days.length) * 100))}%` }}>
-              <strong>{fullDay(days[hover])}</strong>
-              <span>
-                <i style={{ background: color }} /> Engajamento:{' '}
-                {values[hover] === null ? '— não veio da Meta' : num(values[hover] as number)}
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="md-bars-x" aria-hidden="true">
-          {days.map((day, i) => (
-            <span key={day}>
-              {(i % labelEvery === 0 || i === days.length - 1) ? dayLabel(day) : ''}
-            </span>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }
@@ -497,13 +434,28 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
             <h2>Engajamento por dia</h2>
             <div className="md-legend">
               <span><i style={{ background: ENGAGEMENT_COLOR }} />Interações</span>
+              <span><i className="md-legend-dashed" />Média do período</span>
             </div>
           </div>
           <SummaryStrip items={[
             { label: 'Interações', color: ENGAGEMENT_COLOR, summary: data.summaries.engagement },
           ]} />
-          <BarChart days={days} values={data.daily.map((d) => d.engagement)}
-            color={ENGAGEMENT_COLOR} />
+          {(() => {
+            const vals = data.daily.map((d) => d.engagement);
+            const present = vals.filter((v): v is number => v !== null);
+            const avg = present.length
+              ? present.reduce((a, b) => a + b, 0) / present.length : null;
+            return (
+              <LineChart days={days} height={190} series={[
+                ...(avg !== null && present.length > 1 ? [{
+                  label: `Média do período (${num(Math.round(avg))}/dia)`,
+                  color: 'var(--dim)', dashed: true,
+                  values: days.map(() => avg),
+                }] : []),
+                { label: 'Interações', color: ENGAGEMENT_COLOR, values: vals },
+              ]} />
+            );
+          })()}
           <p className="hint md-chart-foot">
             {days.length ? `${dayLabel(days[0])} a ${dayLabel(days[days.length - 1])}` : ''}
           </p>

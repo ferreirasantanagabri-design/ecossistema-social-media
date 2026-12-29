@@ -17,6 +17,8 @@ export interface PortalReportSnapshot {
 }
 export interface PortalReportPost {
   id: string;
+  /** Título atribuído ao conteúdo no sistema, casado no bundle (SQL). */
+  title?: string | null;
   caption: string | null;
   permalink: string | null;
   mediaType: string | null;
@@ -57,6 +59,8 @@ export interface PortalDayPoint {
   engagement: number | null;
 }
 export interface PortalRankedPost extends PortalReportPost {
+  /** Só o título do conteúdo (clean); sem título casado, 1ª linha curta. */
+  displayTitle: string;
   network: 'instagram' | 'facebook';
   accountName: string;
   reach: number | null;
@@ -85,6 +89,8 @@ export interface PortalNetworkReport {
   followersDelta: number | null;
   postsCount: number | null;
   daily: PortalDayPoint[];
+  /** Média de alcance por dia do período (só dias com leitura). */
+  dailyReachAverage: number | null;
   topPosts: PortalRankedPost[];
   stories: PortalStory[];
   storiesReach: number | null;
@@ -146,6 +152,28 @@ function sum(values: Array<number | null>): number | null {
   const present = values.filter((v): v is number => v !== null && v !== undefined);
   return present.length ? present.reduce((a, b) => a + b, 0) : null;
 }
+export function average(values: Array<number | null>): number | null {
+  const present = values.filter((v): v is number => v !== null && v !== undefined);
+  return present.length ? present.reduce((a, b) => a + b, 0) / present.length : null;
+}
+
+/**
+ * Título clean da publicação em destaque (Gabriel, 29/12): só o título
+ * atribuído ao conteúdo no sistema; sem título casado, a primeira linha
+ * da legenda, curta e truncada elegante — nunca a legenda inteira.
+ */
+export function postDisplayTitle(post: { title?: string | null; caption: string | null }): string {
+  const title = (post.title ?? '').trim();
+  if (title) return title;
+  const firstLine = (post.caption ?? '').split(/\r?\n/)
+    .map((line) => line.trim()).find(Boolean) ?? '';
+  if (!firstLine) return 'Publicação sem título';
+  if (firstLine.length <= 72) return firstLine;
+  const cut = firstLine.slice(0, 72);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > 40 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
 /** Variação líquida de uma leitura acumulada (seguidores/posts). */
 function accumulatedDelta(
   readings: Array<{ date: string; value: number }>, start: string, end: string,
@@ -226,7 +254,7 @@ function buildReport(
       ?? (parts.length ? parts.reduce((a, b) => a + b, 0) : null);
     const postReach = ins.reach ?? null;
     return {
-      ...post, likes, comments, shares,
+      ...post, displayTitle: postDisplayTitle(post), likes, comments, shares,
       network: account.network, accountName: account.name,
       reach: postReach, views: ins.views ?? null, saved, interactions,
       engagementRate: interactions !== null && postReach !== null && postReach > 0
@@ -256,7 +284,9 @@ function buildReport(
     reach, views, engagement,
     engagementRate: engagement !== null && reach !== null && reach > 0
       ? (engagement / reach) * 100 : null,
-    followers, followersDelta, postsCount, daily, topPosts, stories,
+    followers, followersDelta, postsCount, daily,
+    dailyReachAverage: average(daily.map((d) => d.reach)),
+    topPosts, stories,
     storiesReach: sum(stories.map((s) => s.reach)),
     storiesViews: sum(stories.map((s) => s.views)),
     storiesReplies: sum(stories.map((s) => s.replies)),
