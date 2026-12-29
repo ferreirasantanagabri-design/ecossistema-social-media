@@ -391,7 +391,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           <Icon name="refresh" size={16} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}
         </button>
         <span className="hint mp-sync-state" role="status">
-          {syncState || 'métricas v2026-12-29.7'}
+          {syncState || 'métricas v2026-12-29.8'}
         </span>
         <button type="button" className="button mp-pdf"
           disabled={!dashboard.scoped.length}

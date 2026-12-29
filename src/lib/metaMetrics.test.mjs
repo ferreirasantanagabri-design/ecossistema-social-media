@@ -774,7 +774,16 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
     } else if (path === 'post-1/insights') {
       const metrics = parsed.searchParams.get('metric').split(',');
       const values = { reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, total_interactions: 74, profile_visits: 88, follows: 4, reposts: 7 };
-      body = parsed.searchParams.get('metric') === 'profile_activity'
+      body = parsed.searchParams.get('breakdown') === 'follow_type'
+        ? { data: [{ name: metrics[0], total_value: { breakdowns: [{ results: [
+            { dimension_values: ['FOLLOWER'], value: 900 },
+            { dimension_values: ['NON_FOLLOWER'], value: 600 },
+          ] }] } }] }
+        : parsed.searchParams.get('metric') === 'reached_audience_demographics'
+        ? { data: [{ name: 'reached_audience_demographics', total_value: { breakdowns: [{ results: [
+            { dimension_values: ['this_month', parsed.searchParams.get('breakdown') === 'age' ? '25-34' : 'Campo Grande'], value: 300 },
+          ] }] } }] }
+        : parsed.searchParams.get('metric') === 'profile_activity'
         ? { data: [{ name: 'profile_activity', total_value: { breakdowns: [{ results: [
             { dimension_values: ['BIO_LINK_CLICKED'], value: 12 },
             { dimension_values: ['CALL'], value: 2 },
@@ -791,6 +800,14 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   assert.deepEqual(post.postInsights, {
     reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17,
     totalInteractions: 74, profileVisits: 88, follows: 4, bioLinkClicks: 12, reposts: 7,
+    audience: {
+      reachFollowers: 900, reachNonFollowers: 600, reachUnknown: null,
+      viewsFollowers: 900, viewsNonFollowers: 600, viewsUnknown: null,
+      age: [{ label: '25-34', value: 300 }],
+      gender: [{ label: 'Campo Grande', value: 300 }],
+      city: [{ label: 'Campo Grande', value: 300 }],
+      country: [{ label: 'Campo Grande', value: 300 }],
+    },
   });
   assert.equal(post.likes, 42);
   assert.equal(post.shares, 9);
@@ -819,6 +836,8 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   assert.equal(d.ranking[0].bioLinkClicks, 12);
   assert.equal(d.bioLinkClicks.value, 12);
   assert.equal(d.ranking[0].reposts, 7);
+  assert.equal(d.ranking[0].audience.reachFollowers, 900);
+  assert.equal(d.ranking[0].audience.age[0].label, '25-34');
   assert.equal(d.reposts.value, 7);
   assert.ok(Math.abs(d.ranking[0].engagementRate - (74 / 1500) * 100) < 0.001);
   // Sem Story ativo: seção existe com count 0 (estado honesto na tela).

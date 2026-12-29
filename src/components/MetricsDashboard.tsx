@@ -369,6 +369,9 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
   periodLabel: string;
 }) {
   const focusClient = clients.find((c) => c.id === focusClientId);
+  // Modo dos Posts em destaque (Gabriel, 29/12 — só interno):
+  // Engajamento (atual) x Audiência daquela publicação.
+  const [postMode, setPostMode] = useState<'engajamento' | 'audiencia'>('engajamento');
   const networkLabel = network === 'instagram' ? 'Instagram'
     : network === 'facebook_page' ? 'Facebook' : 'Todas as redes';
   const days = useMemo(() => data.daily.map((d: DayPoint) => d.date), [data.daily]);
@@ -795,8 +798,17 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
       <div className="md-bottom">
         <article className="card md-ranking">
           <div className="md-card-head">
-            <h2>Posts em destaque</h2>
-            <span className="hint" style={{ fontSize: 13 }}>publicação a publicação, por engajamento no período</span>
+            <h2>Posts em destaque · {postMode === 'engajamento' ? 'Engajamento' : 'Audiência'}</h2>
+            <span className="hint" style={{ fontSize: 13 }}>
+              {postMode === 'engajamento'
+                ? 'publicação a publicação, por engajamento no período'
+                : 'audiência de cada publicação, leitura mais recente'}
+            </span>
+            <button type="button" className="button ghost small"
+              onClick={() => setPostMode(postMode === 'engajamento' ? 'audiencia' : 'engajamento')}>
+              <Icon name={postMode === 'engajamento' ? 'users' : 'heart'} size={14} />
+              {postMode === 'engajamento' ? 'Ver Audiência' : 'Ver Engajamento'}
+            </button>
           </div>
           {data.ranking.length === 0 ? (
             <div className="md-chart-empty">
@@ -854,6 +866,50 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                         <span className={`md-rank-thumb-link${tall ? ' tall' : ''}`}>{thumb}</span>
                       )}
                     <div className="md-rank-main">
+                      {postMode === 'audiencia' ? (() => {
+                        const aud = post.audience;
+                        const hasAud = Boolean(aud && (
+                          aud.reachFollowers !== null || aud.reachNonFollowers !== null
+                          || aud.viewsFollowers !== null || aud.viewsNonFollowers !== null
+                          || aud.age.length || aud.gender.length
+                          || aud.city.length || aud.country.length));
+                        if (!hasAud || !aud) {
+                          return (
+                            <div className="hint" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                              Audiência desta publicação disponível quando a
+                              conta tiver volume suficiente.
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="md-aud-account">
+                            <div className="md-aud-splits">
+                              <FollowSplit label="Alcance · seguidores x não seguidores"
+                                followers={aud.reachFollowers}
+                                nonFollowers={aud.reachNonFollowers}
+                                unknown={aud.reachUnknown} />
+                              <FollowSplit label="Visualizações · seguidores x não seguidores"
+                                followers={aud.viewsFollowers}
+                                nonFollowers={aud.viewsNonFollowers}
+                                unknown={aud.viewsUnknown} />
+                            </div>
+                            <AudienceGroup title="Quem foi alcançado"
+                              data={{ age: aud.age, gender: aud.gender, city: aud.city, country: aud.country }} />
+                            <div className="md-post-grid">
+                              {([
+                                ['Visitas ao perfil', 'eye', post.profileVisits],
+                                ['Novos seguidores', 'users', post.follows],
+                                ['Toques no link da bio', 'link', post.bioLinkClicks],
+                              ] as Array<[string, string, number | null]>).map(([label, icon, value]) => (
+                                <div key={label} className="md-post-stat">
+                                  <small><Icon name={icon} size={12} />{label}</small>
+                                  <strong>{value === null ? '—' : num(value)}</strong>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })() : (<>
                       <div className="md-post-grid">
                         {([
                           ['Alcance', 'chart', post.reach],
@@ -903,6 +959,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                             : 'Alcance/visualizações/salvamentos entram na próxima sincronização com insights por publicação.'}
                         </div>
                       )}
+                      </>)}
                     </div>
                     </div>
                   </li>

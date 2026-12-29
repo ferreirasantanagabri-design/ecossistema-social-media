@@ -695,6 +695,22 @@ export function decodeStoryInsights(caption: string | null): StoryInsights | nul
   } catch { return null; }
 }
 
+/** Audiência de UMA publicação (Gabriel, 29/12 — modo Audiência só
+ * no interno): seguidores x não seguidores de alcance/visualizações
+ * e demografia de quem foi alcançado, do que a Meta entregar por
+ * mídia; vazio/null honesto quando não entregar. */
+export interface PostAudience {
+  reachFollowers: number | null;
+  reachNonFollowers: number | null;
+  reachUnknown: number | null;
+  viewsFollowers: number | null;
+  viewsNonFollowers: number | null;
+  viewsUnknown: number | null;
+  age: AudienceSlice[];
+  gender: AudienceSlice[];
+  city: AudienceSlice[];
+  country: AudienceSlice[];
+}
 export interface PostInsights {
   reach: number | null;
   views: number | null;
@@ -707,6 +723,7 @@ export interface PostInsights {
   follows: number | null;
   bioLinkClicks: number | null;
   reposts: number | null;
+  audience?: PostAudience | null;
 }
 
 /**
@@ -739,6 +756,8 @@ export function decodePostCaption(caption: string | null): {
         follows: parsed.follows ?? null,
         bioLinkClicks: parsed.bioLinkClicks ?? null,
         reposts: parsed.reposts ?? null,
+        audience: parsed.audience && typeof parsed.audience === 'object'
+          ? parsed.audience : null,
       },
     };
   } catch { return { caption, insights: null }; }
@@ -1025,11 +1044,11 @@ export function formatPostInsightsAttempt(a: PostInsightsAttempt): string {
  */
 export async function fetchPostInsights(
   postId: string,
-  wanted: Array<[string, keyof PostInsights]>,
+  wanted: Array<[string, Exclude<keyof PostInsights, 'audience'>]>,
   token: string,
   fetchFn: FetchFn,
   tokenLabel = 'principal',
-  isolated: Array<[string, keyof PostInsights]> = [],
+  isolated: Array<[string, Exclude<keyof PostInsights, 'audience'>]> = [],
 ): Promise<{
   insights: PostInsights | null; error: unknown; coreError: unknown;
   isolatedError: unknown; profileError: unknown; bioError: unknown; attempts: PostInsightsAttempt[];
@@ -1038,6 +1057,7 @@ export async function fetchPostInsights(
     reach: null, views: null, likes: null, comments: null,
     shares: null, saved: null, totalInteractions: null,
     profileVisits: null, follows: null, bioLinkClicks: null, reposts: null,
+    audience: null,
   };
   const attempts: PostInsightsAttempt[] = [];
   const endpoint = `/${postId}/insights`;
@@ -1046,7 +1066,7 @@ export async function fetchPostInsights(
   let isolatedError: unknown = null;
   let profileError: unknown = null;
   let bioError: unknown = null;
-  const coreFields: Array<keyof PostInsights> = ['reach', 'views'];
+  const coreFields: Array<Exclude<keyof PostInsights, 'audience'>> = ['reach', 'views'];
   const coreMissing = () => wanted.some(
     ([, field]) => coreFields.includes(field) && insights[field] === null,
   );
@@ -1150,7 +1170,57 @@ export async function fetchPostInsights(
       }
     }
   }
-  const any = Object.values(insights).some((v) => v !== null);
+  // Audiência da publicação (só Instagram — isolated presente):
+  // seguidores x não seguidores (reach/views breakdown=follow_type)
+  // + demografia de quem foi alcançado
+  // (reached_audience_demographics por idade/gênero/cidade/país).
+  // Recusa/vazio fica null/[] honesto, nunca inventado.
+  if (isolated.length) {
+    const split = async (metric: 'reach' | 'views') => {
+      for (const breakdown of ['follow_type', 'follower_type']) {
+        try {
+          const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
+            metric, breakdown, metric_type: 'total_value', access_token: token,
+          }, fetchFn);
+          const slices = parseAudienceBreakdown(body, metric, 'gender');
+          const pick = (name: string) =>
+            slices.find((x) => x.label.toUpperCase() === name)?.value ?? null;
+          if (pick('FOLLOWER') !== null || pick('NON_FOLLOWER') !== null) {
+            return {
+              followers: pick('FOLLOWER'), nonFollowers: pick('NON_FOLLOWER'),
+              unknown: pick('UNKNOWN'),
+            };
+          }
+        } catch { /* tenta o próximo nome; honesto no fim */ }
+      }
+      return { followers: null, nonFollowers: null, unknown: null };
+    };
+    const demo = async (kind: keyof AudienceBreakdowns) => {
+      try {
+        const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
+          metric: 'reached_audience_demographics', period: 'lifetime',
+          timeframe: 'this_month', breakdown: kind,
+          metric_type: 'total_value', access_token: token,
+        }, fetchFn);
+        return parseAudienceBreakdown(body, 'reached_audience_demographics', kind);
+      } catch { return [] as AudienceSlice[]; }
+    };
+    const [reachSplit, viewsSplit, age, gender, city, country] = await Promise.all([
+      split('reach'), split('views'),
+      demo('age'), demo('gender'), demo('city'), demo('country'),
+    ]);
+    insights.audience = {
+      reachFollowers: reachSplit.followers,
+      reachNonFollowers: reachSplit.nonFollowers,
+      reachUnknown: reachSplit.unknown,
+      viewsFollowers: viewsSplit.followers,
+      viewsNonFollowers: viewsSplit.nonFollowers,
+      viewsUnknown: viewsSplit.unknown,
+      age, gender, city, country,
+    };
+  }
+  const any = Object.entries(insights)
+    .some(([k, v]) => k !== 'audience' && v !== null);
   const core = insights.reach !== null || insights.views !== null;
   return {
     insights: any ? insights : null,
@@ -1177,8 +1247,8 @@ export async function fetchPostInsights(
  */
 export function instagramPostInsightMetrics(
   mediaType: string | null, mediaProductType?: string | null,
-): Array<[string, keyof PostInsights]> {
-  const base: Array<[string, keyof PostInsights]> = [
+): Array<[string, Exclude<keyof PostInsights, 'audience'>]> {
+  const base: Array<[string, Exclude<keyof PostInsights, 'audience'>]> = [
     ['reach', 'reach'], ['likes', 'likes'], ['comments', 'comments'],
     ['shares', 'shares'], ['saved', 'saved'],
     ['total_interactions', 'totalInteractions'],
@@ -1196,7 +1266,7 @@ export function instagramPostInsightMetrics(
 /** Views isolada pra foto/carrossel: tenta sem derrubar o resto. */
 export function instagramPostInsightIsolatedMetrics(
   mediaType: string | null, mediaProductType?: string | null,
-): Array<[string, keyof PostInsights]> {
+): Array<[string, Exclude<keyof PostInsights, 'audience'>]> {
   const isVideo = mediaType === 'VIDEO' || mediaProductType === 'REELS';
   // Views isolada sempre (sequência de variantes); toques no link da
   // bio via profile_activity isolado; em vídeo/Reels, visitas ao
@@ -1225,12 +1295,12 @@ function isPermissionError(err: unknown): boolean {
  */
 async function attachPostInsights(
   posts: SyncedPost[],
-  wantedFor: (post: SyncedPost) => Array<[string, keyof PostInsights]>,
+  wantedFor: (post: SyncedPost) => Array<[string, Exclude<keyof PostInsights, 'audience'>]>,
   token: string,
   fetchFn: FetchFn,
   unavailable: string[],
   altToken?: string | null,
-  isolatedFor?: (post: SyncedPost) => Array<[string, keyof PostInsights]>,
+  isolatedFor?: (post: SyncedPost) => Array<[string, Exclude<keyof PostInsights, 'audience'>]>,
 ) {
   if (!posts.length) return;
   const applyInsights = (post: SyncedPost, insights: PostInsights) => {
@@ -1247,6 +1317,7 @@ async function attachPostInsights(
       follows: insights.follows ?? prev?.follows ?? null,
       bioLinkClicks: insights.bioLinkClicks ?? prev?.bioLinkClicks ?? null,
       reposts: insights.reposts ?? prev?.reposts ?? null,
+      audience: insights.audience ?? prev?.audience ?? null,
     };
     post.postInsights = merged;
     if (merged.likes !== null) post.likes = merged.likes;

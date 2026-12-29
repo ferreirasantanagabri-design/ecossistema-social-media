@@ -1289,3 +1289,14 @@ Relatórios do portal do cliente, na cor do banner, com ícones e sem
 notas técnicas; SQL cumulativo atualizado expõe a audiência do
 snapshot mais recente no bundle (sem `notes`) — antes de rodar, o
 portal degrada sem o card.
+
+Modo Audiência por post, só interno (29/12/2026, métricas
+v2026-12-29.8): Posts em destaque nomeia o modo atual ("Engajamento")
+e botão discreto no topo "Ver Audiência" muda totalmente os cards pra
+audiência daquela publicação — seguidores x não seguidores de
+alcance/visualizações (`breakdown=follow_type`) e idade/gênero/
+cidade/país de quem foi alcançado
+(`reached_audience_demographics`), do que a Meta entregar por mídia,
+honesto quando não entregar; botão vira "Ver Engajamento". Portal do
+cliente segue com o card Audiência separado, sem toggle. Backfill
+automático: post sem a chave `audience` ressincroniza ao abrir.

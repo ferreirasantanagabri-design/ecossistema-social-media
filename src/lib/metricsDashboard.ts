@@ -77,6 +77,13 @@ export interface AccountSummary {
   unavailable: string[];
 }
 
+export interface PostAudienceData {
+  reachFollowers: number | null; reachNonFollowers: number | null;
+  reachUnknown: number | null; viewsFollowers: number | null;
+  viewsNonFollowers: number | null; viewsUnknown: number | null;
+  age: AudienceSlice[]; gender: AudienceSlice[];
+  city: AudienceSlice[]; country: AudienceSlice[];
+}
 export interface RankedPost extends DashPost {
   score: number | null;
   /** Insights da publicação (null = Meta não entregou / sync antigo). */
@@ -88,6 +95,8 @@ export interface RankedPost extends DashPost {
   follows: number | null;
   bioLinkClicks: number | null;
   reposts: number | null;
+  /** Audiência da publicação (modo Audiência só no interno). */
+  audience: PostAudienceData | null;
   /** Engajamento ÷ alcance do post (%); null sem alcance real. */
   engagementRate: number | null;
 }
@@ -523,7 +532,7 @@ export function computeDashboard(input: {
     .map((post) => {
       // Insights por publicação viajam no fim do caption (sem SQL novo).
       let caption = post.caption;
-      let ins: Record<string, number | null> = {};
+      let ins: Record<string, number | null> & { audience?: PostAudienceData | null } = {};
       const marker = '\n__POST_INSIGHTS__';
       const idx = caption?.indexOf(marker) ?? -1;
       if (caption && idx >= 0) {
@@ -547,6 +556,7 @@ export function computeDashboard(input: {
         follows: ins.follows ?? null,
         bioLinkClicks: ins.bioLinkClicks ?? null,
         reposts: ins.reposts ?? null,
+        audience: ins.audience && typeof ins.audience === 'object' ? ins.audience : null,
         engagementRate: score !== null && reach !== null && reach > 0
           ? (score / reach) * 100 : null,
       };

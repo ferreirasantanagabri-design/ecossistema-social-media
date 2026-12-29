@@ -5034,3 +5034,7 @@ a.md-rank-thumb-link:focus-visible .md-rank-open{opacity:1}
   .portal-report-kpi small{font-size:9.5px;letter-spacing:.03em;overflow-wrap:normal;min-width:0}
   .portal-report-kpi-icon{width:26px;height:26px;border-radius:9px}
 }
+/* Audiência por post dentro do card de destaque: barra nunca colapsa */
+.md-rank-main .md-aud-row{grid-template-columns:minmax(44px,.8fr) minmax(36px,1.4fr) auto 46px;gap:6px}
+.md-rank-main .md-aud-track{min-width:36px}
+.md-rank-main .md-aud-row strong,.md-rank-main .md-aud-row small{white-space:nowrap}
