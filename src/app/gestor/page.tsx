@@ -1054,6 +1054,9 @@ export default function GestorPage() {
   /* Subseção interna de Contratos e Orçamentos. */
   const [docKind, setDocKind] = useState<DocKind>('contrato');
   const [clientTab, setClientTab] = useState<'cadastro' | 'contas' | 'senhas' | 'crm' | 'onboarding'>('cadastro');
+  /* Submenus de Configurações (Gabriel, 29/12): cada configuração
+     correlata na sua subárea, mesmo segmented de Clientes. */
+  const [configTab, setConfigTab] = useState<'geral' | 'cliente' | 'textos' | 'conteudo' | 'aparelhos' | 'automacoes' | 'espaco'>('geral');
   const [postagensFilter, setPostagensFilter] = useState<'Todos' | 'Aprovado' | 'Agendado' | 'Publicado'>('Todos');
   const [postagensSearch, setPostagensSearch] = useState('');
   const [linksSearch, setLinksSearch] = useState('');
@@ -1610,7 +1613,7 @@ export default function GestorPage() {
     if (item.client_id && clientById(item.client_id)) {
       setFocusId(item.client_id); setView('clientes'); return;
     }
-    setView('configuracoes');
+    setConfigTab('automacoes'); setView('configuracoes');
   }
   const firstViewRef = useRef(true);
   useEffect(() => {
@@ -1721,6 +1724,14 @@ export default function GestorPage() {
     if (rawView === 'contas' || params.has('meta_connected') || params.has('meta_error')) setClientTab('contas');
     if (rawView === 'crm') setClientTab('crm');
     if (rawView === 'onboarding') setClientTab('onboarding');
+    const rawConfig = params.get('config');
+    if (rawView === 'automacoes' || rawConfig === 'automacoes') setConfigTab('automacoes');
+    else if (rawConfig === 'cliente' || rawConfig === 'visualizacao') setConfigTab('cliente');
+    else if (rawConfig === 'textos') setConfigTab('textos');
+    else if (rawConfig === 'conteudo' || rawConfig === 'presets') setConfigTab('conteudo');
+    else if (rawConfig === 'aparelhos' || rawConfig === 'push') setConfigTab('aparelhos');
+    else if (rawConfig === 'espaco') setConfigTab('espaco');
+    else if (rawConfig === 'geral' || rawConfig === 'versiculo' || rawConfig === 'icones') setConfigTab('geral');
     if (rawView === 'contratos') setDocKind('contrato');
     else if (rawView === 'orcamentos' || params.get('doc') === 'orcamento') setDocKind('orcamento');
     else if (params.get('doc') === 'contrato') setDocKind('contrato');
@@ -5100,12 +5111,25 @@ export default function GestorPage() {
           <section className="reveal" key="configuracoes">
             <div className="section-head">
               <div><h1>Configurações</h1>
-                <p>Automações, notificações push, identidade e ícones, espaço, uploads e limpeza automática do seu Supabase.</p></div>
-              <button className="button ghost" disabled={cleanupChecking}
-                onClick={() => refreshCleanupAnalysis()}>
-                {cleanupChecking ? 'Verificando…' : 'Verificar agora'}
-              </button>
+                <p>Cada configuração na sua subárea: geral, cliente, textos, conteúdo, aparelhos, automações e espaço.</p></div>
+              {configTab === 'espaco' ? (
+                <button className="button ghost" disabled={cleanupChecking}
+                  onClick={() => refreshCleanupAnalysis()}>
+                  {cleanupChecking ? 'Verificando…' : 'Verificar agora'}
+                </button>
+              ) : null}
             </div>
+            <div style={{ marginBottom: 16 }}>
+              <Segmented value={configTab} onChange={setConfigTab} ariaLabel="Área de configurações"
+                options={[['geral', 'settings', 'Geral'],
+                  ['cliente', 'eye', 'Cliente'],
+                  ['textos', 'message', 'Textos'],
+                  ['conteudo', 'image', 'Conteúdo'],
+                  ['aparelhos', 'smartphone', 'Aparelhos'],
+                  ['automacoes', 'zap', 'Automações'],
+                  ['espaco', 'database', 'Espaço']]} />
+            </div>
+            {configTab === 'geral' ? (<>
 
             <article className="card" style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
               <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
@@ -5206,8 +5230,28 @@ export default function GestorPage() {
                 Restaurar padrão da barra inferior
               </button>
             </article>
+            <VerseSettings settings={verseSettings} busy={busy}
+              onSave={async (settings) => {
+                setBusy(true); setError('');
+                try {
+                  await saveAutomation({
+                    id: automations.find(isVersesAutomation)?.id,
+                    client_id: null, name: VERSES_NAME,
+                    trigger_event: VERSES_TRIGGER,
+                    action: serializeVerseSettings(settings), enabled: true,
+                  });
+                  await load();
+                  setMessage('Versículo do dia atualizado.');
+                  return true;
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Não consegui salvar o versículo.');
+                  return false;
+                } finally { setBusy(false); }
+              }} />
+            <IconSettings onMessage={(text) => { setMessage(text); setError(''); }} />
+            </>) : null}
 
-
+            {configTab === 'cliente' ? (
             <article className="card" style={{ display: 'grid', gap: 14, marginBottom: 16 }}>
               <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                 <span className="auto-icon"><Icon name="eye" size={20} /></span>
@@ -5301,7 +5345,9 @@ export default function GestorPage() {
                 </>);
               })()}
             </article>
+            ) : null}
 
+            {configTab === 'conteudo' ? (
             <PresetSettings custom={customPresets} busy={busy}
               onSave={async (presets) => {
                 setBusy(true); setError('');
@@ -5320,7 +5366,9 @@ export default function GestorPage() {
                   return false;
                 } finally { setBusy(false); }
               }} />
+            ) : null}
 
+            {configTab === 'textos' ? (
             <MessageTemplateSettings templates={messageTemplates} clients={clients.map(clientOption)} busy={busy}
               onSave={async (templates) => {
                 setBusy(true); setError('');
@@ -5340,31 +5388,15 @@ export default function GestorPage() {
                 } finally { setBusy(false); }
               }} />
 
-            <VerseSettings settings={verseSettings} busy={busy}
-              onSave={async (settings) => {
-                setBusy(true); setError('');
-                try {
-                  await saveAutomation({
-                    id: automations.find(isVersesAutomation)?.id,
-                    client_id: null, name: VERSES_NAME,
-                    trigger_event: VERSES_TRIGGER,
-                    action: serializeVerseSettings(settings), enabled: true,
-                  });
-                  await load();
-                  setMessage('Versículo do dia atualizado.');
-                  return true;
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : 'Não consegui salvar o versículo.');
-                  return false;
-                } finally { setBusy(false); }
-              }} />
+            ) : null}
 
+            {configTab === 'aparelhos' ? (
             <PushSettings ownerId={ownerIdState}
               onSessionRevoked={() => { void handleSessionRevoked(); }}
               onMessage={(text) => { setMessage(text); setError(''); }} />
+            ) : null}
 
-            <IconSettings onMessage={(text) => { setMessage(text); setError(''); }} />
-
+            {configTab === 'automacoes' ? (
             <article className="card" style={{ display: 'grid', gap: 16, marginBottom: 16 }}>
             <div className="section-head">
               <div><h2>Automações</h2>
@@ -5430,7 +5462,9 @@ export default function GestorPage() {
               </div>}
         
             </article>
+            ) : null}
 
+            {configTab === 'espaco' ? (
             <article className="card" style={{ display: 'grid', gap: 16 }}>
               <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                 <span className="auto-icon"><Icon name="database" size={20} /></span>
@@ -5550,6 +5584,7 @@ export default function GestorPage() {
                 </span>
               </div>
             </article>
+            ) : null}
           </section>
         )}
         </div></div>

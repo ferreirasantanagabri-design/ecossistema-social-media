@@ -1,3 +1,12 @@
+> **Configurações em submenus (29/12/2026):** Configurações ganhou
+> subáreas no mesmo segmented de Clientes — Geral (ordem dos menus,
+> layout da Início, barra inferior, versículo do dia, ícones),
+> Cliente (Visualização do Cliente), Textos (textos padrão),
+> Conteúdo (presets de dimensionamento), Aparelhos (sessões e
+> push), Automações e Espaço (gestão/limpeza do Supabase). Nenhuma
+> função ou dado saiu; link antigo de Automações e
+> ?view=configuracoes&config=<subárea> caem na subárea certa.
+>
 > **Kanban acabamento (28/12/2026, vídeo do Gabriel):** extremidades
 > do board inteiras (sem margem negativa nem overflow recortando o
 > anel/sombra da coluna focada, respiro interno, raio completo),
