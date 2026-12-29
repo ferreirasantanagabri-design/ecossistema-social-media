@@ -1350,3 +1350,26 @@ na tela. Backfill: marcador v7 + audiência do post v3.
 ## Linguagem macia (29/12/2026)
 
 Nova camada visual na direção do Backoffice: Nunito, superfícies quentes, lateral/barras flutuantes em pílula, cantos generosos, hero acolhedor. Nenhuma função, dado ou preferência alterados.
+
+## Correção de cores e lateral (29/12/2026)
+
+Gabriel não gostou das trocas de cores: voltou o jogo anterior navy/lilás
+(lateral e hero navy, fundo lavanda/escuro azulado), mantendo Nunito,
+maciez e cantos generosos. Lateral recolhida centralizada com respiro
+igual no topo e na base; nomes dos menus inteiros, sem reticências;
+"Métricas & Relatórios" virou só "Insights". Toggle de audiência por post
+removido dos Posts em destaque (só os cards de engajamento); a subseção
+Audiência da conta continua.
+
+## Busca global com pré-visualização (29/12/2026)
+
+- Ao digitar na busca do topo, mini pré-visualização agrupada embaixo:
+  Configurações e áreas, Clientes, Aprovação, Ideias, Posts, Roteiros,
+  Contratos e Orçamentos, Captações, Planejamentos, Senhas e Acessos e
+  Automações, com ícone ou logo/iniciais do cliente.
+- Clicar leva direto ao local: configuração na subárea certa, cliente no
+  cadastro com foco, aprovação na fila, post/ideia na prévia, roteiro e
+  contrato/orçamento abertos no editor, captação aberta, planejamento/item
+  aberto nos Destrinchados.
+- Teclado: setas navegam, Enter abre, Esc fecha/limpa. Mobile: painel na
+  largura do campo, sem corte lateral.

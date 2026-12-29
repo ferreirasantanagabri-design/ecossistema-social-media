@@ -68,13 +68,15 @@ export interface PlanningsProps {
   onThrowAsPost: (planning: PlanningDoc, item: PlanningItem) => void;
   onOpenPost: (post: Post) => void;
   onCreateCapture: (planning: PlanningDoc, item: PlanningItem) => void;
+  /** Busca global: abre direto neste planejamento/item. */
+  openTarget?: { id: string; itemId?: string; nonce: number } | null;
 }
 
 export default function PlanningsSection(props: PlanningsProps) {
   const {
     clients, focusClient, plannings, posts, busy, hasBigSeed,
     notify, fail, copyText, onSave, onDelete, onGenerate, onChangeClient,
-    onThrowAsPost, onOpenPost, onCreateCapture,
+    onThrowAsPost, onOpenPost, onCreateCapture, openTarget,
   } = props;
   const [openId, setOpenId] = useState<string | null>(null);
   const [subView, setSubView] = useState<SubView>('geral');
@@ -103,6 +105,16 @@ export default function PlanningsSection(props: PlanningsProps) {
       setOpenId(null); setDetailItemId(null);
     }
   }, [openId, plannings]);
+
+  useEffect(() => {
+    if (!openTarget) return;
+    const target = plannings.find((planning) => planning.id === openTarget.id);
+    if (target) {
+      openPlanning(target);
+      if (openTarget.itemId) setDetailItemId(openTarget.itemId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTarget?.nonce]);
 
   function openPlanning(next: PlanningDoc) {
     setOpenId(next.id ?? null);

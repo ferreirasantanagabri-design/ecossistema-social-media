@@ -16,7 +16,7 @@ import { niceAxis, niceAxisRange } from '@/lib/chartTicks';
 import { parseClientMeta, type Client } from '@/types/domain';
 import type {
   AudienceBreakdowns, AudienceSlice, DashboardData, DayPoint, KpiValue,
-  ManualPostAudience, SeriesSummary,
+  SeriesSummary,
 } from '@/lib/metricsDashboard';
 
 const num = (v: number) => new Intl.NumberFormat('pt-BR').format(Math.round(v));
@@ -360,57 +360,6 @@ function FollowSplit({ label, followers, nonFollowers, unknown }: {
  * Quem visualizou (seguidores x não, %) + Detalhes do público
  * Idade/País/Gênero/Cidade em %. A API oficial não entrega isso por
  * mídia; vem importado do app e rotulado, nunca inventado. */
-function ManualAudienceBars({ title, icon, slices }: {
-  title: string; icon: string; slices: AudienceSlice[];
-}) {
-  if (!slices.length) return null;
-  return (
-    <div className="md-aud-block">
-      <h3><Icon name={icon} size={14} />{title}</h3>
-      <div className="md-aud-rows">
-        {slices.map((slice) => (
-          <div key={slice.label} className="md-aud-row manual">
-            <span className="md-aud-label" title={slice.label}>{slice.label}</span>
-            <span className="md-aud-track">
-              <span style={{ width: `${Math.min(100, slice.value)}%` }} />
-            </span>
-            <strong>{pct(slice.value)}</strong>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-function ManualPostAudienceView({ manual }: { manual: ManualPostAudience }) {
-  const f = manual.followersPct;
-  const n = manual.nonFollowersPct;
-  return (
-    <div className="md-aud-group">
-      <h3 className="md-aud-group-title">
-        Quem visualizou seu post · importado do app em {dayLabel(manual.date)}
-      </h3>
-      {(f !== null || n !== null) && (
-        <div className="md-aud-split">
-          <div className="md-aud-split-head">
-            <span><Icon name="users" size={14} />Seguidores x não seguidores</span>
-            <small>seguidores <strong>{f === null ? '—' : pct(f)}</strong>
-              {' · '}não seguidores <strong>{n === null ? '—' : pct(n)}</strong></small>
-          </div>
-          <div className="md-aud-split-track" aria-hidden="true">
-            <span className="followers" style={{ width: `${f ?? 0}%` }} />
-            <span className="non" style={{ width: `${n ?? 0}%` }} />
-          </div>
-        </div>
-      )}
-      <div className="md-aud-grid">
-        <ManualAudienceBars title="Idade" icon="calendar" slices={manual.age} />
-        <ManualAudienceBars title="País" icon="globe" slices={manual.country} />
-        <ManualAudienceBars title="Gênero" icon="users" slices={manual.gender} />
-        <ManualAudienceBars title="Cidade" icon="pin" slices={manual.city} />
-      </div>
-    </div>
-  );
-}
 const REACH_COLOR = '#6c5cff';
 const VIEWS_COLOR = '#f59e0b';
 const FOLLOWERS_COLOR = '#0d9488';
@@ -424,9 +373,6 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
   periodLabel: string;
 }) {
   const focusClient = clients.find((c) => c.id === focusClientId);
-  // Modo dos Posts em destaque (Gabriel, 29/12 — só interno):
-  // Engajamento (atual) x Audiência daquela publicação.
-  const [postMode, setPostMode] = useState<'engajamento' | 'audiencia'>('engajamento');
   const networkLabel = network === 'instagram' ? 'Instagram'
     : network === 'facebook_page' ? 'Facebook' : 'Todas as redes';
   const days = useMemo(() => data.daily.map((d: DayPoint) => d.date), [data.daily]);
@@ -859,25 +805,11 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
       <div className="md-bottom">
         <article className="card md-ranking">
           <div className="md-card-head">
-            <h2>Posts em destaque · {postMode === 'engajamento' ? 'Engajamento' : 'Audiência'}</h2>
+            <h2>Posts em destaque</h2>
             <span className="hint" style={{ fontSize: 13 }}>
-              {postMode === 'engajamento'
-                ? 'publicação a publicação, por engajamento no período'
-                : 'audiência de cada publicação, leitura mais recente'}
+              publicação a publicação, por engajamento no período
             </span>
-            <button type="button" className="button ghost small"
-              onClick={() => setPostMode(postMode === 'engajamento' ? 'audiencia' : 'engajamento')}>
-              <Icon name={postMode === 'engajamento' ? 'users' : 'heart'} size={14} />
-              {postMode === 'engajamento' ? 'Ver Audiência' : 'Ver Engajamento'}
-            </button>
           </div>
-          {postMode === 'audiencia' && data.ranking.length > 0 && (
-            <p className="hint" style={{ fontSize: 12.5, margin: '0 0 10px', lineHeight: 1.6 }}>
-              Audiência automática de cada publicação, direto da
-              sincronização. Quem visualizou a conta fica na subseção
-              Audiência, uma vez só.
-            </p>
-          )}
           {data.ranking.length === 0 ? (
             <div className="md-chart-empty">
               Nenhum post sincronizado neste período. Sincronize ou amplie o recorte.
@@ -934,77 +866,6 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                         <span className={`md-rank-thumb-link${tall ? ' tall' : ''}`}>{thumb}</span>
                       )}
                     <div className="md-rank-main">
-                      {postMode === 'audiencia' ? (() => {
-                        const aud = post.audience;
-                        const hasSplit = Boolean(aud && (
-                          aud.reachFollowers !== null || aud.reachNonFollowers !== null
-                          || aud.viewsFollowers !== null || aud.viewsNonFollowers !== null));
-                        const hasDemo = Boolean(aud && (
-                          aud.age.length || aud.gender.length
-                          || aud.city.length || aud.country.length));
-                        // Grade completa do que é DESTE post (Gabriel,
-                        // 2026-12-29): alcance/visualizações, split
-                        // seguidores x não seguidores se a Meta
-                        // entregar na mídia, visitas/novos/link e
-                        // conversões derivadas rotuladas. Sem texto de
-                        // desculpa repetido — a nota fica uma vez no
-                        // topo da seção; conta nunca repetida por post.
-                        const tiles: Array<[string, string, string]> = [
-                          ['Alcance', 'chart', post.reach === null ? '—' : num(post.reach)],
-                          ['Visualizações', 'play', post.views === null ? '—' : num(post.views)],
-                          ['Alcance · seguidores', 'users',
-                            aud?.reachFollowers == null ? '—' : num(aud.reachFollowers)],
-                          ['Alcance · não seguidores', 'users',
-                            aud?.reachNonFollowers == null ? '—' : num(aud.reachNonFollowers)],
-                          ['Visualizações · seguidores', 'play',
-                            aud?.viewsFollowers == null ? '—' : num(aud.viewsFollowers)],
-                          ['Visualizações · não seguidores', 'play',
-                            aud?.viewsNonFollowers == null ? '—' : num(aud.viewsNonFollowers)],
-                          ['Visitas ao perfil', 'eye',
-                            post.profileVisits === null ? '—' : num(post.profileVisits)],
-                          ['Novos seguidores', 'users',
-                            post.follows === null ? '—' : num(post.follows)],
-                          ['Toques no link da bio', 'link',
-                            post.bioLinkClicks === null ? '—' : num(post.bioLinkClicks)],
-                          ['Conversão visita → seguidor (derivado)', 'zap',
-                            post.visitToFollowerRate === null ? '—' : pct(post.visitToFollowerRate)],
-                          ['Alcance → visita ao perfil (derivado)', 'eye',
-                            post.reachToVisitRate === null ? '—' : pct(post.reachToVisitRate)],
-                          ['Visita → link da bio (derivado)', 'link',
-                            post.visitToBioLinkRate === null ? '—' : pct(post.visitToBioLinkRate)],
-                        ];
-                        return (
-                          <div className="md-aud-account">
-                            {hasSplit && aud && (
-                              <div className="md-aud-splits">
-                                <FollowSplit label="Alcance · seguidores x não seguidores"
-                                  followers={aud.reachFollowers}
-                                  nonFollowers={aud.reachNonFollowers}
-                                  unknown={aud.reachUnknown} />
-                                <FollowSplit label="Visualizações · seguidores x não seguidores"
-                                  followers={aud.viewsFollowers}
-                                  nonFollowers={aud.viewsNonFollowers}
-                                  unknown={aud.viewsUnknown} />
-                              </div>
-                            )}
-                            {aud?.manual && (
-                              <ManualPostAudienceView manual={aud.manual} />
-                            )}
-                            <div className="md-post-grid">
-                              {tiles.map(([label, icon, value]) => (
-                                <div key={label} className="md-post-stat">
-                                  <small><Icon name={icon} size={12} />{label}</small>
-                                  <strong>{value}</strong>
-                                </div>
-                              ))}
-                            </div>
-                            {hasDemo && aud && (
-                              <AudienceGroup title="Quem foi alcançado"
-                                data={{ age: aud.age, gender: aud.gender, city: aud.city, country: aud.country }} />
-                            )}
-                          </div>
-                        );
-                      })() : (<>
                       <div className="md-post-grid">
                         {([
                           ['Alcance', 'chart', post.reach],
@@ -1054,7 +915,6 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                             : 'Alcance/visualizações/salvamentos entram na próxima sincronização com insights por publicação.'}
                         </div>
                       )}
-                      </>)}
                     </div>
                     </div>
                   </li>

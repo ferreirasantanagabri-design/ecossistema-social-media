@@ -101,7 +101,7 @@ const NAV: Array<[View, string, string]> = [
   /* Senhas e Acessos virou subárea dentro de Clientes (Gabriel, 23/12). */
   /* Cofre Criativo fora da interface por enquanto (Gabriel, 2026-12-22):
      dados e seção preservados, só some dos menus — reversível. */
-  ['metricas', 'chart', 'Métricas & Relatórios'],
+  ['metricas', 'chart', 'Insights'],
   /* Contratos e Orçamentos unificados (Gabriel, 2026-12-23): menu único
      com subseção interna pra cada um. */
   ['documentos', 'signature', 'Contratos e Orçamentos'],
@@ -131,7 +131,7 @@ function migrateSavedNavOrder(saved: unknown, defaults: View[]): View[] {
 }
 const NAV_SHORT: Partial<Record<View, string>> = {
   dashboard: 'Início', clientes: 'Clientes', planejamento: 'Planejar',
-  postagens: 'Posts', metricas: 'Métricas',
+  postagens: 'Posts', metricas: 'Insights',
   roteiros: 'Roteiros', documentos: 'Docs',
 };
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
@@ -1043,6 +1043,13 @@ export default function GestorPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
+  /* Busca global (Gabriel, 29/12): mini pré-visualização agrupada ao
+     digitar, clique/teclado leva direto ao local. */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchIndex, setSearchIndex] = useState(0);
+  const [scriptOpenTarget, setScriptOpenTarget] = useState<{ id: string; nonce: number } | null>(null);
+  const [docOpenTarget, setDocOpenTarget] = useState<{ id: string; nonce: number } | null>(null);
+  const [planningOpenTarget, setPlanningOpenTarget] = useState<{ id: string; itemId?: string; nonce: number } | null>(null);
   const [assetKind, setAssetKind] = useState('Todos');
   const [selectedApprovalId, setSelectedApprovalId] = useState('');
   const [approvalHighlight, setApprovalHighlight] = useState('');
@@ -1601,6 +1608,173 @@ export default function GestorPage() {
   function openApprovalQueue(first?: Post) {
     if (first) { setSelectedApprovalId(first.id); setApprovalHighlight(first.id); }
     setView('aprovacoes');
+  }
+
+  type SearchResult = {
+    id: string; group: string; icon: string; title: string; sub: string;
+    client?: Client; action: () => void;
+  };
+  const searchNorm = (value: string) => value.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const searchGroups: Array<{ label: string; items: SearchResult[] }> = (() => {
+    const q = searchNorm(search.trim());
+    if (q.length < 2) return [];
+    const hit = (...parts: Array<string | null | undefined>) =>
+      searchNorm(parts.filter(Boolean).join(' ')).includes(q);
+    const groups = new Map<string, SearchResult[]>();
+    const add = (item: SearchResult) => {
+      const list = groups.get(item.group) ?? [];
+      if (list.length < 5) list.push(item);
+      groups.set(item.group, list);
+    };
+    const goClient = (client: Client) => {
+      if (client.stage === 'Ativo') setFocusId(client.id);
+      setClientSearch(client.name); openClientArea('cadastro');
+    };
+    const configEntries: Array<[string, string, string, typeof configTab, string]> = [
+      ['Configurações · Geral', 'settings', 'Ordem dos menus, layout da Início, versículo e ícones', 'geral', 'configuracao geral menu inicio versiculo icone tema'],
+      ['Configurações · Visualização do Cliente', 'eye', 'O que o cliente vê no portal', 'cliente', 'configuracao visualizacao cliente portal'],
+      ['Configurações · Textos padrão', 'message', 'Lembrete, Urgência e Acesso', 'textos', 'configuracao textos lembrete urgencia acesso whatsapp'],
+      ['Configurações · Presets de dimensionamento', 'image', 'Tamanhos internos dos posts', 'conteudo', 'configuracao preset dimensionamento tamanho'],
+      ['Configurações · Aparelhos e notificações', 'bell', 'Sessões, push e aparelhos', 'aparelhos', 'configuracao aparelhos notificacoes push sessao'],
+      ['Configurações · Automações', 'zap', 'Regras Se → Então e histórico', 'automacoes', 'configuracao automacoes regras'],
+      ['Configurações · Espaço e limpeza', 'settings', 'Gestão de espaço do Supabase', 'espaco', 'configuracao espaco limpeza supabase backup'],
+      ['Insights', 'chart', 'Métricas, audiência e relatórios', 'geral', 'insights metricas relatorios audiencia'],
+      ['Links de Aprovação', 'link', 'Links ativos dos clientes', 'geral', 'links aprovacao portal'],
+      ['Contas conectadas', 'chart', 'Contas Meta por cliente', 'geral', 'contas conectadas meta instagram facebook'],
+      ['Senhas e Acessos', 'lock', 'Acessos por cliente e rede', 'geral', 'senhas acessos login'],
+    ];
+    configEntries.forEach(([title, icon, sub, tab, keys]) => {
+      if (!hit(title, sub, keys)) return;
+      add({ id: `cfg-${title}`, group: 'Configurações e áreas', icon, title, sub,
+        action: () => {
+          if (title === 'Insights') setView('metricas');
+          else if (title === 'Links de Aprovação') setView('links');
+          else if (title === 'Contas conectadas') openClientArea('contas');
+          else if (title === 'Senhas e Acessos') openClientArea('senhas');
+          else { setConfigTab(tab); setView('configuracoes'); }
+        } });
+    });
+    clients.forEach((client) => {
+      if (hit(client.name, client.handle, client.niche, client.stage)) {
+        add({ id: `client-${client.id}`, group: 'Clientes', icon: 'users',
+          title: client.name,
+          sub: [client.handle, client.niche, client.stage].filter(Boolean).join(' · '),
+          client, action: () => goClient(client) });
+      }
+    });
+    sortPosts(posts).forEach((post) => {
+      const client = clientById(post.client_id);
+      if (!hit(post.title, post.caption, post.hashtags, post.format, post.network,
+        postStatusLabel(post.status), client?.name)) return;
+      const group = post.status === 'Ideia' ? 'Ideias'
+        : post.status === 'Aguardando Aprovação'
+          || post.status === 'Em Revisão (Ajuste Solicitado)' ? 'Aprovação' : 'Posts';
+      add({ id: `post-${post.id}`, group, icon: group === 'Ideias' ? 'zap' : 'send',
+        title: post.title || 'Post sem título',
+        sub: [client?.name, post.format, post.network, postStatusLabel(post.status),
+          post.scheduled_at ? new Date(post.scheduled_at).toLocaleDateString('pt-BR') : null]
+          .filter(Boolean).join(' · '),
+        client,
+        action: () => {
+          if (client) setFocusId(client.id);
+          if (group === 'Aprovação') openApprovalQueue(post);
+          else setPreviewPost(post);
+        } });
+    });
+    allScripts.forEach((script) => {
+      const client = clientById(script.clientId);
+      if (!hit(script.title, script.format, client?.name,
+        script.sections.map((section) => `${section.title} ${section.body}`).join(' '))) return;
+      add({ id: `script-${script.id}`, group: 'Roteiros', icon: 'clapper',
+        title: script.title || 'Roteiro sem título',
+        sub: [client?.name, script.format].filter(Boolean).join(' · '), client,
+        action: () => {
+          if (client) setFocusId(client.id);
+          setScriptOpenTarget({ id: script.id ?? '', nonce: Date.now() });
+          setView('roteiros');
+        } });
+    });
+    allDocuments.forEach((doc) => {
+      const client = clientById(doc.clientId);
+      if (!hit(doc.title, doc.status, client?.name,
+        doc.items.map((item) => item.description).join(' '))) return;
+      add({ id: `doc-${doc.id}`, group: 'Contratos e Orçamentos',
+        icon: doc.kind === 'contrato' ? 'signature' : 'calculator',
+        title: doc.title,
+        sub: [client?.name, doc.kind === 'contrato' ? 'Contrato' : 'Orçamento', doc.status]
+          .filter(Boolean).join(' · '), client,
+        action: () => {
+          if (client) setFocusId(client.id);
+          setDocKind(doc.kind);
+          setDocOpenTarget({ id: doc.id, nonce: Date.now() });
+          setView('documentos');
+        } });
+    });
+    allCaptures.forEach((capture) => {
+      const client = clientById(capture.clientId);
+      if (!hit(capture.title, capture.location, capture.agenda, client?.name)) return;
+      add({ id: `capture-${capture.id}`, group: 'Captações', icon: 'camera',
+        title: capture.title,
+        sub: [client?.name, captureDateLabel(capture.date), capture.location]
+          .filter(Boolean).join(' · '), client,
+        action: () => {
+          if (client) setFocusId(client.id);
+          setCaptureModal({ capture });
+        } });
+    });
+    allPlannings.forEach((planning) => {
+      const client = clientById(planning.clientId);
+      if (hit(planningTitle(planning), planning.theme, planning.monthLabel, client?.name)) {
+        add({ id: `planning-${planning.id}`, group: 'Planejamentos', icon: 'calendar',
+          title: planningTitle(planning),
+          sub: [client?.name, 'Planejamento destrinchado'].filter(Boolean).join(' · '), client,
+          action: () => {
+            if (client) setFocusId(client.id);
+            setPlanningOpenTarget({ id: planning.id ?? '', nonce: Date.now() });
+            setPlanMode('destrinchados'); setView('planejamento');
+          } });
+      }
+      planning.items.forEach((item) => {
+        if (!hit(item.title, item.code, item.format, item.approach, client?.name)) return;
+        add({ id: `planning-item-${planning.id}-${item.id}`, group: 'Planejamentos',
+          icon: 'calendar', title: item.title || item.code,
+          sub: [client?.name, planningTitle(planning), item.format].filter(Boolean).join(' · '),
+          client,
+          action: () => {
+            if (client) setFocusId(client.id);
+            setPlanningOpenTarget({ id: planning.id ?? '', itemId: item.id, nonce: Date.now() });
+            setPlanMode('destrinchados'); setView('planejamento');
+          } });
+      });
+    });
+    allCredentials.forEach((credential) => {
+      const client = clientById(credential.clientId);
+      if (!hit(credential.network, credential.label, client?.name)) return;
+      add({ id: `credential-${credential.id}`, group: 'Senhas e Acessos', icon: 'lock',
+        title: `${credential.label || credential.network} · ${client?.name ?? ''}`.trim(),
+        sub: credential.network, client,
+        action: () => {
+          if (client) setFocusId(client.id);
+          openClientArea('senhas');
+        } });
+    });
+    realAutomations.forEach((automation) => {
+      if (!hit(automation.name, automation.trigger_event, automation.action)) return;
+      add({ id: `automation-${automation.id}`, group: 'Automações', icon: 'zap',
+        title: automation.name, sub: automation.enabled ? 'Ativa' : 'Pausada',
+        action: () => { setConfigTab('automacoes'); setView('configuracoes'); } });
+    });
+    const order = ['Configurações e áreas', 'Clientes', 'Aprovação', 'Ideias', 'Posts',
+      'Roteiros', 'Contratos e Orçamentos', 'Captações', 'Planejamentos',
+      'Senhas e Acessos', 'Automações'];
+    return order.filter((label) => groups.has(label))
+      .map((label) => ({ label, items: groups.get(label) ?? [] }));
+  })();
+  const searchResults = searchGroups.flatMap((group) => group.items);
+  function chooseSearchResult(item: SearchResult) {
+    setSearchOpen(false); setSearch(''); setSearchIndex(0);
+    item.action();
   }
   function openActivity(item: Activity) {
     const post = item.post_id ? posts.find((post) => post.id === item.post_id) : undefined;
@@ -3033,11 +3207,88 @@ export default function GestorPage() {
                 </div>
               ) : null}
             </div>
-            <div className="search-pill">
-              <Icon name="search" size={17} />
-              <input aria-label="Buscar posts e campanhas" placeholder="Buscar posts…"
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); if (e.target.value) setView('planejamento'); }} />
+            <div className="global-search">
+              <div className="search-pill">
+                <Icon name="search" size={17} />
+                <input aria-label="Busca global" placeholder="Buscar tudo…"
+                  role="combobox" aria-expanded={searchOpen && search.trim().length >= 2}
+                  aria-controls="global-search-results"
+                  aria-activedescendant={searchResults[searchIndex]
+                    ? `global-search-${searchResults[searchIndex].id}` : undefined}
+                  value={search}
+                  onFocus={() => setSearchOpen(true)}
+                  onBlur={() => window.setTimeout(() => setSearchOpen(false), 140)}
+                  onChange={(e) => {
+                    setSearch(e.target.value); setSearchOpen(true); setSearchIndex(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      e.preventDefault(); setSearchOpen(true);
+                      if (!searchResults.length) return;
+                      const next = e.key === 'ArrowDown'
+                        ? (searchIndex + 1) % searchResults.length
+                        : (searchIndex - 1 + searchResults.length) % searchResults.length;
+                      setSearchIndex(next);
+                      window.requestAnimationFrame(() => document
+                        .getElementById(`global-search-${searchResults[next].id}`)
+                        ?.scrollIntoView({ block: 'nearest' }));
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const item = searchResults[searchIndex] ?? searchResults[0];
+                      if (item) chooseSearchResult(item);
+                      else if (search.trim()) { setSearchOpen(false); setView('planejamento'); }
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault(); setSearchOpen(false); setSearch(''); setSearchIndex(0);
+                    }
+                  }} />
+                {search ? (
+                  <button type="button" className="global-search-clear" aria-label="Limpar busca"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => { setSearch(''); setSearchIndex(0); }}>
+                    <Icon name="x" size={14} />
+                  </button>
+                ) : null}
+              </div>
+              {searchOpen && search.trim().length >= 2 ? (
+                <div className="global-search-panel" id="global-search-results" role="listbox"
+                  aria-label="Resultados da busca">
+                  {searchGroups.length ? searchGroups.map((group) => (
+                    <div className="global-search-group" key={group.label}>
+                      <p>{group.label}</p>
+                      {group.items.map((item) => {
+                        const index = searchResults.indexOf(item);
+                        const meta = item.client ? parseClientMeta(item.client.notes) : null;
+                        return (
+                          <button type="button" key={item.id}
+                            id={`global-search-${item.id}`} role="option"
+                            aria-selected={index === searchIndex}
+                            className={index === searchIndex ? 'active' : ''}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onMouseEnter={() => setSearchIndex(index)}
+                            onClick={() => chooseSearchResult(item)}>
+                            <span className="global-search-thumb"
+                              style={item.client ? { background: `${item.client.color}22`, color: item.client.color } : undefined}>
+                              {meta?.logoUrl
+                                ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} />
+                                : item.client ? initials(item.client.name)
+                                  : <Icon name={item.icon} size={18} />}
+                            </span>
+                            <span className="global-search-copy">
+                              <strong>{item.title}</strong>
+                              <small>{item.sub}</small>
+                            </span>
+                            <Icon name="chevronRight" size={16} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )) : (
+                    <div className="global-search-empty">
+                      Nada bate com “{search.trim()}”. Enter busca no Planejamento.
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </div>
             <span className="spacer" />
             <button type="button" className="button green link-cta"
@@ -3892,7 +4143,7 @@ export default function GestorPage() {
                 onChangeClient={changePlanningClient}
                 onThrowAsPost={throwPlanningItemAsPost}
                 onOpenPost={(post) => setPostModal({ post })}
-                onCreateCapture={openCaptureFromPlanning}
+                onCreateCapture={openCaptureFromPlanning} openTarget={planningOpenTarget}
               />
             ) : (() => {
               const visible = scopedPosts.filter((p) => `${p.title} ${p.caption ?? ''} ${p.network} ${p.format} ${clientById(p.client_id)?.name ?? ''}`
@@ -4930,7 +5181,7 @@ export default function GestorPage() {
                 + `Conteúdos aguardando aprovação: ${pendingPosts.length}. Publicados no fluxo: ${scopedPosts.filter((p) => p.status === 'Publicado').length}.`;
               return (<>
                 <div className="section-head">
-                  <div><h1>Métricas &amp; Relatórios</h1>
+                  <div><h1>Insights</h1>
                     <p>{focusClient ? focusClient.name : 'Consolidado da agência'}
                       {latestMonth ? ` · ${monthName(latestMonth)}` : ''}
                       {previousMonth ? ` · comparativo com ${monthName(previousMonth)}` : ''}</p></div>
@@ -5014,7 +5265,7 @@ export default function GestorPage() {
 
         {view === 'roteiros' && (
           <ScriptsSection clients={clients} focusClient={focusClient}
-            scripts={scopedScripts} posts={posts} busy={busy}
+            scripts={scopedScripts} posts={posts} busy={busy} openTarget={scriptOpenTarget}
             notify={(text) => { setMessage(text); setError(''); }}
             fail={(text) => setError(text)}
             onSave={async (script) => {
@@ -5071,7 +5322,7 @@ export default function GestorPage() {
             </div>
             <DocumentsSection key={kind} kind={kind}
               clients={clients}
-              focusClient={focusClient} documents={scopedDocuments(kind)}
+              focusClient={focusClient} documents={scopedDocuments(kind)} openTarget={docOpenTarget}
               template={docTemplates[kind]} busy={busy}
               notify={(text) => { setMessage(text); setError(''); }}
               fail={(text) => setError(text)}

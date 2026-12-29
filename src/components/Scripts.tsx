@@ -42,7 +42,7 @@ export function ScriptSheet({ script, clientName }: { script: VideoScript; clien
 }
 
 export default function ScriptsSection({
-  clients, focusClient, scripts, posts, busy,
+  clients, focusClient, scripts, posts, busy, openTarget,
   onSave, onDelete, onAssociate, notify, fail,
 }: {
   clients: Client[];
@@ -51,6 +51,8 @@ export default function ScriptsSection({
   scripts: VideoScript[];
   posts: Post[];
   busy: boolean;
+  /** Busca global: abre direto neste roteiro. */
+  openTarget?: { id: string; nonce: number } | null;
   onSave: (script: VideoScript) => Promise<boolean>;
   onDelete: (script: VideoScript) => void;
   onAssociate: (script: VideoScript, postId: string | null) => Promise<boolean>;
@@ -62,6 +64,12 @@ export default function ScriptsSection({
   const [editorError, setEditorError] = useState('');
   const [printScript, setPrintScript] = useState<VideoScript | null>(null);
   const [assocPost, setAssocPost] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!openTarget) return;
+    const target = scripts.find((script) => script.id === openTarget.id);
+    if (target) { setSearch(''); setEditor(structuredClone(target)); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTarget?.nonce]);
 
   const clientById = (id: string) => clients.find((c) => c.id === id) ?? null;
   const linkedPost = (script: VideoScript) =>

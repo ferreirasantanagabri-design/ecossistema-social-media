@@ -264,7 +264,7 @@ function DocModal({ title, subtitle, onClose, children }: {
 /* ---------------- seção Contratos / Orçamentos ---------------- */
 
 export default function DocumentsSection({
-  kind, clients, focusClient, documents, template, busy,
+  kind, clients, focusClient, documents, template, busy, openTarget,
   onSave, onDelete, onSaveTemplate, notify, fail,
 }: {
   kind: DocKind;
@@ -274,6 +274,8 @@ export default function DocumentsSection({
   documents: BusinessDocument[];
   template: DocumentTemplate;
   busy: boolean;
+  /** Busca global: abre direto neste documento. */
+  openTarget?: { id: string; nonce: number } | null;
   onSave: (doc: BusinessDocument) => Promise<boolean>;
   onDelete: (doc: BusinessDocument) => void;
   onSaveTemplate: (template: DocumentTemplate) => Promise<boolean>;
@@ -291,6 +293,12 @@ export default function DocumentsSection({
   const [savingPdf, setSavingPdf] = useState('');
   const [logoBusy, setLogoBusy] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!openTarget) return;
+    const target = documents.find((doc) => doc.id === openTarget.id);
+    if (target) { setSearch(''); setStatusFilter('Todos'); setEditor(structuredClone(target)); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTarget?.nonce]);
 
   const clientById = (id: string) => clients.find((c) => c.id === id) ?? null;
 
