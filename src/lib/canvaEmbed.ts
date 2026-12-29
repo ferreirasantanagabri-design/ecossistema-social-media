@@ -201,6 +201,44 @@ export function canvaEmbedShim(fallbacks: Record<string, string>, mobile = false
 }
 
 /**
+ * Query do GET /_ajax/documents/{id}/resources reconstruída para o
+ * proxy (api/canva-ajax). Foto dentro de moldura sumindo e virando o
+ * placeholder céu/grama (Gabriel, 29/12/2026, design "POV EM AÇÃO"):
+ * a allowlist antiga DESCARTAVA parâmetro que o player passasse a
+ * mandar e recusava (400) valor com mais de 512 caracteres — uma
+ * lista `blueprints` longa num design com muitas molduras derrubava
+ * a resposta inteira e o elemento nunca era criado. Host e caminho
+ * do proxy são fixos (www.canva.com/_ajax/documents/{id}/resources)
+ * e o `extension` (token do design público) continua validado por
+ * regex estrita, então repassar TODOS os parâmetros do player —
+ * re-encodados, sem caractere de controle, teto de tamanho — não
+ * abre SSRF e nunca mais perde um parâmetro include/blueprints novo.
+ * Retorna null quando a query é inválida (sem extension válido).
+ */
+const RESOURCE_EXTENSION_RE = /^[A-Za-z0-9_-]{6,64}$/;
+const RESOURCE_KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const RESOURCE_VALUE_MAX = 4096;
+
+export function canvaResourcesQuery(incoming: URLSearchParams): URLSearchParams | null {
+  const extension = incoming.get('extension');
+  if (!extension || !RESOURCE_EXTENSION_RE.test(extension)) return null;
+  const query = new URLSearchParams();
+  for (const [key, value] of incoming.entries()) {
+    if (!RESOURCE_KEY_RE.test(key)) return null;
+    if (value.length > RESOURCE_VALUE_MAX) return null;
+    // Sem caractere de controle: o valor é re-encodado pelo
+    // URLSearchParams, então &, # etc. nunca quebram a query.
+    if (/[\u0000-\u001f\u007f]/.test(value)) return null;
+    if (key === 'extension') {
+      if (!query.has('extension')) query.set('extension', extension);
+      continue;
+    }
+    query.append(key, value);
+  }
+  return query;
+}
+
+/**
  * Nº de páginas do design no HTML do embed: o bootstrap traz uma
  * entrada de thumbnail por página ("page":N,"pageHash":...) — medido
  * em design real de 18 páginas (22/12/2026). Sem entradas, null

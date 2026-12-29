@@ -1241,3 +1241,13 @@ permissões) e cadastre o ID dela na Vercel como `META_CONFIG_ID`
 `/me/assigned_pages` e `/me/assigned_instagram_accounts` com dedupe
 e tolerância a endpoint recusado. Erro na volta do OAuth fica em
 banner dispensável na tela Conectar contas.
+
+Foto dentro de moldura do Canva sumindo (29/12/2026): design editado
+e link reaplicado mostrava o placeholder céu/grama na moldura. Causas
+corrigidas na raiz: embed cacheado por até ~90 min (agora cache curto
+de 2 min, editor sempre busca o design atual com `f=`, versão do embed
+v=5), proxy `/_ajax/.../resources` descartando parâmetro novo do
+player e recusando `blueprints` com mais de 512 caracteres (agora
+repassa todos os parâmetros re-encodados, `extension` validado) e
+teto de 2 MB na resposta de recursos (agora 10 MB). Testes em
+`src/lib/canvaEmbed.test.mjs`.

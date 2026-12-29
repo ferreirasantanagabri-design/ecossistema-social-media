@@ -38,12 +38,20 @@ const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 const MAX_BODY = 4_000_000;
 const TIMEOUT_MS = 10_000;
 
-/* Cache em memória da instância (10 min): em CDN miss, o segundo
+/* Cache em memória da instância (2 min): em CDN miss, o segundo
    cliente/card com o mesmo design não paga de novo a busca do HTML
-   + validação das fotos. URLs assinadas vivem horas; 10 min é
-   seguro e o Cache-Control abaixo continua mandando no CDN. */
+   + validação das fotos. Era 10 min + CDN 30 min/SWR 1 h: Gabriel
+   editava o design no Canva, reaplicava o link e a preview seguia
+   mostrando o estado anterior (foto da moldura "sumida", placeholder
+   céu/grama — 29/12/2026). Cache curto + editor com f= fresco
+   (abaixo) fazem a arte atual aparecer ao reabrir. */
 const embedCache = new Map<string, { html: string; at: number }>();
-const EMBED_CACHE_MS = 10 * 60 * 1000;
+const EMBED_CACHE_MS = 2 * 60 * 1000;
+/* f= (editor, token por abertura/design): busca fresca no Canva,
+   sem CDN/navegador; o cache em memória de 30 s só deduplica a
+   rajada do pool de páginas do mesmo editor. */
+const FRESH_CACHE_MS = 30 * 1000;
+const FRESH_RE = /^[A-Za-z0-9_-]{1,32}$/;
 
 function failure(status: number, error: string) {
   return NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -56,12 +64,15 @@ export async function GET(request: Request) {
   // m=1 só vem do mobile: variante equilibrada + shim rápido.
   // Sem o parâmetro (desktop), a resposta é a de antes.
   const mobile = params.get('m') === '1';
-  if (!ID_RE.test(id) || (token && !ID_RE.test(token))) return failure(400, 'CANVA_EMBED_INVALID');
+  const fresh = params.get('f') ?? '';
+  if (!ID_RE.test(id) || (token && !ID_RE.test(token)) || (fresh && !FRESH_RE.test(fresh))) {
+    return failure(400, 'CANVA_EMBED_INVALID');
+  }
 
-  const cacheKey = `${id}/${token}/${mobile ? 'm' : 'd'}`;
+  const cacheKey = `${id}/${token}/${mobile ? 'm' : 'd'}${fresh ? `/f:${fresh}` : ''}`;
   const hit = embedCache.get(cacheKey);
-  if (hit && Date.now() - hit.at < EMBED_CACHE_MS) {
-    return new NextResponse(hit.html, { headers: embedHeaders(mobile) });
+  if (hit && Date.now() - hit.at < (fresh ? FRESH_CACHE_MS : EMBED_CACHE_MS)) {
+    return new NextResponse(hit.html, { headers: embedHeaders(mobile, Boolean(fresh)) });
   }
 
   const target = `https://www.canva.com/design/${id}${token ? `/${token}` : ''}/view?embed`;
@@ -133,15 +144,19 @@ export async function GET(request: Request) {
     const oldest = embedCache.keys().next().value;
     if (oldest) embedCache.delete(oldest);
   }
-  return new NextResponse(html, { headers: embedHeaders(mobile) });
+  return new NextResponse(html, { headers: embedHeaders(mobile, Boolean(fresh)) });
 }
 
-function embedHeaders(mobile: boolean): Record<string, string> {
+function embedHeaders(mobile: boolean, fresh = false): Record<string, string> {
   return {
       'Content-Type': 'text/html; charset=utf-8',
-      // URLs assinadas das fotos expiram em poucas horas; 30 min de
-      // cache + SWR acelera portal/troca de página sem link vencido.
-      'Cache-Control': 'public, max-age=1800, s-maxage=1800, stale-while-revalidate=3600',
+      // Cache curto de propósito (era 30 min + SWR 1 h): design
+      // editado no Canva precisa aparecer ao reabrir o post/link —
+      // estado velho em cache mostrava a moldura sem a foto nova.
+      // Editor (f=) nem cacheia: sempre o design atual.
+      'Cache-Control': fresh
+        ? 'no-store'
+        : 'public, max-age=120, s-maxage=120, stale-while-revalidate=300',
       // Só o nosso site (e dev local) pode embutir esta rota.
       'Content-Security-Policy': [
         "default-src https: data: blob: 'unsafe-inline' 'unsafe-eval'",

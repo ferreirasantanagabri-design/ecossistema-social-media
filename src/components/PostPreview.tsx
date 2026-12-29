@@ -169,12 +169,15 @@ function layoutFor(network: string): Layout {
  * (origem isolada), que entrega as fotos na maior variante também no
  * celular; se ela falhar, volta sozinho para o embed direto do Canva.
  */
-function canvaProxyUrl(id: string, token: string | null, mobile = false): string {
+function canvaProxyUrl(id: string, token: string | null, mobile = false, freshToken?: string): string {
   // v= versiona a rota do embed: correção nova vale na hora, sem
-  // depender de cache do navegador/CDN expirar. m=1 (só mobile):
-  // variante de foto equilibrada (SCREEN_2X) + shim de ready rápido
-  // — desktop pede exatamente a mesma URL de antes.
-  const query = `id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}&v=4${mobile ? '&m=1' : ''}`;
+  // depender de cache do navegador/CDN expirar (v=5: foto da moldura
+  // sumindo por cache velho/proxy de recursos, 29/12/2026). m=1 (só
+  // mobile): variante de foto equilibrada (SCREEN_2X) + shim de
+  // ready rápido. f= (só editor): token por abertura/design — a
+  // rota busca o design ATUAL no Canva, sem cache, pra foto recém-
+  // colocada na moldura aparecer ao aplicar o link.
+  const query = `id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}&v=5${mobile ? '&m=1' : ''}${freshToken ? `&f=${encodeURIComponent(freshToken)}` : ''}`;
   if (typeof window !== 'undefined'
     && window.location.hostname === 'ecossistema-social-media.vercel.app') {
     return `https://ecossistema-social-media-embed.vercel.app/api/canva-embed?${query}`;
@@ -184,10 +187,12 @@ function canvaProxyUrl(id: string, token: string | null, mobile = false): string
 
 const CANVA_PRELOAD_ALL_MAX = 20;
 
-function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = false, onStatus }: {
+function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = false, onStatus, fresh = false }: {
   designId: string; token: string | null; page: number; maxPage: number;
   /** Quantidade de páginas informada: pré-carrega todas (até o teto). */
   knownPages: boolean;
+  /** Editor: embed sempre fresco (design atual, sem cache velho). */
+  fresh?: boolean;
   /** Mobile: avisa o pai se a arte carregou ou falhou de verdade
       (hint de compartilhamento só aparece em falha real). */
   onStatus?: (status: 'ready' | 'failed') => void;
@@ -208,6 +213,14 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
   const [everInView, setEverInView] = useState(false);
   const [docVisible, setDocVisible] = useState(true);
   const poolRef = useRef<HTMLDivElement>(null);
+  // Token fresco do editor: nasce na abertura e renasce quando o
+  // design/link troca — reaplicar o link busca o estado atual.
+  const freshRef = useRef<{ key: string; token: string }>({ key: '', token: '' });
+  const freshKey = `${designId}/${token ?? ''}`;
+  if (fresh && freshRef.current.key !== freshKey) {
+    freshRef.current = { key: freshKey, token: Date.now().toString(36) };
+  }
+  const freshToken = fresh ? freshRef.current.token : undefined;
   useEffect(() => {
     const query = window.matchMedia('(max-width: 767px)');
     const update = () => { setMobile(query.matches); setMobileKnown(true); };
@@ -393,7 +406,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
     // sem remontar na tela cheia (mesmo elemento vira fixed por CSS).
     const src = fallback
       ? canvaEmbedUrl(designId, page, token)
-      : `${canvaProxyUrl(designId, token, true)}#${page}`;
+      : `${canvaProxyUrl(designId, token, true, freshToken)}#${page}`;
     return (
       <div ref={poolRef} className="canva-pool">
         {!gated ? (
@@ -441,7 +454,7 @@ function CanvaPool({ designId, token, page, maxPage, knownPages, suspended = fal
         const isVisible = p === visible;
         const src = fallback
           ? canvaEmbedUrl(designId, p, token)
-          : `${canvaProxyUrl(designId, token, mobile)}#${p}`;
+          : `${canvaProxyUrl(designId, token, mobile, freshToken)}#${p}`;
         return (
           <div key={`${fallback ? 'direct' : 'proxy'}-${p}`}
             className={`canva-page${isVisible ? ' is-visible' : ''}`}
@@ -1029,6 +1042,7 @@ export default function PostPreview({
             designId={canvaDesign.id} token={canvaDesign.token}
             page={page} maxPage={maxPage} knownPages={total > 1}
             suspended={!inFullscreen && fullscreen && !isMobile}
+            fresh={variant === 'editor'}
             onStatus={onCanvaStatus} />
         ) : null}
 

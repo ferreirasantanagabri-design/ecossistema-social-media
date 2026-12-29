@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canvaResourcesQuery } from '@/lib/canvaEmbed';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,27 +22,23 @@ export const dynamic = 'force-dynamic';
  *
  * Segurança (anti-SSRF): host fixo www.canva.com, somente três GETs
  * conhecidos (resources do documento, ae/time, csrf3/ae), ID/token
- * validados por regex estrita e query reconstruída de uma allowlist
- * de parâmetros. POST de telemetria do player (createBatch) é
+ * validados por regex estrita e query reconstruída repassando todos
+ * os parâmetros do player re-encodados (canvaResourcesQuery — a
+ * allowlist antiga descartava parâmetro novo e recusava blueprints
+ * longo, e a foto da moldura sumia: Gabriel, 29/12/2026). POST de
+ * telemetria do player (createBatch) é
  * respondido localmente e nunca encaminhado. Sem cookies nos dois
  * sentidos: a resposta do Canva não carrega Set-Cookie para o
  * cliente e nada do cliente vai para o Canva além do ID/token do
  * design público que ele já está vendo.
  */
 const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
-const MAX_BODY = 2_000_000;
+// Design com muitas molduras/fotos: a definição dos elementos passa
+// fácil de 2 MB — teto antigo derrubava a resposta inteira (502) e
+// a foto da moldura virava placeholder. 10 MB barra só o absurdo.
+const MAX_BODY = 10_000_000;
 const TIMEOUT_MS = 10_000;
 const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-
-/** Parâmetros de query que o player manda no resources — só estes passam. */
-const RESOURCE_PARAMS = [
-  'extension',
-  'includeFonts', 'includeMedia', 'includeVideos', 'includeAudio',
-  'includeEmbeds', 'includeCodelets', 'includeScenes',
-  'includeMotionGraphics', 'includeBlueprints', 'includeOrphaned',
-  'blueprints', 'limit',
-] as const;
-const PARAM_VALUE_RE = /^[A-Za-z0-9_.:,-]{0,512}$/;
 
 function failure(status: number) {
   return NextResponse.json(
@@ -96,21 +93,14 @@ export async function GET(
   }
 
   if (path.length === 3 && path[0] === 'documents' && path[2] === 'resources' && ID_RE.test(path[1])) {
-    const incoming = new URL(request.url).searchParams;
-    const query = new URLSearchParams();
-    for (const key of RESOURCE_PARAMS) {
-      const value = incoming.get(key);
-      if (value === null) continue;
-      if (key === 'extension' && !ID_RE.test(value)) return failure(400);
-      if (!PARAM_VALUE_RE.test(value)) return failure(400);
-      query.set(key, value);
-    }
-    if (!query.has('extension')) return failure(400);
-    // Cache curto igual ao do embed: a definição do blueprint pode
-    // trazer URLs assinadas que expiram em poucas horas.
+    const query = canvaResourcesQuery(new URL(request.url).searchParams);
+    if (!query) return failure(400);
+    // Cache bem curto: design editado no Canva (foto nova na moldura)
+    // tem que aparecer ao reabrir — definição velha em cache mostrava
+    // o placeholder. URLs assinadas também expiram em poucas horas.
     return proxyGet(
       `https://www.canva.com/_ajax/documents/${path[1]}/resources?${query.toString()}`,
-      'public, max-age=300, s-maxage=600, stale-while-revalidate=1800',
+      'public, max-age=60, s-maxage=60, stale-while-revalidate=120',
     );
   }
 
