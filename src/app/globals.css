@@ -2639,19 +2639,30 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   max-width:190px;padding:10px 14px;border-radius:14px}
 .doc-sheet-client-logo img{display:block;max-width:162px;max-height:72px;
   width:auto;height:auto;object-fit:contain}
-.doc-sheet-table{width:100%;border-collapse:collapse;margin:8px 0 4px}
+/* Tabela de itens: grade fixa 46/12/21/21, contorno completo e
+   totais dentro da grade — idêntica no preview e no PDF. */
+.doc-sheet-table-wrap{margin:8px 0 4px;border:1px solid #d9d9ec;
+  border-radius:10px;overflow:hidden}
+.doc-sheet-table{width:100%;border-collapse:separate;border-spacing:0;
+  table-layout:fixed;font-variant-numeric:tabular-nums}
 .doc-sheet-table th{color:#fff;text-align:left;font-size:11.5px;font-weight:800;
-  text-transform:uppercase;letter-spacing:.06em;padding:9px 10px}
-.doc-sheet-table th:first-child{border-radius:8px 0 0 8px}
-.doc-sheet-table th:last-child{border-radius:0 8px 8px 0}
-.doc-sheet-table td{padding:9px 10px;border-bottom:1px solid #e6e6f2;vertical-align:top}
+  text-transform:uppercase;letter-spacing:.06em;padding:11px 14px;
+  white-space:nowrap}
+.doc-sheet-table th+th{border-left:1px solid rgba(255,255,255,.16)}
+.doc-sheet-table td{padding:10px 14px;vertical-align:top;
+  border-top:1px solid #e6e6f2;overflow-wrap:break-word}
+.doc-sheet-table td+td{border-left:1px solid #ececf6}
+.doc-sheet-table tbody tr:nth-child(even) td{background:#fafaff}
+.doc-sheet-table .qty{text-align:center;white-space:nowrap}
 .doc-sheet-table .num{text-align:right;white-space:nowrap}
 .doc-sheet-empty-items{color:#5d5d7a;text-align:center}
-.doc-sheet-totals{display:grid;gap:4px;justify-items:end;margin:14px 0 4px}
-.doc-sheet-totals>div{display:flex;gap:26px;justify-content:space-between;min-width:250px}
-.doc-sheet-totals span{color:#5d5d7a}
-.doc-sheet-totals .grand{border-top:2px solid #11114e;padding-top:8px;margin-top:4px;
-  font-size:16px}
+.doc-sheet-totals td{background:#f7f7fd;border-top:1px solid #e6e6f2;
+  padding-top:8px;padding-bottom:8px}
+.doc-sheet-totals tr:first-child td{border-top:1.5px solid #c9c9e4}
+.doc-sheet-totals .total-label{color:#5d5d7a;white-space:nowrap}
+.doc-sheet-totals .grand td{border-top:2px solid #11114e;
+  padding-top:11px;padding-bottom:11px;font-size:16px}
+.doc-sheet-totals .grand .total-label{color:#17172e;font-weight:800}
 .doc-sheet-terms{margin:18px 0 0;display:grid;gap:4px}
 .doc-sheet-terms p{margin:0}
 .doc-sheet-text{margin:20px 0 0}
@@ -3228,15 +3239,8 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
     overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .asset-actions{flex:none}
 
-  /* --- folha A4 (Contratos/Orçamentos): Serviço/item com largura real --- */
-  .doc-sheet-table{table-layout:fixed}
-  .doc-sheet-table th:nth-child(1){width:40%}
-  .doc-sheet-table th:nth-child(2){width:12%;white-space:nowrap}
-  .doc-sheet-table th:nth-child(3){width:24%}
-  .doc-sheet-table th:nth-child(4){width:24%}
-  .doc-sheet-table th.num{white-space:normal}
-  .doc-sheet-table th,.doc-sheet-table td{padding-left:6px;padding-right:6px}
-  .doc-sheet-table td:first-child{overflow-wrap:break-word}
+  /* Folha A4 (Contratos/Orçamentos): a folha é fixa e só escala no
+     mobile — nenhuma regra de tabela aqui, pra não divergir do PDF. */
 }
 @media(min-width:861px){
   /* --- Planejamento Lista: respiro entre colunas/selecionáveis --- */

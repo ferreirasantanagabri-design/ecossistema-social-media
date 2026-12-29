@@ -102,10 +102,18 @@ export function DocumentSheet({ doc, client, template }: {
         ) : null}
       </section>
 
+      {/* Grade fixa 46/12/21/21 — a MESMA do PDF (documentPdf.ts):
+          Qtd. centrada, valores à direita sob o cabeçalho e
+          Subtotal/Total dentro do contorno, na coluna TOTAL. */}
+      <div className="doc-sheet-table-wrap">
       <table className="doc-sheet-table">
+        <colgroup>
+          <col style={{ width: '46%' }} /><col style={{ width: '12%' }} />
+          <col style={{ width: '21%' }} /><col style={{ width: '21%' }} />
+        </colgroup>
         <thead>
           <tr style={{ background: accent }}>
-            <th>Serviço / item</th><th className="num">Qtd.</th>
+            <th>Serviço / item</th><th className="qty">Qtd.</th>
             <th className="num">Valor unit.</th><th className="num">Total</th>
           </tr>
         </thead>
@@ -113,7 +121,7 @@ export function DocumentSheet({ doc, client, template }: {
           {items.length ? items.map((item, index) => (
             <tr key={index}>
               <td>{item.description || '—'}</td>
-              <td className="num">{item.quantity}</td>
+              <td className="qty">{item.quantity}</td>
               <td className="num">{formatBRL(item.unitPrice)}</td>
               <td className="num">{formatBRL(item.quantity * item.unitPrice)}</td>
             </tr>
@@ -121,17 +129,27 @@ export function DocumentSheet({ doc, client, template }: {
             <tr><td colSpan={4} className="doc-sheet-empty-items">Nenhum item ainda.</td></tr>
           )}
         </tbody>
+        <tfoot className="doc-sheet-totals">
+          <tr>
+            <td colSpan={2} aria-hidden="true" />
+            <td className="total-label">Subtotal</td>
+            <td className="num"><strong>{formatBRL(subtotal)}</strong></td>
+          </tr>
+          {discount > 0 ? (
+            <tr>
+              <td colSpan={2} aria-hidden="true" />
+              <td className="total-label">Desconto ({discountPercent}%)</td>
+              <td className="num"><strong>−{formatBRL(discount)}</strong></td>
+            </tr>
+          ) : null}
+          <tr className="grand">
+            <td colSpan={2} aria-hidden="true" />
+            <td className="total-label">Total</td>
+            <td className="num"><strong style={{ color: accent }}>{formatBRL(total)}</strong></td>
+          </tr>
+        </tfoot>
       </table>
-
-      <section className="doc-sheet-totals">
-        <div><span>Subtotal</span><strong>{formatBRL(subtotal)}</strong></div>
-        {discount > 0 ? (
-          <div><span>Desconto ({discountPercent}%)</span><strong>−{formatBRL(discount)}</strong></div>
-        ) : null}
-        <div className="grand" style={{ borderColor: accent }}>
-          <span>Total</span><strong style={{ color: accent }}>{formatBRL(total)}</strong>
-        </div>
-      </section>
+      </div>
 
       {(doc.startDate || doc.endDate || doc.paymentTerms.trim()) ? (
         <section className="doc-sheet-terms">

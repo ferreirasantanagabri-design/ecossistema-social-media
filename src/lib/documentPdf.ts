@@ -271,46 +271,109 @@ export function buildDocumentPdf(
   }
   pdf.y -= 16;
 
-  /* tabela de itens */
-  const colQty = MARGIN + CONTENT_W * 0.58;
-  const colUnit = MARGIN + CONTENT_W * 0.82;
-  const colTotal = W - MARGIN;
-  pdf.ensure(70);
-  pdf.rect(MARGIN, pdf.y, CONTENT_W, 30, accent, 8);
-  pdf.text('SERVIÇO / ITEM', MARGIN + 12, pdf.y - 9, 9.5, true, WHITE);
-  pdf.text('QTD.', colQty, pdf.y - 9, 9.5, true, WHITE, 'right');
-  pdf.text('VALOR UNIT.', colUnit, pdf.y - 9, 9.5, true, WHITE, 'right');
-  pdf.text('TOTAL', colTotal - 12, pdf.y - 9, 9.5, true, WHITE, 'right');
-  pdf.y -= 30;
-  if (!items.length) {
-    pdf.text('Nenhum item ainda.', W / 2, pdf.y - 10, 11, false, DIM, 'center');
-    pdf.y -= 36;
-  }
-  for (const item of items) {
-    const descLines = wrap(item.description || '—', 11, CONTENT_W * 0.52);
-    const rowH = Math.max(30, descLines.length * 15 + 14);
-    pdf.ensure(rowH + 10);
-    descLines.forEach((lineText, i) => pdf.text(lineText, MARGIN + 12, pdf.y - 10 - i * 15, 11));
-    pdf.text(String(item.quantity), colQty, pdf.y - 10, 11, false, INK, 'right');
-    pdf.text(formatBRL(item.unitPrice), colUnit, pdf.y - 10, 11, false, INK, 'right');
-    pdf.text(formatBRL(item.quantity * item.unitPrice), colTotal - 12, pdf.y - 10, 11, false, INK, 'right');
-    pdf.y -= rowH;
-    pdf.line(MARGIN, pdf.y + 4, W - MARGIN, pdf.y + 4, LINE, 0.8);
-  }
-  pdf.y -= 14;
-
-  /* totais */
-  pdf.ensure(80);
-  const totalRow = (label: string, value: string, grand = false) => {
-    if (grand) { pdf.y -= 16; pdf.line(W - MARGIN - 240, pdf.y + 10, W - MARGIN, pdf.y + 10, accent, 2); }
-    pdf.text(label, W - MARGIN - 240, pdf.y - 4, grand ? 14 : 11, grand, grand ? INK : DIM);
-    pdf.text(value, W - MARGIN, pdf.y - 4, grand ? 14 : 11, true, grand ? accent : INK, 'right');
-    pdf.y -= grand ? 30 : 22;
+  /* Tabela de itens: grade fixa 46/12/21/21, contorno completo e
+     totais dentro da grade — a MESMA folha do preview. Qtd. centrada,
+     valores à direita sob o cabeçalho, Subtotal/Total na coluna TOTAL. */
+  const PAD = 12;
+  const xQty = MARGIN + CONTENT_W * 0.46;
+  const xUnit = MARGIN + CONTENT_W * 0.58;
+  const xTotalCol = MARGIN + CONTENT_W * 0.79;
+  const xEnd = W - MARGIN;
+  const qtyCenter = xQty + CONTENT_W * 0.06;
+  const unitRight = xTotalCol - PAD;
+  const totalRight = xEnd - PAD;
+  const BORDER: RGB = [0.851, 0.851, 0.925]; // #d9d9ec
+  const ZEBRA: RGB = [0.98, 0.98, 1]; // #fafaff
+  const TOTALS_BG: RGB = [0.969, 0.969, 0.992]; // #f7f7fd
+  const fitSize = (value: string, maxW: number, base: number, bold = false) => {
+    let size = base;
+    while (size > 8 && textW(value, size, bold) > maxW) size -= 0.5;
+    return size;
   };
-  totalRow('Subtotal', formatBRL(subtotal));
-  if (discount > 0) totalRow(`Desconto (${discountPercent}%)`, `-${formatBRL(discount)}`);
-  totalRow('Total', formatBRL(total), true);
-  pdf.y -= 10;
+  const drawTableHeader = () => {
+    pdf.rect(MARGIN, pdf.y, CONTENT_W, 32, accent, 8);
+    pdf.rect(MARGIN, pdf.y - 16, CONTENT_W, 16, accent); // cantos de baixo retos
+    const divider: RGB = [
+      accent[0] + (1 - accent[0]) * 0.16,
+      accent[1] + (1 - accent[1]) * 0.16,
+      accent[2] + (1 - accent[2]) * 0.16,
+    ];
+    for (const x of [xQty, xUnit, xTotalCol]) pdf.line(x, pdf.y, x, pdf.y - 32, divider, 0.7);
+    pdf.text('SERVIÇO / ITEM', MARGIN + PAD, pdf.y - 10, 9.5, true, WHITE);
+    pdf.text('QTD.', qtyCenter, pdf.y - 10, 9.5, true, WHITE, 'center');
+    pdf.text('VALOR UNIT.', unitRight, pdf.y - 10, 9.5, true, WHITE, 'right');
+    pdf.text('TOTAL', totalRight, pdf.y - 10, 9.5, true, WHITE, 'right');
+    pdf.y -= 32;
+  };
+  const drawRowFrame = (rowH: number, zebra: boolean) => {
+    if (zebra) pdf.rect(MARGIN, pdf.y, CONTENT_W, rowH, ZEBRA);
+    for (const x of [xQty, xUnit, xTotalCol]) pdf.line(x, pdf.y, x, pdf.y - rowH, LINE, 0.7);
+    pdf.line(MARGIN, pdf.y, MARGIN, pdf.y - rowH, BORDER, 0.9);
+    pdf.line(xEnd, pdf.y, xEnd, pdf.y - rowH, BORDER, 0.9);
+    pdf.line(MARGIN, pdf.y - rowH, xEnd, pdf.y - rowH, LINE, 0.8);
+  };
+  pdf.ensure(110);
+  drawTableHeader();
+  if (!items.length) {
+    const rowH = 36;
+    drawRowFrame(rowH, false);
+    pdf.text('Nenhum item ainda.', W / 2, pdf.y - 11, 11, false, DIM, 'center');
+    pdf.y -= rowH;
+  }
+  items.forEach((item, index) => {
+    const descLines = wrap(item.description || '-', 11, CONTENT_W * 0.46 - PAD * 2);
+    const rowH = Math.max(34, descLines.length * 15 + 16);
+    if (pdf.y - rowH < MARGIN + 30) {
+      pdf.line(MARGIN, pdf.y, xEnd, pdf.y, BORDER, 0.9);
+      pdf.newPage();
+      drawTableHeader();
+    }
+    drawRowFrame(rowH, index % 2 === 1);
+    descLines.forEach((lineText, i) => pdf.text(lineText, MARGIN + PAD, pdf.y - 10 - i * 15, 11));
+    pdf.text(String(item.quantity), qtyCenter, pdf.y - 10, 11, false, INK, 'center');
+    const unit = formatBRL(item.unitPrice);
+    const lineTotal = formatBRL(item.quantity * item.unitPrice);
+    pdf.text(unit, unitRight, pdf.y - 10,
+      fitSize(unit, CONTENT_W * 0.21 - PAD * 2, 11), false, INK, 'right');
+    pdf.text(lineTotal, totalRight, pdf.y - 10,
+      fitSize(lineTotal, CONTENT_W * 0.21 - PAD * 2, 11), false, INK, 'right');
+    pdf.y -= rowH;
+  });
+
+  /* totais dentro do contorno, rótulo na coluna VALOR UNIT. e valor
+     alinhado à direita na coluna TOTAL (mesma borda dos itens) */
+  const totalRows: Array<{ label: string; value: string; grand?: boolean }> = [
+    { label: 'Subtotal', value: formatBRL(subtotal) },
+    ...(discount > 0
+      ? [{ label: `Desconto (${discountPercent}%)`, value: `-${formatBRL(discount)}` }]
+      : []),
+    { label: 'Total', value: formatBRL(total), grand: true },
+  ];
+  const totalsH = totalRows.reduce((sum, row) => sum + (row.grand ? 40 : 30), 0);
+  if (pdf.y - totalsH < MARGIN + 20) {
+    pdf.line(MARGIN, pdf.y, xEnd, pdf.y, BORDER, 0.9);
+    pdf.newPage();
+    drawTableHeader();
+  }
+  pdf.rect(MARGIN, pdf.y, CONTENT_W, totalsH, TOTALS_BG);
+  pdf.line(MARGIN, pdf.y, xEnd, pdf.y, [0.788, 0.788, 0.894], 1.2);
+  totalRows.forEach((row, index) => {
+    const rowH = row.grand ? 40 : 30;
+    if (row.grand) pdf.line(MARGIN, pdf.y, xEnd, pdf.y, accent, 2);
+    for (const x of [xQty, xUnit, xTotalCol]) pdf.line(x, pdf.y, x, pdf.y - rowH, LINE, 0.7);
+    pdf.line(MARGIN, pdf.y, MARGIN, pdf.y - rowH, BORDER, 0.9);
+    pdf.line(xEnd, pdf.y, xEnd, pdf.y - rowH, BORDER, 0.9);
+    if (index < totalRows.length - 1) pdf.line(MARGIN, pdf.y - rowH, xEnd, pdf.y - rowH, LINE, 0.8);
+    const textY = pdf.y - (row.grand ? 13 : 9);
+    pdf.text(row.label, xUnit + PAD, textY, row.grand ? 14 : 11, Boolean(row.grand),
+      row.grand ? INK : DIM);
+    pdf.text(row.value, totalRight, textY,
+      fitSize(row.value, CONTENT_W * 0.21 - PAD * 2, row.grand ? 14 : 11, true),
+      true, row.grand ? accent : INK, 'right');
+    pdf.y -= rowH;
+  });
+  pdf.line(MARGIN, pdf.y, xEnd, pdf.y, BORDER, 0.9);
+  pdf.y -= 22;
 
   /* vigência / validade / pagamento */
   const terms: Array<[string, string]> = [];
