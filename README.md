@@ -280,8 +280,11 @@ realce da coluna destino, auto-scroll nas bordas, salvamento otimista no
 Supabase e rollback em erro. Não há setinhas de etapa: status só muda
 arrastando ou editando o cliente/post. O sino no topo mostra notificações
 quando o cliente aprova ou solicita ajuste pelo link (badge de não lidas,
-painel com marcar todas como lidas e clique que leva à Aprovação; estado
-lido/não lido fica no navegador; atualização por polling leve e ao voltar
+painel com marcar todas como lidas — que exclui todas da lista —,
+lixeirinha discreta em cada notificação pra excluir individualmente e
+clique que leva à Aprovação; estado lido fica no navegador e lida não
+volta ao reabrir/recarregar, sem apagar post nem decisão; atualização
+por polling leve e ao voltar
 para a aba). Além do sino, há **Web Push de verdade**: com o app
 instalado na tela inicial e ativado em Configurações → Notificações push,
 a aprovação/ajuste do cliente chega como notificação na tela do aparelho

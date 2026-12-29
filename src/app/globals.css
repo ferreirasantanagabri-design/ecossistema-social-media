@@ -875,9 +875,15 @@ body.drag-active *{cursor:grabbing!important}
   padding:16px 16px 12px;border-bottom:1px solid var(--border)}
 .notif-head strong{font-size:16px;font-weight:800}
 .notif-list{overflow:auto;overscroll-behavior:contain;padding:8px;display:grid;gap:4px}
-.notif-item{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;border:0;
+.notif-item{display:flex;gap:4px;align-items:flex-start;width:100%;text-align:left;border:0;
   background:transparent;color:var(--text);border-radius:16px;padding:12px;transition:background .15s}
 .notif-item:hover{background:var(--surface2)}
+.notif-main{display:flex;gap:12px;align-items:flex-start;flex:1;min-width:0;text-align:left;
+  border:0;background:transparent;color:inherit;padding:0;cursor:pointer}
+.notif-trash{flex:none;width:28px;height:28px;margin:-4px -4px 0 0;display:grid;place-items:center;
+  border:0;border-radius:9px;background:transparent;color:var(--dim);opacity:.55;
+  transition:opacity .15s,background .15s,color .15s}
+.notif-trash:hover,.notif-trash:focus-visible{opacity:1;background:#dc262618;color:var(--red)}
 .notif-item.unread{background:#6c5cff14}
 .notif-item strong{font-size:14px;line-height:1.4;display:block}
 .notif-item small{font-size:12px;line-height:1.45}

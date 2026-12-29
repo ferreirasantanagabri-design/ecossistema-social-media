@@ -29,6 +29,7 @@ import {
   serializeScript, withPostScript, type VideoScript,
 } from '@/lib/scripts';
 import { parseClientComment, withClientComment } from '@/lib/clientComment';
+import { NOTIFICATION_EVENTS, markAllNotificationsRead, visibleNotifications } from '@/lib/notifications';
 import { activePostOptions, parsePostOptions, winningOption, withPostOptions } from '@/lib/postOptions';
 import { saveDocument, saveDocumentTemplate } from '@/services/documents';
 import {
@@ -191,8 +192,7 @@ function brandHexes(meta: ClientMeta, fallback: string): string[] {
   return found.length ? [...new Set(found)].slice(0, 6) : [fallback];
 }
 /** Notificação = decisão do cliente pelo link (portal). Decisão manual do
- *  gestor e ações próprias não viram notificação. */
-const NOTIFICATION_EVENTS = new Set(['post_approved', 'adjustment_requested']);
+ *  gestor e ações próprias não viram notificação (lib/notifications). */
 function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const minutes = Math.floor(diff / 60000);
@@ -1633,8 +1633,11 @@ export default function GestorPage() {
     return () => { window.clearTimeout(t); window.clearTimeout(clear); };
   }, [view, crmHighlight, kanbanHighlight, planDayHighlight]);
 
-  const notifications = activity.filter((a) => NOTIFICATION_EVENTS.has(a.event));
-  const unreadNotifications = notifications.filter((a) => !readNotifIds.includes(a.id));
+  /* Gabriel (2026-12-29): marcar como lidas exclui todas da lista.
+     A lista do sino só mostra não lidas; lida some de vez (ids
+     persistidos no aparelho), sem apagar post nem decisão. */
+  const notifications = visibleNotifications(activity, readNotifIds);
+  const unreadNotifications = notifications;
   function clearAppBadge() {
     try {
       const nav = navigator as Navigator & { clearAppBadge?: () => Promise<void> };
@@ -5568,7 +5571,7 @@ export default function GestorPage() {
             <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
               {unreadNotifications.length ? (
                 <button type="button" className="link-action violet"
-                  onClick={() => { clearAppBadge(); persistReadIds([...notifications.map((n) => n.id), ...readNotifIds]); }}>
+                  onClick={() => { clearAppBadge(); persistReadIds(markAllNotificationsRead(notifications, readNotifIds)); }}>
                   Marcar todas como lidas
                 </button>
               ) : null}
@@ -5579,29 +5582,38 @@ export default function GestorPage() {
           {notifications.length === 0 ? (
             <div className="notif-empty">
               <span className="big"><Icon name="bell" size={30} /></span>
-              <strong>Nenhuma notificação ainda</strong>
-              <p>Quando um cliente aprovar um post ou solicitar ajuste pelo Link Mágico, o aviso aparece aqui.</p>
+              <strong>Nenhuma notificação</strong>
+              <p>Tudo lido por aqui. Quando um cliente aprovar um post ou solicitar ajuste pelo Link Mágico, o aviso aparece aqui.</p>
             </div>
           ) : (
             <div className="notif-list">
               {notifications.slice(0, 30).map((item) => {
-                const unread = !readNotifIds.includes(item.id);
                 const approved = item.event === 'post_approved';
                 const text = notificationText(item);
                 return (
-                  <button key={item.id} type="button"
-                    className={`notif-item${unread ? ' unread' : ''}`}
-                    onClick={() => openNotification(item)}>
-                    <span className={`notif-icon ${approved ? 'ok' : 'adjust'}`}>
-                      <Icon name={approved ? 'check' : 'message'} size={16} />
-                    </span>
-                    <span className="grow">
-                      <strong>{text.title}</strong>
-                      <small>{text.detail}</small>
-                      <small>{relativeTime(item.created_at)} · {formatDate(item.created_at)}</small>
-                    </span>
-                    {unread ? <span className="notif-dot" aria-label="Não lida" /> : null}
-                  </button>
+                  <div key={item.id} className="notif-item unread">
+                    <button type="button" className="notif-main"
+                      onClick={() => openNotification(item)}>
+                      <span className={`notif-icon ${approved ? 'ok' : 'adjust'}`}>
+                        <Icon name={approved ? 'check' : 'message'} size={16} />
+                      </span>
+                      <span className="grow">
+                        <strong>{text.title}</strong>
+                        <small>{text.detail}</small>
+                        <small>{relativeTime(item.created_at)} · {formatDate(item.created_at)}</small>
+                      </span>
+                      <span className="notif-dot" aria-label="Não lida" />
+                    </button>
+                    <button type="button" className="notif-trash"
+                      aria-label={`Excluir notificação de ${text.title}`}
+                      title="Excluir notificação"
+                      onClick={() => {
+                        markNotificationRead(item.id);
+                        if (notifications.length <= 1) clearAppBadge();
+                      }}>
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
                 );
               })}
             </div>
