@@ -112,6 +112,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   const syncingRef = useRef(false);
   const queuedManualRef = useRef(false);
   const [syncState, setSyncState] = useState('');
+  const [syncPct, setSyncPct] = useState<number | null>(null);
   const sinceRef = useRef('');
 
   const range: PeriodRange = period === 'custom' && customRange
@@ -138,7 +139,8 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     }
     syncingRef.current = true;
     setBusy('sync');
-    if (!silent) setSyncState('Sincronizando com a Meta…');
+    setSyncPct(5);
+    setSyncState('Sincronizando 5%…');
     try {
       const payload = await refresh(range);
       const plan = buildSyncPlan(payload?.connections ?? status?.connections ?? [], focusClientId);
@@ -154,9 +156,9 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
       const results = [];
       for (let i = 0; i < plan.length; i += 1) {
         const conn = plan[i];
-        if (!silent) {
-          setSyncState(`Sincronizando ${i + 1} de ${plan.length}: ${conn.asset_name}…`);
-        }
+        const pctStart = Math.round(5 + (i / plan.length) * 90);
+        setSyncPct(pctStart);
+        setSyncState(`Sincronizando ${pctStart}% · ${conn.asset_name} (${i + 1} de ${plan.length})…`);
         try {
           const { status: httpStatus, body } = await metricsCallApi('/api/metrics/meta/sync', {
             method: 'POST',
@@ -169,18 +171,26 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
             message: 'Não consegui falar com o servidor de métricas nesta conta.',
           });
         }
+        const pctDone = Math.round(5 + ((i + 1) / plan.length) * 90);
+        setSyncPct(pctDone);
+        setSyncState(`Sincronizando ${pctDone}%…`);
       }
+      setSyncPct(98);
+      setSyncState('Sincronizando 98% · atualizando a tela…');
       await refresh(range);
       onSynced();
       const okCount = results.filter((r) => r.ok).length;
+      if (silent) { setSyncPct(100); setSyncState('Sincronização 100% · métricas atualizadas'); }
       const failed = results.filter((r) => !r.ok);
       if (!silent) {
         const time = new Date().toLocaleTimeString('pt-BR');
         if (okCount > 0 && !failed.length) {
-          setSyncState(`Sincronização concluída às ${time} · ${okCount} conta(s)`);
+          setSyncPct(100);
+          setSyncState(`Sincronização 100% · concluída às ${time} · ${okCount} conta(s)`);
           notify(`Sincronizado com a Meta: ${okCount} conta(s) atualizada(s).`);
         } else if (okCount > 0) {
-          setSyncState(`Sincronização concluída às ${time} com ${failed.length} falha(s) — motivo no dashboard.`);
+          setSyncPct(100);
+          setSyncState(`Sincronização 100% · concluída às ${time} com ${failed.length} falha(s) — motivo no dashboard.`);
           fail(failed.map((r) => `${r.assetName}: ${r.message ?? 'falhou'}`).join(' · '));
         } else {
           const message = failed.map((r) => `${r.assetName}: ${r.message ?? 'falhou'}`).join(' · ');
@@ -388,10 +398,15 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
         <button type="button" className="button ghost mp-sync"
           disabled={!status?.connections.length}
           onClick={() => void sync()}>
-          <Icon name="refresh" size={16} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}
+          <Icon name="refresh" size={16} /> {busy === 'sync' ? `Sincronizando ${syncPct ?? 0}%…` : 'Sincronizar agora'}
         </button>
         <span className="hint mp-sync-state" role="status">
-          {syncState || 'métricas v2026-12-29.8'}
+          {syncState || 'métricas v2026-12-29.9'}
+          {syncPct !== null && busy === 'sync' && (
+            <span className="mp-sync-bar" aria-hidden="true">
+              <span style={{ width: `${syncPct}%` }} />
+            </span>
+          )}
         </span>
         <button type="button" className="button mp-pdf"
           disabled={!dashboard.scoped.length}

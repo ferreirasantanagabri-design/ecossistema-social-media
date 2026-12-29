@@ -5038,3 +5038,6 @@ a.md-rank-thumb-link:focus-visible .md-rank-open{opacity:1}
 .md-rank-main .md-aud-row{grid-template-columns:minmax(44px,.8fr) minmax(36px,1.4fr) auto 46px;gap:6px}
 .md-rank-main .md-aud-track{min-width:36px}
 .md-rank-main .md-aud-row strong,.md-rank-main .md-aud-row small{white-space:nowrap}
+
+.mp-sync-bar{display:block;height:4px;border-radius:999px;background:var(--border);overflow:hidden;margin-top:4px;min-width:140px}
+.mp-sync-bar>span{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .4s ease}

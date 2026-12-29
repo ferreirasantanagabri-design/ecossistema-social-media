@@ -1177,10 +1177,15 @@ export async function fetchPostInsights(
   // Recusa/vazio fica null/[] honesto, nunca inventado.
   if (isolated.length) {
     const split = async (metric: 'reach' | 'views') => {
-      for (const breakdown of ['follow_type', 'follower_type']) {
+      // Vigente: reach quebra por follow_type, views por follower_type
+      // (nível conta; na mídia a Meta pode recusar — variantes isoladas).
+      const breakdowns = metric === 'reach'
+        ? ['follow_type', 'follower_type'] : ['follower_type', 'follow_type'];
+      for (const breakdown of breakdowns) {
+       for (const extra of [{ metric_type: 'total_value' }, {}, { metric_type: 'total_value', period: 'lifetime' }] as Array<Record<string,string>>) {
         try {
           const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
-            metric, breakdown, metric_type: 'total_value', access_token: token,
+            metric, breakdown, ...extra, access_token: token,
           }, fetchFn);
           const slices = parseAudienceBreakdown(body, metric, 'gender');
           const pick = (name: string) =>
@@ -1191,19 +1196,26 @@ export async function fetchPostInsights(
               unknown: pick('UNKNOWN'),
             };
           }
-        } catch { /* tenta o próximo nome; honesto no fim */ }
+        } catch { /* tenta a próxima variante; honesto no fim */ }
+       }
       }
       return { followers: null, nonFollowers: null, unknown: null };
     };
     const demo = async (kind: keyof AudienceBreakdowns) => {
-      try {
-        const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
-          metric: 'reached_audience_demographics', period: 'lifetime',
-          timeframe: 'this_month', breakdown: kind,
-          metric_type: 'total_value', access_token: token,
-        }, fetchFn);
-        return parseAudienceBreakdown(body, 'reached_audience_demographics', kind);
-      } catch { return [] as AudienceSlice[]; }
+      for (const extra of [
+        { timeframe: 'this_month' }, { timeframe: 'last_30_days' }, {},
+      ] as Array<Record<string,string>>) {
+        try {
+          const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
+            metric: 'reached_audience_demographics', period: 'lifetime',
+            ...extra, breakdown: kind,
+            metric_type: 'total_value', access_token: token,
+          }, fetchFn);
+          const slices = parseAudienceBreakdown(body, 'reached_audience_demographics', kind);
+          if (slices.length) return slices;
+        } catch { /* próxima variante */ }
+      }
+      return [] as AudienceSlice[];
     };
     const [reachSplit, viewsSplit, age, gender, city, country] = await Promise.all([
       split('reach'), split('views'),
@@ -1398,7 +1410,8 @@ async function attachPostInsights(
   const missing = posts.filter((post) =>
     !hasCore(post) || post.postInsights?.views == null
     || (isolatedFor && (post.postInsights?.bioLinkClicks == null
-      || post.postInsights?.reposts == null)));
+      || post.postInsights?.reposts == null
+      || !post.postInsights?.audience?.age?.length)));
   if (missing.length && altToken && altToken !== token) {
     await runBatch(missing, altToken, 'alternativo (conta irmã)');
   }

@@ -387,7 +387,8 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
     { label: 'Alcance', icon: 'chart', kpi: data.reach, format: num, hint: 'contas alcançadas no período' },
     { label: 'Visualizações', icon: 'play', kpi: data.views, format: num, hint: 'exibições no período' },
     { label: 'Engajamento', icon: 'heart', kpi: data.engagement, format: num, hint: 'interações no período' },
-    { label: 'Posts no período', icon: 'image', kpi: data.postsInPeriod, format: num, hint: 'publicações no recorte' },
+    // Gabriel, 2026-12-29: sem card 'Posts no período' no gestor
+    // (portal/PDF mantêm o deles); 9 KPIs fecham 3x3 sem sobra.
     {
       label: 'Taxa de engajamento', icon: 'zap', kpi: data.engagementRate,
       format: pct, hint: 'engajamento ÷ alcance',
@@ -802,7 +803,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
             <span className="hint" style={{ fontSize: 13 }}>
               {postMode === 'engajamento'
                 ? 'publicação a publicação, por engajamento no período'
-                : 'audiência de cada publicação, leitura mais recente'}
+                : 'audiência da conta em cada publicação, leitura mais recente'}
             </span>
             <button type="button" className="button ghost small"
               onClick={() => setPostMode(postMode === 'engajamento' ? 'audiencia' : 'engajamento')}>
@@ -874,10 +875,58 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                           || aud.age.length || aud.gender.length
                           || aud.city.length || aud.country.length));
                         if (!hasAud || !aud) {
+                          // Meta não entrega demografia por publicação
+                          // (é métrica de conta): mostra a audiência da
+                          // conta, rotulada — nunca como se fosse do post.
+                          const acct = data.audience.find((a) => a.conn.id === post.connection_id)?.audience;
+                          const acctHas = Boolean(acct && (
+                            [...acct.followers.age, ...acct.followers.gender,
+                              ...acct.followers.city, ...acct.followers.country,
+                              ...acct.engaged.age, ...acct.engaged.gender,
+                              ...acct.engaged.city, ...acct.engaged.country].length
+                            || (acct.followType && Object.values(acct.followType).some((v) => v !== null))));
+                          if (!acct || !acctHas) {
+                            return (
+                              <div className="hint" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                                Audiência disponível quando a conta tiver
+                                volume suficiente.
+                              </div>
+                            );
+                          }
                           return (
-                            <div className="hint" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
-                              Audiência desta publicação disponível quando a
-                              conta tiver volume suficiente.
+                            <div className="md-aud-account">
+                              <div className="hint" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                                A Meta não entrega audiência por publicação —
+                                abaixo, a audiência da conta
+                                {conn ? ` ${conn.asset_handle ?? conn.asset_name}` : ''},
+                                leitura mais recente.
+                              </div>
+                              {acct.followType && (
+                                <div className="md-aud-splits">
+                                  <FollowSplit label="Conta · alcance seguidores x não seguidores (30 dias)"
+                                    followers={acct.followType.reachFollowers}
+                                    nonFollowers={acct.followType.reachNonFollowers}
+                                    unknown={acct.followType.reachUnknown} />
+                                  <FollowSplit label="Conta · visualizações seguidores x não seguidores (30 dias)"
+                                    followers={acct.followType.viewsFollowers}
+                                    nonFollowers={acct.followType.viewsNonFollowers}
+                                    unknown={acct.followType.viewsUnknown} />
+                                </div>
+                              )}
+                              <AudienceGroup title="Conta · Seguidores" data={acct.followers} />
+                              <AudienceGroup title="Conta · Quem engajou (últimos 30 dias)" data={acct.engaged} />
+                              <div className="md-post-grid">
+                                {([
+                                  ['Visitas ao perfil', 'eye', post.profileVisits],
+                                  ['Novos seguidores', 'users', post.follows],
+                                  ['Toques no link da bio', 'link', post.bioLinkClicks],
+                                ] as Array<[string, string, number | null]>).map(([label, icon, value]) => (
+                                  <div key={label} className="md-post-stat">
+                                    <small><Icon name={icon} size={12} />{label} (post)</small>
+                                    <strong>{value === null ? '—' : num(value)}</strong>
+                                  </div>
+                                ))}
+                              </div>
                             </div>
                           );
                         }
