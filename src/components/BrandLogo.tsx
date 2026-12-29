@@ -134,7 +134,7 @@ export default function BrandLogo({ variant, collapsed = false }: {
     return (
       <span className="brand-morph" aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={FULL} srcSet={FULL_SRCSET} sizes="136px" alt="" draggable={false} suppressHydrationWarning
+        <img src={theme === 'light' ? NAVY : FULL} srcSet={theme === 'light' ? NAVY_SRCSET : FULL_SRCSET} sizes="136px" alt="" draggable={false} suppressHydrationWarning
           className="morph-img morph-full"
           style={{
             opacity: 1 - fade,

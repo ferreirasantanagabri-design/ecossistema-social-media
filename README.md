@@ -1346,3 +1346,7 @@ Unified Login/Business Suite — nenhuma rota oficial lista demografia
 por mídia. Modo Audiência fica automático com o máximo real de cada
 post + "Quem visualizou" da conta uma vez na subseção, sem enrolação
 na tela. Backfill: marcador v7 + audiência do post v3.
+
+## Linguagem macia (29/12/2026)
+
+Nova camada visual na direção do Backoffice: Nunito, superfícies quentes, lateral/barras flutuantes em pílula, cantos generosos, hero acolhedor. Nenhuma função, dado ou preferência alterados.
