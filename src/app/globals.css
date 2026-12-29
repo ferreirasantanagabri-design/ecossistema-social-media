@@ -573,7 +573,7 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .portal-report-thumb-link img{width:100%;height:100%;object-fit:contain;display:block}
 .portal-report-thumb-link .portal-report-thumb-empty{width:100%;height:100%;border-radius:0}
 .portal-report-open{position:absolute;inset:0;display:grid;place-items:center;
-  background:var(--accent);color:var(--on-accent);font-weight:800;font-size:15px;
+  background:var(--portal-client,var(--accent));color:#fff;font-weight:800;font-size:15px;
   opacity:0;transition:opacity .18s ease;pointer-events:none}
 @media(hover:hover){a.portal-report-thumb-link:hover .portal-report-open{opacity:1}}
 a.portal-report-thumb-link:active .portal-report-open,
@@ -4788,8 +4788,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .md-rank-body{display:flex;gap:14px;align-items:flex-start;min-width:0}
 .md-rank-pos{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
   background:var(--surface2);font-weight:800;font-size:13px;color:var(--dim)}
-.md-rank-pos.top{background:#11114e;color:#fff}
-[data-theme='dark'] .md-rank-pos.top{background:#6c5cff}
+.md-rank-pos.top{background:var(--accent);color:var(--on-accent)}
 .md-rank-thumb-link{position:relative;flex:none;width:132px;aspect-ratio:4/5;
   border-radius:16px;overflow:hidden;background:var(--surface2);display:block}
 .md-rank-thumb-link.tall{width:98px;aspect-ratio:9/16}
@@ -4806,7 +4805,7 @@ a.md-rank-thumb-link:focus-visible .md-rank-open{opacity:1}
   white-space:nowrap}
 .md-rank-bar{height:6px;border-radius:999px;background:var(--surface2);overflow:hidden}
 .md-rank-bar span{display:block;height:100%;border-radius:999px;
-  background:linear-gradient(90deg,#6c5cff,#db2777);transition:width .5s ease}
+  background:var(--accent);transition:width .5s ease}
 .md-rank-nums{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;font-weight:700;
   color:var(--dim)}
 .md-rank-nums span{display:inline-flex;align-items:center;gap:5px}
@@ -4818,8 +4817,8 @@ a.md-rank-thumb-link:focus-visible .md-rank-open{opacity:1}
   line-height:1.25;min-height:24px;overflow-wrap:anywhere}
 .md-post-stat small svg{flex:none;margin-top:1px;opacity:.75}
 .md-post-stat strong{font-size:15px;font-weight:800;overflow-wrap:anywhere}
-.md-post-stat.total{border-color:transparent;background:linear-gradient(135deg,#6c5cff,#db2777);color:#fff}
-.md-post-stat.total small{color:rgba(255,255,255,.82)}
+.md-post-stat.total{border-color:transparent;background:var(--accent);color:var(--on-accent)}
+.md-post-stat.total small{color:var(--on-accent);opacity:.82}
 @media(max-width:640px){.md-post-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   /* Ícone acima do rótulo: ao lado da imagem maior, rótulo longo
      (COMPARTILHAMENTOS) não quebra no meio da palavra. */

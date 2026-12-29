@@ -291,7 +291,7 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                     <div className="portal-report-rank-bar" aria-hidden="true">
                       <span style={{
                         width: `${((post.interactions ?? 0) / maxInteractions) * 100}%`,
-                        background: `linear-gradient(90deg, ${color}, color-mix(in srgb, ${color} 45%, #db2777))`,
+                        background: color,
                       }} />
                     </div>
                   </div>
@@ -335,7 +335,7 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                     </div>
                   ))}
                   <div className="portal-report-post-stat total"
-                    style={{ background: `linear-gradient(135deg, ${color}, color-mix(in srgb, ${color} 45%, #db2777))` }}>
+                    style={{ background: color }}>
                     <small><Icon name="heart" size={12} />Interações</small>
                     <strong>{fmt(post.interactions)}</strong>
                   </div>

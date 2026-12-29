@@ -281,7 +281,7 @@ function SummaryStrip({ items }: {
 const REACH_COLOR = '#6c5cff';
 const VIEWS_COLOR = '#f59e0b';
 const FOLLOWERS_COLOR = '#0d9488';
-const ENGAGEMENT_COLOR = '#db2777';
+const ENGAGEMENT_COLOR = '#8d8dfc';
 
 export default function MetricsDashboard({ data, clients, focusClientId, network, periodLabel }: {
   data: DashboardData;

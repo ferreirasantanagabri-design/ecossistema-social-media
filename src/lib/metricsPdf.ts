@@ -607,7 +607,7 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
 
   /* ---------- 05 Posts em destaque ---------- */
   pdf.newPage(true);
-  sectionHeader(pdf, '05', 'Posts em destaque', 'publicação a publicação, por engajamento no período', AMBER);
+  sectionHeader(pdf, '05', 'Posts em destaque', 'publicação a publicação, por engajamento no período', clientColor);
   if (data.ranking.length === 0) {
     pdf.text('Nenhum post sincronizado neste período.', MARGIN, pdf.y, 11.5, false, DIM);
     pdf.y -= 24;
@@ -626,11 +626,11 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
       ? new Date(post.published_at).toLocaleDateString('pt-BR') : '',
     MARGIN + 60, pdf.y - 34, 9.5, false, DIM);
     if (post.score !== null) {
-      pdf.text(num(post.score), W - MARGIN - 18, pdf.y - 16, 18, true, NAVY, 'right');
+      pdf.text(num(post.score), W - MARGIN - 18, pdf.y - 16, 18, true, clientColor, 'right');
       pdf.text('interações', W - MARGIN - 18, pdf.y - 36, 8.5, false, DIM, 'right');
       pdf.rect(MARGIN + 60, pdf.y - 46, CONTENT_W - 180, 5, SOFT, 2.5);
       pdf.rect(MARGIN + 60, pdf.y - 46,
-        Math.max(6, (CONTENT_W - 180) * (post.score / maxScore)), 5, AMBER, 2.5);
+        Math.max(6, (CONTENT_W - 180) * (post.score / maxScore)), 5, clientColor, 2.5);
     }
     // Grade publicação a publicação: só número entregue; "-" = não veio.
     const stats: Array<[string, string]> = [
