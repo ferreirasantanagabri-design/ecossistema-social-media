@@ -4689,7 +4689,16 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   color:var(--dim)}
 .md-story-nums strong{color:var(--text);font-weight:800}
 .md-bottom{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-items:start}
-@media(min-width:1100px){.md-bottom{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}}
+@media(min-width:1100px){.md-bottom{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+  /* Sem o card "O que a Meta não entregou", Posts em destaque aproveita
+     a largura útil inteira até o outro extremo — nada de metade vazia
+     (Gabriel, 2026-12-29). Grade de métricas distribui em 6 colunas. */
+  .md-bottom>.md-ranking:only-child{grid-column:1/-1}
+  .md-bottom>.md-ranking:only-child .md-post-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(min-width:900px){
+  /* Irmãs com o mesmo desperdício: conta/Story únicos ocupam a linha toda. */
+  .md-accounts>.md-account:only-child{grid-column:1/-1}
+  .md-stories>.md-story:only-child{grid-column:1/-1}}
 .md-rank-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .md-rank-item{display:flex;gap:12px;align-items:center;padding:10px;border-radius:16px;
   min-width:0;transition:background .15s ease}
