@@ -803,7 +803,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
             <span className="hint" style={{ fontSize: 13 }}>
               {postMode === 'engajamento'
                 ? 'publicação a publicação, por engajamento no período'
-                : 'audiência da conta em cada publicação, leitura mais recente'}
+                : 'audiência de cada publicação, leitura mais recente'}
             </span>
             <button type="button" className="button ghost small"
               onClick={() => setPostMode(postMode === 'engajamento' ? 'audiencia' : 'engajamento')}>
@@ -875,46 +875,12 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                           || aud.age.length || aud.gender.length
                           || aud.city.length || aud.country.length));
                         if (!hasAud || !aud) {
-                          // Meta não entrega demografia por publicação
-                          // (é métrica de conta): mostra a audiência da
-                          // conta, rotulada — nunca como se fosse do post.
-                          const acct = data.audience.find((a) => a.conn.id === post.connection_id)?.audience;
-                          const acctHas = Boolean(acct && (
-                            [...acct.followers.age, ...acct.followers.gender,
-                              ...acct.followers.city, ...acct.followers.country,
-                              ...acct.engaged.age, ...acct.engaged.gender,
-                              ...acct.engaged.city, ...acct.engaged.country].length
-                            || (acct.followType && Object.values(acct.followType).some((v) => v !== null))));
-                          if (!acct || !acctHas) {
-                            return (
-                              <div className="hint" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
-                                Audiência disponível quando a conta tiver
-                                volume suficiente.
-                              </div>
-                            );
-                          }
+                          // Só o respectivo deste post (Gabriel,
+                          // 2026-12-29): nada de repetir a audiência
+                          // da conta em cada publicação — ela fica
+                          // uma vez na subseção Audiência.
                           return (
                             <div className="md-aud-account">
-                              <div className="hint" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
-                                A Meta não entrega audiência por publicação —
-                                abaixo, a audiência da conta
-                                {conn ? ` ${conn.asset_handle ?? conn.asset_name}` : ''},
-                                leitura mais recente.
-                              </div>
-                              {acct.followType && (
-                                <div className="md-aud-splits">
-                                  <FollowSplit label="Conta · alcance seguidores x não seguidores (30 dias)"
-                                    followers={acct.followType.reachFollowers}
-                                    nonFollowers={acct.followType.reachNonFollowers}
-                                    unknown={acct.followType.reachUnknown} />
-                                  <FollowSplit label="Conta · visualizações seguidores x não seguidores (30 dias)"
-                                    followers={acct.followType.viewsFollowers}
-                                    nonFollowers={acct.followType.viewsNonFollowers}
-                                    unknown={acct.followType.viewsUnknown} />
-                                </div>
-                              )}
-                              <AudienceGroup title="Conta · Seguidores" data={acct.followers} />
-                              <AudienceGroup title="Conta · Quem engajou (últimos 30 dias)" data={acct.engaged} />
                               <div className="md-post-grid">
                                 {([
                                   ['Visitas ao perfil', 'eye', post.profileVisits],
@@ -922,10 +888,16 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                                   ['Toques no link da bio', 'link', post.bioLinkClicks],
                                 ] as Array<[string, string, number | null]>).map(([label, icon, value]) => (
                                   <div key={label} className="md-post-stat">
-                                    <small><Icon name={icon} size={12} />{label} (post)</small>
+                                    <small><Icon name={icon} size={12} />{label}</small>
                                     <strong>{value === null ? '—' : num(value)}</strong>
                                   </div>
                                 ))}
+                              </div>
+                              <div className="hint" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                                Seguidores x não seguidores e demografia
+                                desta publicação: a Meta não entregou.
+                                A audiência da conta está na subseção
+                                Audiência, uma vez só.
                               </div>
                             </div>
                           );
