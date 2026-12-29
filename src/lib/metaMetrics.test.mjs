@@ -1352,3 +1352,55 @@ test('sync Instagram foto: profile_visits/follows isolados, conjunto não derrub
   assert.ok(seen.includes('profile_visits') && seen.includes('follows'));
   assert.ok(!seen.some((m) => m.includes(',') && m.includes('profile_visits')));
 });
+
+test('bio: variantes profile_activity em sequência, diagnóstico sem token', async () => {
+  const attempts = [];
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-4') body = { followers_count: 209, follows_count: 10, media_count: 5 };
+    else if (path === 'ig-4/insights') {
+      const metric = parsed.searchParams.get('metric');
+      body = { data: [{ name: metric, values: [{ value: 10, end_time: '2026-12-28T07:00:00+0000' }], total_value: { value: 10 } }] };
+    } else if (path === 'ig-4/media') {
+      body = { data: [{ id: 'post-4', caption: 'x', media_type: 'IMAGE', media_product_type: 'FEED', timestamp: '2026-12-28T14:00:00+0000', like_count: 1, comments_count: 0 }] };
+    } else if (path === 'post-4/insights') {
+      const metric = parsed.searchParams.get('metric');
+      if (metric === 'profile_activity') {
+        attempts.push(parsed.search);
+        // 1ª variante vazia; metric_type=total_value entrega (caixa baixa).
+        body = parsed.searchParams.get('metric_type') === 'total_value'
+          ? { data: [{ name: metric, total_value: { breakdowns: [{ results: [{ dimension_values: ['bio_link_clicked'], value: 3 }] }] } }] }
+          : { data: [] };
+      } else {
+        const values = { reach: 100, views: 200, likes: 1, comments: 0, shares: 0, saved: 0, total_interactions: 1, profile_visits: 5, follows: 1 };
+        body = { data: metric.split(',').map((name) => ({ name, values: [{ value: values[name] }] })) };
+      }
+    } else if (path === 'ig-4/stories') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-4', 'token-secreto', fetchFn, new Date('2026-12-29T17:00:00Z'));
+  assert.equal(result.posts[0].postInsights.bioLinkClicks, 3);
+  assert.equal(attempts.length, 2);
+  assert.ok(!JSON.stringify(result.unavailable).includes('token-secreto'));
+});
+
+test('bio: sem entrega por post, KPI usa total da conta rotulado', () => {
+  const caption = encodePostCaption('post', {
+    reach: 100, views: 200, likes: 5, comments: 1, shares: 0, saved: 2,
+    totalInteractions: 8, profileVisits: 30, follows: 3, bioLinkClicks: null,
+  });
+  const d = computeDashboard({
+    connections: [dashConns[0]],
+    posts: [{ id: 'p1', connection_id: 'ig-1', caption, permalink: null, media_type: 'IMAGE', thumbnail_url: null, published_at: '2026-12-27T14:00:00Z', likes: 5, comments: 1, shares: 0 }],
+    snapshots: [snap('ig-1', '2026-12-28', { followers: 2164, unavailable: encodeDailyExtra([], { profileLinksTaps: 11 }) })],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  assert.equal(d.bioLinkClicks.value, 11);
+  assert.equal(d.bioLinkClicksSource, 'conta');
+  assert.equal(d.byAccount[0].bioLinkClicks, 11);
+  assert.equal(d.byAccount[0].bioLinkClicksSource, 'conta');
+  assert.equal(d.ranking[0].bioLinkClicks, null);
+});

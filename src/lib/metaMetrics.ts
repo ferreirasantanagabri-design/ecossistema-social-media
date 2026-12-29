@@ -898,17 +898,28 @@ function readInsightValue(body: InsightsResponse, name: string): number | null {
 /** Toques no link da bio: profile_activity breakdown=action_type. */
 export function readBioLinkClicks(body: InsightsResponse): number | null {
   const metric = (body.data ?? []).find((m) => m.name === 'profile_activity');
-  for (const breakdown of metric?.total_value?.breakdowns ?? []) {
-    for (const result of breakdown.results ?? []) {
-      if (result.dimension_values?.includes('BIO_LINK_CLICKED')
-        && typeof result.value === 'number') return result.value;
+  // Formatos reais da Graph: breakdowns em total_value, results com
+  // dimension_values (caixa pode variar) e values como objeto/array.
+  const walk = (node: unknown): number | null => {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) {
+      for (const item of node) { const v = walk(item); if (v !== null) return v; }
+      return null;
     }
-  }
-  const raw = metric?.values?.[0]?.value;
-  if (raw && typeof raw === 'object' && typeof raw.BIO_LINK_CLICKED === 'number') {
-    return raw.BIO_LINK_CLICKED;
-  }
-  return null;
+    const obj = node as Record<string, unknown>;
+    for (const [key, value] of Object.entries(obj)) {
+      if (key.toUpperCase() === 'BIO_LINK_CLICKED' && typeof value === 'number') return value;
+    }
+    const dims = obj.dimension_values;
+    if (Array.isArray(dims)
+      && dims.some((d) => String(d).toUpperCase() === 'BIO_LINK_CLICKED')
+      && typeof obj.value === 'number') return obj.value;
+    for (const value of Object.values(obj)) {
+      const v = walk(value); if (v !== null) return v;
+    }
+    return null;
+  };
+  return walk(metric?.total_value) ?? walk(metric?.values);
 }
 
 /**
@@ -973,7 +984,7 @@ export async function fetchPostInsights(
   isolated: Array<[string, keyof PostInsights]> = [],
 ): Promise<{
   insights: PostInsights | null; error: unknown; coreError: unknown;
-  isolatedError: unknown; profileError: unknown; attempts: PostInsightsAttempt[];
+  isolatedError: unknown; profileError: unknown; bioError: unknown; attempts: PostInsightsAttempt[];
 }> {
   const insights: PostInsights = {
     reach: null, views: null, likes: null, comments: null,
@@ -986,6 +997,7 @@ export async function fetchPostInsights(
   let coreError: unknown = null;
   let isolatedError: unknown = null;
   let profileError: unknown = null;
+  let bioError: unknown = null;
   const coreFields: Array<keyof PostInsights> = ['reach', 'views'];
   const coreMissing = () => wanted.some(
     ([, field]) => coreFields.includes(field) && insights[field] === null,
@@ -1045,7 +1057,13 @@ export async function fetchPostInsights(
             { metric: 'total_views', extra: { metric_type: 'total_value' } },
           ]
         : field === 'bioLinkClicks'
-          ? [{ metric: 'profile_activity', extra: { breakdown: 'action_type' } }]
+          ? [
+              { metric: 'profile_activity', extra: { breakdown: 'action_type' } },
+              { metric: 'profile_activity', extra: { breakdown: 'action_type', metric_type: 'total_value' } },
+              { metric: 'profile_activity', extra: { breakdown: 'action_type', period: 'lifetime' } },
+              { metric: 'profile_activity', extra: { breakdown: 'action_type', metric_type: 'total_value', period: 'lifetime' } },
+              { metric: 'profile_activity' },
+            ]
           : [{ metric: name }];
     for (const variant of variants) {
       if (insights[field] !== null) break;
@@ -1069,10 +1087,12 @@ export async function fetchPostInsights(
           );
           if (field === 'views' && isolatedError === null) isolatedError = empty;
           if (field !== 'views' && profileError === null) profileError = empty;
+          if (field === 'bioLinkClicks' && bioError === null) bioError = empty;
         }
       } catch (e) {
         if (field === 'views' && isolatedError === null) isolatedError = e;
         if (field !== 'views' && profileError === null) profileError = e;
+        if (field === 'bioLinkClicks' && bioError === null) bioError = e;
         attempts.push({
           ...attemptFromError(endpoint, [variant.metric], tokenLabel, e),
           params: paramsLabel,
@@ -1089,6 +1109,7 @@ export async function fetchPostInsights(
     isolatedError: insights.views !== null ? null : isolatedError,
     profileError: (insights.profileVisits !== null || insights.follows !== null
       || insights.bioLinkClicks !== null) ? null : profileError,
+    bioError: insights.bioLinkClicks !== null ? null : bioError,
     attempts,
   };
 }
@@ -1190,6 +1211,9 @@ async function attachPostInsights(
   let viewsSamplePost: SyncedPost | null = null;
   let lastViewsError: unknown = null;
   let lastProfileError: unknown = null;
+  let lastBioError: unknown = null;
+  let bioSampleAttempts: PostInsightsAttempt[] = [];
+  let bioSamplePost: SyncedPost | null = null;
 
   const runBatch = async (
     targets: SyncedPost[], useToken: string, tokenLabel: string,
@@ -1215,8 +1239,16 @@ async function attachPostInsights(
           }
           return;
         }
-        const { insights, coreError, isolatedError, profileError, attempts } = result.value;
+        const { insights, coreError, isolatedError, profileError, bioError, attempts } = result.value;
         if (profileError) lastProfileError = profileError;
+        if (bioError) lastBioError = bioError;
+        if (insights?.bioLinkClicks == null && bioError
+          && (!bioSamplePost || bioSamplePost === post)) {
+          bioSamplePost = post;
+          const bioAttempts = attempts.filter((a) => a.metrics.includes('profile_activity'));
+          bioSampleAttempts = tokenLabel === 'principal'
+            ? bioAttempts : [...bioSampleAttempts, ...bioAttempts];
+        }
         if (coreError) lastCoreError = coreError;
         if (insights) applyInsights(post, insights);
         if (post.postInsights?.views == null && isolatedError) {
@@ -1242,9 +1274,7 @@ async function attachPostInsights(
   await runBatch(posts, token, 'principal');
   const missing = posts.filter((post) =>
     !hasCore(post) || post.postInsights?.views == null
-    || (isolatedFor && post.postInsights?.profileVisits == null
-      && post.postInsights?.follows == null
-      && post.postInsights?.bioLinkClicks == null));
+    || (isolatedFor && post.postInsights?.bioLinkClicks == null));
   if (missing.length && altToken && altToken !== token) {
     await runBatch(missing, altToken, 'alternativo (conta irmã)');
   }
@@ -1282,6 +1312,24 @@ async function attachPostInsights(
         'Visitas ao perfil, novos seguidores e toques no link da bio por '
         + 'publicação: a Meta não entregou nesta conta — detalhe: 0 de '
         + `${posts.length} posts com essas métricas na última sincronização.${reason}`,
+      );
+    }
+  }
+  if (isolatedFor) {
+    const withBio = posts.filter((post) =>
+      post.postInsights?.bioLinkClicks != null).length;
+    if (withBio < posts.length) {
+      const sampleRef = bioSamplePost as SyncedPost | null;
+      const sample = sampleRef
+        ? ` Exemplo: post …${sampleRef.externalId.slice(-6)}`
+          + ` (${sampleRef.mediaType ?? 'tipo ?'}/${sampleRef.mediaProductType ?? 'produto ?'}): `
+          + bioSampleAttempts.map(formatPostInsightsAttempt).join(' | ')
+        : '';
+      const reason = lastBioError ? ` ${friendlyMetaError(lastBioError)}` : '';
+      unavailable.push(
+        'Toques no link da bio por publicação: a Meta não entregou nesta '
+        + `conta — detalhe: ${withBio} de ${posts.length} posts com esse `
+        + `número na última sincronização.${reason}${sample}`,
       );
     }
   }

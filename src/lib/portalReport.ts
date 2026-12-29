@@ -314,7 +314,7 @@ function buildReport(
     newFollowers: accountNewFollowers
       ?? sum(feedPosts.map(({ post }) => post.insights?.follows ?? null))
       ?? followersDelta,
-    bioLinkClicks: sum(feedPosts.map(({ post }) => post.insights?.bioLinkClicks ?? null)),
+    bioLinkClicks: sum(feedPosts.map(({ post }) => post.insights?.bioLinkClicks ?? null)) ?? profileLinksTaps,
     profileLinksTaps,
     dailyReachAverage: average(daily.map((d) => d.reach)),
     topPosts, stories,

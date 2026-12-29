@@ -329,9 +329,11 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
     },
     {
       label: 'Toques no link da bio', icon: 'link', kpi: data.bioLinkClicks, format: num,
-      hint: data.profileLinksTaps.value !== null
-        ? `+ ${num(data.profileLinksTaps.value)} toques nos links do perfil`
-        : 'vindos das publicações do período',
+      hint: data.bioLinkClicksSource === 'conta'
+        ? 'total da conta no período (a Meta não entregou por publicação)'
+        : data.profileLinksTaps.value !== null
+          ? `+ ${num(data.profileLinksTaps.value)} toques nos links do perfil`
+          : 'vindos das publicações do período',
     },
   ];
   const unavailable = [...new Set(data.unavailable.map(summarizeUnavailable))];
@@ -562,7 +564,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                         <strong>{account.profileVisits === null ? '—' : num(account.profileVisits)}</strong></div>
                       <div><small>Novos seguidores</small>
                         <strong>{account.newFollowers === null ? '—' : num(account.newFollowers)}</strong></div>
-                      <div><small>Toques no link da bio</small>
+                      <div><small>Toques no link da bio{account.bioLinkClicksSource === 'conta' ? ' (total da conta)' : ''}</small>
                         <strong>{account.bioLinkClicks === null ? '—' : num(account.bioLinkClicks)}</strong></div>
                       <div><small>Toques nos links do perfil</small>
                         <strong>{account.profileLinksTaps === null ? '—' : num(account.profileLinksTaps)}</strong></div>
@@ -716,6 +718,13 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                           {data.unavailable.some((item) => item.startsWith('Visualizações por publicação'))
                             ? 'Visualizações: a Meta não entregou por publicação neste formato na última sincronização — a resposta dela está no diagnóstico em “O que a Meta não entregou”.'
                             : 'Visualizações entram na próxima sincronização.'}
+                        </div>
+                      )}
+                      {post.bioLinkClicks === null && conn?.asset_type === 'instagram' && (
+                        <div className="hint" style={{ fontSize: 12 }}>
+                          Toques no link da bio: a Meta não entregou por publicação
+                          nesta conta — o total da conta está no KPI acima e a
+                          resposta dela no diagnóstico em “O que a Meta não entregou”.
                         </div>
                       )}
                       {post.reach === null && post.views === null && (

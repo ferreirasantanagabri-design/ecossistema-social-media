@@ -60,6 +60,7 @@ export interface AccountSummary {
   profileVisits: number | null;
   newFollowers: number | null;
   bioLinkClicks: number | null;
+  bioLinkClicksSource?: 'publicações' | 'conta' | null;
   profileLinksTaps: number | null;
   conn: DashConnection;
   followers: number | null;
@@ -149,6 +150,7 @@ export interface DashboardData {
   newFollowersSource: 'conta' | 'publicações' | 'variação' | null;
   /** Toques no link da bio vindos das publicações do período. */
   bioLinkClicks: KpiValue;
+  bioLinkClicksSource: 'publicações' | 'conta' | null;
   /** Toques nos links/botões do perfil (conta, profile_links_taps). */
   profileLinksTaps: KpiValue;
   daily: DayPoint[];
@@ -422,12 +424,18 @@ export function computeDashboard(input: {
           source: 'variação' as const,
         }
       : newFollowersBase;
-  const bioLinkClicks = kpi(
-    postSum(start, end, 'bioLinkClicks'), postSum(prevStart, prevEnd, 'bioLinkClicks'),
-  );
   const profileLinksTaps = kpi(
     sumExtra(current, 'profileLinksTaps'), sumExtra(previous, 'profileLinksTaps'),
   );
+  // Por publicação quando a Meta entrega; senão total da conta
+  // (profile_links_taps), rotulado — nunca atribuído a post.
+  const bioPostsNow = postSum(start, end, 'bioLinkClicks');
+  const bioLinkClicks = bioPostsNow !== null
+    ? kpi(bioPostsNow, postSum(prevStart, prevEnd, 'bioLinkClicks'))
+    : profileLinksTaps;
+  const bioLinkClicksSource = bioPostsNow !== null
+    ? 'publicações' as const
+    : profileLinksTaps.value !== null ? 'conta' as const : null;
 
   const byAccount: AccountSummary[] = scoped.map((conn) => {
     const ownCurrent = current.filter((s) => s.connection_id === conn.id);
@@ -454,7 +462,8 @@ export function computeDashboard(input: {
       profileVisits: sumExtra(ownCurrent, 'profileVisits') ?? ownPostSum('profileVisits'),
       newFollowers: sumExtra(ownCurrent, 'newFollowers') ?? ownPostSum('follows')
         ?? followersDelta(readings, start, end),
-      bioLinkClicks: ownPostSum('bioLinkClicks'),
+      bioLinkClicks: ownPostSum('bioLinkClicks') ?? sumExtra(ownCurrent, 'profileLinksTaps'),
+      bioLinkClicksSource: ownPostSum('bioLinkClicks') !== null ? 'publicações' : sumExtra(ownCurrent, 'profileLinksTaps') !== null ? 'conta' : null,
       profileLinksTaps: sumExtra(ownCurrent, 'profileLinksTaps'),
       followers: accountFollowers,
       followersDelta: followersDelta(readings, start, end),
@@ -623,6 +632,7 @@ export function computeDashboard(input: {
     newFollowers: newFollowersCalc.kpi,
     newFollowersSource: newFollowersCalc.source,
     bioLinkClicks,
+    bioLinkClicksSource,
     profileLinksTaps,
     daily,
     byAccount,
