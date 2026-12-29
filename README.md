@@ -1,3 +1,10 @@
+> **Editor Novo post equilibrado (29/12/2026, vídeo do Gabriel):** o
+> modal do editor usa a largura (até 1180px), formulário e preview
+> dividem o espaço em duas colunas e a preview ocupa a direita
+> inteira na proporção do formato/preset, acompanhando a rolagem.
+> CTA inteiro (o recolher Hashtags/CTA cortava o campo) e link do
+> Canva com altura normal, sem achatamento.
+>
 > **Configurações em submenus (29/12/2026):** Configurações ganhou
 > subáreas no mesmo segmented de Clientes — Geral (ordem dos menus,
 > layout da Início, barra inferior, versículo do dia, ícones),

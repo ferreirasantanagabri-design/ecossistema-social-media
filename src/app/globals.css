@@ -5344,3 +5344,38 @@ input:focus,select:focus,textarea:focus{border-color:transparent;background:var(
 .sidebar.collapsed .side-foot{justify-content:center;align-items:center}
 .sidebar.collapsed .side-foot button{margin-left:auto;margin-right:auto}
 .sidebar.collapsed .side-foot .side-collapse{margin-left:auto;margin-right:auto}
+
+/* ===== Editor Novo post equilibrado (Gabriel, 29/12) =====
+   Causas do vídeo: modal wide de 768px espremia o formulário em
+   ~340px (linhas quebravam e empilhavam), o recolher Hashtags/CTA
+   tinha teto de 140px e cortava o CTA, e o link do Canva ficava
+   numa coluna estreita achatada. Agora o modal usa a largura, as
+   duas colunas dividem o espaço, a preview ocupa a direita inteira
+   na proporção do formato/preset e acompanha a rolagem. */
+.field-collapse{max-height:640px}
+.field-collapse.closed{max-height:0}
+.editor-grid .form .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.editor-grid .form .row>label{min-width:0}
+.editor-grid .media-row textarea{min-height:76px}
+.editor-grid textarea[name='caption']{min-height:104px}
+@media(min-width:900px){
+  .modal.post-editor-modal{width:min(1180px,100%)}
+  .post-editor-modal .editor-grid{grid-template-columns:minmax(0,1.12fr) minmax(340px,.88fr);gap:28px}
+  .post-editor-modal .editor-preview{position:sticky;top:0}
+  .post-editor-modal .editor-preview .phone.clean-preview{width:100%;max-width:100%}
+  .post-editor-modal .form{gap:12px}
+}
+@media(max-width:899px){
+  .editor-grid .form .row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .editor-grid .media-row{grid-template-columns:minmax(0,1fr) 124px}
+  .post-editor-modal .modal-actions{position:sticky;bottom:-20px;z-index:5;
+    background:var(--surface);padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin-top:4px}
+}
+@media(max-width:420px){
+  .editor-grid .media-row{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:899px){
+  .post-editor-modal .modal-actions{border-top:1px solid var(--border);
+    box-shadow:0 -14px 28px rgba(0,0,0,.35)}
+  .post-editor-modal .editor-grid .form{padding-bottom:84px}
+}

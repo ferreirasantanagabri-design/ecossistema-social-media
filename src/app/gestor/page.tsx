@@ -362,8 +362,8 @@ function Toast({ message, error }: { message: string; error: string }) {
   );
 }
 
-function Modal({ title, subtitle, wide, onClose, children }: {
-  title: string; subtitle?: string; wide?: boolean; onClose: () => void; children: React.ReactNode;
+function Modal({ title, subtitle, wide, className, onClose, children }: {
+  title: string; subtitle?: string; wide?: boolean; className?: string; onClose: () => void; children: React.ReactNode;
 }) {
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef(0);
@@ -382,7 +382,7 @@ function Modal({ title, subtitle, wide, onClose, children }: {
   return (
     <div className={`modal-back${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label={title}
       onMouseDown={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
-      <div className={`modal${wide ? ' wide' : ''}${closing ? ' closing' : ''}`}>
+      <div className={`modal${wide ? ' wide' : ''}${className ? ` ${className}` : ''}${closing ? ' closing' : ''}`}>
         {/* Casca arredondada recorta; quem rola é o filho interno, pra
             barra ficar dentro do modal, sem vazar nos cantos. */}
         <div className="modal-scroll">
@@ -6226,7 +6226,7 @@ export default function GestorPage() {
       })()}
 
       {postModal && (
-        <Modal wide title={postModal.post ? 'Editar post' : 'Novo post'}
+        <Modal wide className="post-editor-modal" title={postModal.post ? 'Editar post' : 'Novo post'}
           subtitle={postModal.planningLink
             ? 'Item do planejamento destrinchado jogado como post: ponha data, hora e status aqui. O post só é criado ao salvar — fechar sem salvar não deixa nada para trás.'
             : 'Editor completo: formato, rede, data, legenda, hashtags, CTA e arte.'}
