@@ -493,12 +493,39 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .portal-report-net-icon{width:44px;height:44px;border-radius:14px;color:#fff;display:grid;place-items:center;flex:none}
 .portal-report-net-head h2{margin:0;font-size:19px;overflow-wrap:anywhere}
 .portal-report-net-head p{margin:2px 0 0;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
-.portal-report-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+/* Banners KPI na mesma pegada do gestor (Gabriel, 29/12): ícone no
+   canto, descrição embaixo, sem comparativos; grade completa sem
+   sobra — 10 KPIs em 5×2 no desktop, 2×5 no celular. */
+.portal-report-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .portal-report-kpis.stories{grid-template-columns:repeat(3,minmax(0,1fr))}
-.portal-report-kpi{background:color-mix(in srgb,var(--surface2) 55%,var(--surface));border:1px solid var(--border);border-radius:18px;padding:13px 14px;min-width:0}
-.portal-report-kpi small{display:block;text-transform:uppercase;letter-spacing:.07em;font-weight:800;font-size:10.5px;color:var(--dim);overflow-wrap:anywhere}
-.portal-report-kpi strong{display:block;font-size:23px;font-weight:800;margin:3px 0 1px;overflow-wrap:anywhere}
-.portal-report-kpi span{display:block;font-size:11.5px;color:var(--dim);line-height:1.4}
+.portal-report-kpi{background:var(--surface);border:1px solid var(--border);border-radius:24px;
+  padding:16px;display:grid;gap:4px;align-content:start;min-width:0;
+  transition:transform .18s ease,border-color .18s ease}
+.portal-report-kpi:hover{transform:translateY(-2px);border-color:var(--portal-client,var(--accent2))}
+.portal-report-kpi-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.portal-report-kpi small{text-transform:uppercase;letter-spacing:.08em;font-weight:800;font-size:11px;color:var(--dim);overflow-wrap:anywhere}
+.portal-report-kpi-icon{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;
+  background:var(--surface2);color:var(--portal-client,var(--accent2))}
+.portal-report-kpi strong{display:block;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.1;overflow-wrap:anywhere}
+.portal-report-kpi>span{display:block;font-size:12px;color:var(--dim);line-height:1.4}
+/* Gráfico em card igual ao gestor (anexo 5): título + legenda no topo,
+   resumo, eixo adaptativo, linha com área, média tracejada. */
+.portal-report-chart-card{border:1px solid var(--border);border-radius:24px;
+  background:var(--surface);padding:16px;min-width:0}
+.portal-report-chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  flex-wrap:wrap;margin-bottom:12px}
+.portal-report-chart-head h3{margin:0;font-size:17px}
+.portal-report-chart-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:var(--dim)}
+.portal-report-chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.portal-report-chart-legend i{width:10px;height:10px;border-radius:3px;flex:none}
+.portal-report-chart-legend i.dashed{width:20px;height:0;border-top:3px dashed var(--dim);border-radius:0}
+.portal-report-chart-summary{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;
+  background:var(--surface2);border-radius:14px;padding:9px 13px;margin-bottom:12px;min-width:0}
+.portal-report-chart-summary small{display:inline-flex;align-items:center;gap:6px;flex:none;
+  text-transform:uppercase;letter-spacing:.07em;font-size:10.5px;font-weight:800;color:var(--dim)}
+.portal-report-chart-summary small i{width:9px;height:9px;border-radius:3px}
+.portal-report-chart-summary span{font-size:13.5px;color:var(--dim);min-width:0}
+.portal-report-chart-summary strong{color:var(--text);font-weight:800}
 .portal-report-subtitle{margin:2px 0 0;font-size:15px}
 .portal-report-line-wrap{display:grid;gap:6px;min-width:0}
 .portal-report-line{width:100%;height:auto;display:block}
@@ -520,7 +547,9 @@ textarea.copybox{min-height:130px;line-height:1.55}
 .portal-report-glossary dl{display:grid;gap:10px;margin:0}
 .portal-report-glossary dl>div{display:grid;gap:2px;border-top:1px solid var(--border);padding-top:10px}
 .portal-report-glossary dl>div:first-child{border-top:0;padding-top:0}
-.portal-report-glossary dt{font-weight:800;font-size:13.5px}
+.portal-report-glossary dt{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px}
+.portal-report-glossary-icon{flex:none;width:26px;height:26px;border-radius:9px;display:grid;place-items:center;
+  background:var(--surface2);color:var(--portal-client,var(--accent2))}
 .portal-report-glossary dd{margin:0;color:var(--dim);font-size:13px;line-height:1.55}
 @media(min-width:700px){.portal-report-glossary dl{grid-template-columns:1fr 1fr;gap:14px 28px}
 .portal-report-glossary dl>div:nth-child(2){border-top:0;padding-top:0}}
@@ -549,18 +578,39 @@ textarea.copybox{min-height:130px;line-height:1.55}
 @media(hover:hover){a.portal-report-thumb-link:hover .portal-report-open{opacity:1}}
 a.portal-report-thumb-link:active .portal-report-open,
 a.portal-report-thumb-link:focus-visible .portal-report-open{opacity:1}
-.portal-report-post-metrics.wide{flex:1;min-width:0;margin-top:2px}
 .portal-report-post-metrics b{color:var(--text);font-weight:800}
-@media(min-width:700px){.portal-report-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.portal-report-rank-bar{height:6px;border-radius:999px;background:var(--surface2);overflow:hidden;margin-top:5px}
+.portal-report-rank-bar span{display:block;height:100%;border-radius:999px;transition:width .5s ease}
+.portal-report-post-grid{flex:1;min-width:0;display:grid;gap:8px;
+  grid-template-columns:repeat(3,minmax(0,1fr));margin-top:2px}
+.portal-report-post-grid.stories{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:9px}
+.portal-report-post-stat{border:1px solid var(--border);border-radius:12px;padding:7px 9px;min-width:0;
+  background:var(--surface)}
+.portal-report-post-stat small{display:flex;align-items:flex-start;gap:4px;text-transform:uppercase;
+  letter-spacing:.03em;font-size:9px;font-weight:800;color:var(--dim);
+  line-height:1.25;min-height:24px;overflow-wrap:anywhere}
+.portal-report-post-stat small svg{flex:none;margin-top:1px;opacity:.75}
+.portal-report-post-stat strong{font-size:15px;font-weight:800;overflow-wrap:anywhere}
+.portal-report-post-stat.total{border-color:transparent;color:#fff}
+.portal-report-post-stat.total small{color:rgba(255,255,255,.82)}
+@media(min-width:900px){
+  .portal-report-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .portal-report-kpis.stories{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .portal-report-post-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:480px){
   .portal-report-post{flex-wrap:wrap}
   .portal-report-post-body{gap:10px}
   .portal-report-thumb-link{width:100px;border-radius:14px}
   .portal-report-thumb-link.tall{width:78px}
-  /* Ao lado da imagem maior, 1 coluna: rótulo+valor numa linha, sem
-     quebrar palavra nem número no meio. */
-  .portal-report-post-metrics.wide{display:grid;grid-template-columns:1fr;gap:0;margin-top:0}
-  .portal-report-post-metrics.wide span{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+  .portal-report-kpi{padding:13px}
+  .portal-report-kpi strong{font-size:24px}
+  .portal-report-chart-card{padding:14px}
+  /* Ao lado da imagem maior, grade em 2 colunas com ícone acima do
+     rótulo: rótulo longo não quebra no meio da palavra (igual gestor). */
+  .portal-report-post-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .portal-report-post-grid.stories{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .portal-report-post-stat{padding:7px}
+  .portal-report-post-stat small{flex-direction:column;gap:2px;font-size:7.4px;letter-spacing:-.02em;min-height:0}
   .portal-report-kpis.stories .portal-report-kpi{padding:11px 10px}
   .portal-report-kpis.stories .portal-report-kpi small{font-size:9.5px;letter-spacing:.04em}
   .portal-report-point-label{font-size:15px}
@@ -4889,3 +4939,54 @@ a.md-rank-thumb-link:focus-visible .md-rank-open{opacity:1}
 .cmc-group{margin-top:18px;padding:16px;border:1px solid var(--border);
   border-radius:18px;background:var(--surface)}
 @media(max-width:640px){.cmc-group{padding:12px}}
+
+/* Calendário visual de Aprovações do Mês (Gabriel, 29/12): domingo a
+   sábado, dia com conteúdo na cor do cliente, hoje destacado, clique
+   filtra a lista. Mobile sem rolagem horizontal nem sobreposição. */
+.portal-month-cal{display:grid;gap:10px;min-width:0}
+.portal-month-cal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.portal-month-cal-head h3{margin:0;font-size:17px}
+.portal-month-cal-head>span{font-size:12.5px;color:var(--dim);font-weight:600}
+.portal-month-cal-clear{border:1px solid var(--border);background:var(--surface2);color:var(--text);
+  border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+.portal-month-cal-week,.portal-month-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.portal-month-cal-week span{text-align:center;font-size:11px;font-weight:800;color:var(--dim);
+  text-transform:uppercase;letter-spacing:.05em}
+.portal-month-cal-day{position:relative;display:grid;justify-items:center;align-content:start;gap:3px;
+  min-height:74px;padding:7px 4px 6px;border:1px solid var(--border);border-radius:14px;
+  background:var(--surface);color:var(--text);font:inherit;cursor:pointer;min-width:0;
+  transition:transform .15s ease,border-color .15s ease,background .15s ease}
+.portal-month-cal-day:hover{transform:translateY(-1px)}
+.portal-month-cal-day.has{border-width:1.5px;background:color-mix(in srgb,var(--portal-client,#6c5cff) 8%,var(--surface))}
+.portal-month-cal-day.today{box-shadow:inset 0 0 0 2px var(--portal-client,#6c5cff)}
+.portal-month-cal-day.selected{color:#fff}
+.portal-month-cal-num{font-size:14px;font-weight:800;line-height:1}
+.portal-month-cal-mark{position:relative;display:grid;place-items:center;width:34px;height:34px}
+.portal-month-cal-mark>img{width:34px;height:34px;border-radius:10px;object-fit:cover;display:block}
+.portal-month-cal-logo{width:34px;height:34px;border-radius:10px;overflow:hidden;display:block;position:relative}
+.portal-month-cal-logo .client-logo{position:absolute;inset:0;width:100%;height:100%}
+.portal-month-cal-initial{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  color:#fff;font-weight:800;font-size:15px}
+.portal-month-cal-capture{position:absolute;right:-9px;top:-7px;font-size:12px;line-height:1}
+.portal-month-cal-count{position:absolute;right:-11px;bottom:-5px;background:var(--text);color:var(--surface);
+  border-radius:999px;padding:1px 5px;font-size:9.5px;font-weight:800;line-height:1.3}
+.portal-month-cal-today{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;
+  color:var(--portal-client,#6c5cff)}
+.portal-month-cal-day.selected .portal-month-cal-today{color:#fff}
+.portal-month-cal-blank{min-height:74px}
+@media(max-width:560px){
+  .portal-month-cal-week,.portal-month-cal-grid{gap:4px}
+  .portal-month-cal-day{min-height:58px;padding:5px 2px 4px;border-radius:11px}
+  .portal-month-cal-blank{min-height:58px}
+  .portal-month-cal-num{font-size:12.5px}
+  .portal-month-cal-mark,.portal-month-cal-mark>img,.portal-month-cal-logo,.portal-month-cal-initial{width:26px;height:26px;border-radius:8px}
+  .portal-month-cal-capture{right:-7px;font-size:10px}
+  .portal-month-cal-count{right:-8px;font-size:8.5px}
+}
+
+[data-theme='dark'] .portal-report-kpi-icon,[data-theme='dark'] .portal-report-glossary-icon{
+  color:color-mix(in srgb,var(--portal-client,#6c5cff) 45%,#fff)}
+@media(max-width:560px){
+  .portal-report-kpi small{font-size:9.5px;letter-spacing:.03em;overflow-wrap:normal;min-width:0}
+  .portal-report-kpi-icon{width:26px;height:26px;border-radius:9px}
+}

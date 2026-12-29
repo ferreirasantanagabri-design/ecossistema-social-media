@@ -63,8 +63,6 @@ const STATUS_COLOR: Record<string, string> = {
 const fmt = (v: number | null) => (v === null ? '—' : num(v));
 const fmtRate = (v: number | null) => (v === null ? '—'
   : `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
-const fmtDelta = (v: number | null) => (v === null ? 'sem base de comparação'
-  : `${v >= 0 ? '+' : ''}${num(v)} no período`);
 
 
 /**
@@ -87,7 +85,7 @@ function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: str
   // lateral de níveis adaptativos (0, 50, 100, 150, 200…) — montante
   // alto do nada arredonda o topo sozinho, sem cortar a linha.
   const W = compact ? 420 : 720; const H = compact ? 205 : 168;
-  const pad = { l: compact ? 60 : 56, r: 14, t: 24, b: 28 };
+  const pad = { l: compact ? 60 : 56, r: compact ? 30 : 38, t: 24, b: 28 };
   const innerW = W - pad.l - pad.r;
   const innerH = H - pad.t - pad.b;
   const values = data.daily.map((d) => d.reach);
@@ -138,10 +136,6 @@ function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: str
         {avg !== null && present.length > 1 ? (<>
           <line x1={pad.l} x2={W - pad.r} y1={y(avg)} y2={y(avg)}
             className="portal-report-avg-line" />
-          <text x={W * 0.64} y={Math.max(12, y(avg) - 7)} textAnchor="middle"
-            className="portal-report-avg-label">
-            Média do período: {num(Math.round(avg))}/dia
-          </text>
         </>) : null}
         {segments.map((pts, idx) => (
           <g key={idx}>
@@ -177,50 +171,53 @@ function ReachLineChart({ data, color }: { data: PortalNetworkReport; color: str
           </g>
         ))}
       </svg>
-      {avg !== null && present.length > 1 ? (
-        <p className="portal-report-line-legend">
-          <span><i style={{ background: color }} /> Alcance de cada dia</span>
-          <span><i className="dashed" /> Média do período ({num(Math.round(avg))} por dia)</span>
-        </p>
-      ) : null}
     </div>
   );
 }
 
 /** Explicativo dos termos pro cliente (Gabriel, 29/12): linguagem simples. */
-const REPORT_GLOSSARY: Array<[string, string]> = [
-  ['Alcance', 'Quantas pessoas diferentes viram o conteúdo. É gente de verdade, não repetida.'],
-  ['Visualizações', 'Quantas vezes o conteúdo foi exibido na tela — a mesma pessoa pode ver mais de uma vez.'],
-  ['Interações', 'Tudo que o público fez com o conteúdo: curtidas, comentários, compartilhamentos e salvamentos somados.'],
-  ['Taxa de engajamento', 'De cada 100 pessoas alcançadas, quantas interagiram. Quanto maior, mais o conteúdo mexeu com quem viu.'],
-  ['Salvamentos', 'Quantas pessoas guardaram a publicação pra ver depois — sinal forte de conteúdo útil.'],
-  ['Compartilhamentos', 'Quantas pessoas enviaram a publicação pra alguém — o conteúdo viajando sozinho.'],
-  ['Reposts', 'Quantas pessoas republicaram o conteúdo no próprio perfil, mostrando pra audiência delas.'],
-['Seguidores', 'Total de pessoas que seguem o perfil, e quantas entraram ou saíram no período.'],
-  ['Visitas ao perfil', 'Quantas vezes as pessoas entraram no perfil — geralmente depois de ver uma publicação.'],
-  ['Novos seguidores', 'Quantas pessoas começaram a seguir o perfil no período.'],
-  ['Toques no link da bio', 'Quantas vezes clicaram no link que fica na bio, vindo das publicações — é a ponte pro WhatsApp, site ou cardápio.'],
-  ['Toques nos links do perfil', 'Toques nos botões do perfil (ligar, e-mail, endereço, mensagem).'],
-  ['Média do período', 'A linha tracejada do gráfico: o alcance típico de um dia nesses 7 dias. Dia acima dela foi melhor que o normal.'],
+const REPORT_GLOSSARY: Array<[string, string, string]> = [
+  ['Alcance', 'chart', 'Quantas pessoas diferentes viram o conteúdo. É gente de verdade, não repetida.'],
+  ['Visualizações', 'play', 'Quantas vezes o conteúdo foi exibido na tela — a mesma pessoa pode ver mais de uma vez.'],
+  ['Interações', 'heart', 'Tudo que o público fez com o conteúdo: curtidas, comentários, compartilhamentos e salvamentos somados.'],
+  ['Taxa de engajamento', 'zap', 'De cada 100 pessoas alcançadas, quantas interagiram. Quanto maior, mais o conteúdo mexeu com quem viu.'],
+  ['Salvamentos', 'bookmark', 'Quantas pessoas guardaram a publicação pra ver depois — sinal forte de conteúdo útil.'],
+  ['Compartilhamentos', 'shareArrow', 'Quantas pessoas enviaram a publicação pra alguém — o conteúdo viajando sozinho.'],
+  ['Reposts', 'repeat', 'Quantas pessoas republicaram o conteúdo no próprio perfil, mostrando pra audiência delas.'],
+['Seguidores', 'users', 'Total de pessoas que seguem o perfil, e quantas entraram ou saíram no período.'],
+  ['Visitas ao perfil', 'eye', 'Quantas vezes as pessoas entraram no perfil — geralmente depois de ver uma publicação.'],
+  ['Novos seguidores', 'users', 'Quantas pessoas começaram a seguir o perfil no período.'],
+  ['Toques no link da bio', 'link', 'Quantas vezes clicaram no link que fica na bio, vindo das publicações — é a ponte pro WhatsApp, site ou cardápio.'],
+  ['Toques nos links do perfil', 'smartphone', 'Toques nos botões do perfil (ligar, e-mail, endereço, mensagem).'],
+  ['Média do período', 'calendar', 'A linha tracejada do gráfico: o alcance típico de um dia nesses 7 dias. Dia acima dela foi melhor que o normal.'],
 ];
 
 /** Seção de uma rede (ou do total rotulado) nos Relatórios do portal. */
 function NetworkReportSection({ data, color }: { data: PortalNetworkReport; color: string }) {
-  const kpis: Array<[string, string, string]> = [
-    ['Alcance', fmt(data.reach), 'pessoas alcançadas'],
-    ['Visualizações', fmt(data.views), 'no período'],
-    ['Interações', fmt(data.engagement), 'engajamento total'],
-    ['Seguidores', fmt(data.followers), fmtDelta(data.followersDelta)],
-    ['Publicações', fmt(data.postsCount), 'no período'],
-    ['Taxa de engajamento', fmtRate(data.engagementRate), 'interações ÷ alcance'],
-    ['Visitas ao perfil', fmt(data.profileVisits), 'no período'],
-    ['Novos seguidores', fmt(data.newFollowers), 'entraram no período'],
-    ['Toques no link da bio', fmt(data.bioLinkClicks),
+  // Banners na mesma pegada do gestor (Gabriel, 29/12): ícone no canto,
+  // descrição embaixo, SEM comparativos com período anterior.
+  const kpis: Array<[string, string, string, string]> = [
+    ['Alcance', 'chart', fmt(data.reach), 'pessoas alcançadas no período'],
+    ['Visualizações', 'play', fmt(data.views), 'exibições no período'],
+    ['Interações', 'heart', fmt(data.engagement), 'engajamento total no período'],
+    ['Seguidores', 'users', fmt(data.followers),
+      data.followersDelta !== null
+        ? `${data.followersDelta >= 0 ? '+' : '−'}${num(Math.abs(data.followersDelta))} no período (líquido)`
+        : 'total de seguidores do perfil'],
+    ['Publicações', 'image', fmt(data.postsCount), 'publicações no período'],
+    ['Taxa de engajamento', 'zap', fmtRate(data.engagementRate), 'interações ÷ alcance'],
+    ['Visitas ao perfil', 'eye', fmt(data.profileVisits), 'visitas ao perfil no período'],
+    ['Novos seguidores', 'users', fmt(data.newFollowers), 'entraram no período'],
+    ['Toques no link da bio', 'link', fmt(data.bioLinkClicks),
       data.profileLinksTaps !== null
-        ? `+ ${fmt(data.profileLinksTaps)} nos links do perfil`
+        ? `+ ${fmt(data.profileLinksTaps)} toques nos links do perfil`
         : 'vindos das publicações'],
-    ['Reposts', fmt(data.reposts), 'no período'],
+    ['Reposts', 'repeat', fmt(data.reposts), 'reposts no período'],
   ];
+  const peakDay = data.daily.reduce<{ date: string; reach: number } | null>(
+    (best, day) => (day.reach !== null && (!best || day.reach > best.reach)
+      ? { date: day.date, reach: day.reach } : best), null);
+  const maxInteractions = Math.max(1, ...data.topPosts.map((post) => post.interactions ?? 0));
   return (
     <section className="card reveal portal-report-net" aria-label={`Relatório ${data.label}`}>
       <div className="portal-report-net-head">
@@ -240,16 +237,41 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
         </p>
       ) : (<>
         <div className="portal-report-kpis">
-          {kpis.map(([label, value, hint]) => (
-            <div key={label} className="portal-report-kpi">
-              <small>{label}</small>
+          {kpis.map(([label, icon, value, hint]) => (
+            <article key={label} className="portal-report-kpi">
+              <div className="portal-report-kpi-top">
+                <small>{label}</small>
+                <span className="portal-report-kpi-icon"><Icon name={icon} size={16} /></span>
+              </div>
               <strong>{value}</strong>
               <span>{hint}</span>
-            </div>
+            </article>
           ))}
         </div>
-        <h3 className="portal-report-subtitle">Alcance dia a dia</h3>
-        <ReachLineChart data={data} color={color} />
+        {/* Gráfico na mesma pegada do gestor (anexo 5, Gabriel 29/12):
+            card com título, legenda, resumo no topo, eixo adaptativo,
+            linha com área e média tracejada. */}
+        <article className="portal-report-chart-card">
+          <div className="portal-report-chart-head">
+            <h3>Alcance dia a dia</h3>
+            <div className="portal-report-chart-legend">
+              <span><i style={{ background: color }} />Alcance</span>
+              <span><i className="dashed" />Média do período</span>
+            </div>
+          </div>
+          <div className="portal-report-chart-summary">
+            <small><i style={{ background: color }} />Alcance</small>
+            <span>
+              <strong>{fmt(data.reach)}</strong> no período
+              {data.dailyReachAverage !== null
+                ? <> · média <strong>{num(Math.round(data.dailyReachAverage))}/dia</strong></> : null}
+              {peakDay
+                ? <> · pico <strong>{num(peakDay.reach)}</strong> em {peakDay.date.slice(8, 10)}/{peakDay.date.slice(5, 7)}</>
+                : null}
+            </span>
+          </div>
+          <ReachLineChart data={data} color={color} />
+        </article>
         {data.topPosts.length ? (<>
           <h3 className="portal-report-subtitle">Publicações em destaque no período</h3>
           <div className="portal-report-posts">
@@ -266,6 +288,12 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                       {post.network === 'instagram' ? 'Instagram' : 'Facebook'}
                       {post.publishedAt ? ` · ${formatDateFull(post.publishedAt)}` : ''}
                     </small>
+                    <div className="portal-report-rank-bar" aria-hidden="true">
+                      <span style={{
+                        width: `${((post.interactions ?? 0) / maxInteractions) * 100}%`,
+                        background: `linear-gradient(90deg, ${color}, color-mix(in srgb, ${color} 45%, #db2777))`,
+                      }} />
+                    </div>
                   </div>
                 </div>
                 <div className="portal-report-post-body">
@@ -287,19 +315,30 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                       ) : <span className="portal-report-thumb-empty"><Icon name="image" size={22} /></span>}
                     </span>
                   )}
-                <div className="portal-report-post-metrics wide">
-                    <span>Alcance <b>{fmt(post.reach)}</b></span>
-                    <span>Visualizações <b>{fmt(post.views)}</b></span>
-                    <span>Curtidas <b>{fmt(post.likes)}</b></span>
-                    <span>Comentários <b>{fmt(post.comments)}</b></span>
-                    <span>Compartilhamentos <b>{fmt(post.shares)}</b></span>
-                    <span>Salvamentos <b>{fmt(post.saved)}</b></span>
-                    <span>Interações <b>{fmt(post.interactions)}</b></span>
-                    <span>Taxa de engajamento <b>{fmtRate(post.engagementRate)}</b></span>
-                    <span>Visitas ao perfil <b>{fmt(post.profileVisits)}</b></span>
-                    <span>Novos seguidores <b>{fmt(post.follows)}</b></span>
-                    <span>Toques no link da bio <b>{fmt(post.bioLinkClicks)}</b></span>
-                    <span>Reposts <b>{fmt(post.reposts)}</b></span>
+                <div className="portal-report-post-grid">
+                  {([
+                    ['Alcance', 'chart', fmt(post.reach)],
+                    ['Visualizações', 'play', fmt(post.views)],
+                    ['Curtidas', 'heart', fmt(post.likes)],
+                    ['Comentários', 'message', fmt(post.comments)],
+                    ['Compartilhamentos', 'shareArrow', fmt(post.shares)],
+                    ['Salvamentos', 'bookmark', fmt(post.saved)],
+                    ['Visitas ao perfil', 'eye', fmt(post.profileVisits)],
+                    ['Novos seguidores', 'users', fmt(post.follows)],
+                    ['Toques no link da bio', 'link', fmt(post.bioLinkClicks)],
+                    ['Reposts', 'repeat', fmt(post.reposts)],
+                    ['Taxa de engajamento', 'zap', fmtRate(post.engagementRate)],
+                  ] as Array<[string, string, string]>).map(([label, icon, value]) => (
+                    <div key={label} className="portal-report-post-stat">
+                      <small><Icon name={icon} size={12} />{label}</small>
+                      <strong>{value}</strong>
+                    </div>
+                  ))}
+                  <div className="portal-report-post-stat total"
+                    style={{ background: `linear-gradient(135deg, ${color}, color-mix(in srgb, ${color} 45%, #db2777))` }}>
+                    <small><Icon name="heart" size={12} />Interações</small>
+                    <strong>{fmt(post.interactions)}</strong>
+                  </div>
                 </div>
                 </div>
               </article>
@@ -311,9 +350,20 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
             Stories no período · {data.stories.length} {data.stories.length === 1 ? 'Story' : 'Stories'}
           </h3>
           <div className="portal-report-kpis stories">
-            <div className="portal-report-kpi"><small>Alcance</small><strong>{fmt(data.storiesReach)}</strong><span>nos Stories</span></div>
-            <div className="portal-report-kpi"><small>Visualizações</small><strong>{fmt(data.storiesViews)}</strong><span>nos Stories</span></div>
-            <div className="portal-report-kpi"><small>Respostas</small><strong>{fmt(data.storiesReplies)}</strong><span>nos Stories</span></div>
+            {([
+              ['Alcance', 'chart', fmt(data.storiesReach)],
+              ['Visualizações', 'play', fmt(data.storiesViews)],
+              ['Respostas', 'message', fmt(data.storiesReplies)],
+            ] as Array<[string, string, string]>).map(([label, icon, value]) => (
+              <article key={label} className="portal-report-kpi">
+                <div className="portal-report-kpi-top">
+                  <small>{label}</small>
+                  <span className="portal-report-kpi-icon"><Icon name={icon} size={16} /></span>
+                </div>
+                <strong>{value}</strong>
+                <span>nos Stories</span>
+              </article>
+            ))}
           </div>
           <div className="portal-report-posts">
             {data.stories.slice(0, 5).map((story) => (
@@ -324,15 +374,22 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                 ) : <span className="portal-report-thumb-empty"><Icon name="smartphone" size={18} /></span>}
                 <div className="grow" style={{ minWidth: 0 }}>
                   <strong>Story{story.publishedAt ? ` · ${formatDateFull(story.publishedAt)}` : ''}</strong>
-                  <div className="portal-report-post-metrics">
-                    <span>Alcance <b>{fmt(story.reach)}</b></span>
-                    <span>Visualizações <b>{fmt(story.views)}</b></span>
-                    <span>Respostas <b>{fmt(story.replies)}</b></span>
-                    <span>Avançou <b>{fmt(story.tapsForward)}</b></span>
-                    <span>Voltou <b>{fmt(story.tapsBack)}</b></span>
-                    <span>Saídas <b>{fmt(story.exits)}</b></span>
-                    <span>Visitas ao perfil <b>{fmt(story.profileVisits)}</b></span>
-                    <span>Novos seguidores <b>{fmt(story.follows)}</b></span>
+                  <div className="portal-report-post-grid stories">
+                    {([
+                      ['Alcance', 'chart', fmt(story.reach)],
+                      ['Visualizações', 'play', fmt(story.views)],
+                      ['Respostas', 'message', fmt(story.replies)],
+                      ['Avançou', 'chevronRight', fmt(story.tapsForward)],
+                      ['Voltou', 'chevronLeft', fmt(story.tapsBack)],
+                      ['Saídas', 'x', fmt(story.exits)],
+                      ['Visitas ao perfil', 'eye', fmt(story.profileVisits)],
+                      ['Novos seguidores', 'users', fmt(story.follows)],
+                    ] as Array<[string, string, string]>).map(([label, icon, value]) => (
+                      <div key={label} className="portal-report-post-stat">
+                        <small><Icon name={icon} size={12} />{label}</small>
+                        <strong>{value}</strong>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </article>
@@ -340,6 +397,115 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
           </div>
         </>) : null}
       </>)}
+    </section>
+  );
+}
+
+
+/**
+ * Calendário visual do mês do link (Gabriel, 29/12): domingo a sábado,
+ * dias com conteúdo marcados na cor do cliente (miniatura da arte ou
+ * logo), hoje destacado, captações marcadas; clicar no dia filtra a
+ * lista abaixo, clicar de novo limpa. Mobile sem rolagem horizontal.
+ */
+function MonthCalendar({ month, posts, captures, color, logoUrl, clientName, selected, onSelect }: {
+  month: string;
+  posts: Array<{ id: string; scheduled_at: string | null; media_url: string | null; title: string }>;
+  captures: Array<{ id: string; date: string; title: string }>;
+  color: string; logoUrl: string | null; clientName: string;
+  selected: string | null; onSelect: (day: string | null) => void;
+}) {
+  const [year, mon] = month.split('-').map(Number);
+  const firstWeekday = new Date(year, mon - 1, 1).getDay(); // 0 = domingo
+  const daysInMonth = new Date(year, mon, 0).getDate();
+  const today = todayKey();
+  const dayKey = (iso: string) => {
+    const d = new Date(iso);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const byDay = new Map<string, { posts: typeof posts; captures: typeof captures }>();
+  posts.forEach((post) => {
+    if (!post.scheduled_at) return;
+    const key = dayKey(post.scheduled_at);
+    const entry = byDay.get(key) ?? { posts: [], captures: [] };
+    entry.posts.push(post); byDay.set(key, entry);
+  });
+  captures.forEach((capture) => {
+    const entry = byDay.get(capture.date) ?? { posts: [], captures: [] };
+    entry.captures.push(capture); byDay.set(capture.date, entry);
+  });
+  const thumbOf = (post: (typeof posts)[number]) => {
+    const url = post.media_url ?? '';
+    return /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url) ? url : null;
+  };
+  const cells: Array<string | null> = [
+    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) =>
+      `${month}-${String(i + 1).padStart(2, '0')}`),
+  ];
+  return (
+    <section className="card reveal portal-month-cal" aria-label={`Calendário de ${monthLabel(month)}`}>
+      <div className="portal-month-cal-head">
+        <h3>{monthLabel(month)}</h3>
+        {selected ? (
+          <button type="button" className="portal-month-cal-clear"
+            onClick={() => onSelect(null)}>
+            Mostrando dia {Number(selected.slice(8, 10))} · limpar
+          </button>
+        ) : (
+          <span>Toque num dia marcado pra ver só ele</span>
+        )}
+      </div>
+      <div className="portal-month-cal-week" aria-hidden="true">
+        {['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map((d) => <span key={d}>{d}</span>)}
+      </div>
+      <div className="portal-month-cal-grid">
+        {cells.map((key, i) => {
+          if (!key) return <span key={`blank-${i}`} className="portal-month-cal-blank" />;
+          const entry = byDay.get(key);
+          const count = (entry?.posts.length ?? 0) + (entry?.captures.length ?? 0);
+          const firstPost = entry?.posts[0];
+          const thumb = firstPost ? thumbOf(firstPost) : null;
+          const isToday = key === today;
+          const isSelected = key === selected;
+          return (
+            <button key={key} type="button"
+              className={`portal-month-cal-day${count ? ' has' : ''}${isToday ? ' today' : ''}${isSelected ? ' selected' : ''}`}
+              style={isSelected ? { background: color, borderColor: color }
+                : count ? { borderColor: color } : undefined}
+              aria-pressed={isSelected}
+              aria-label={`Dia ${Number(key.slice(8, 10))}${count ? `, ${count} item(ns)` : ''}${isToday ? ', hoje' : ''}`}
+              onClick={() => onSelect(isSelected ? null : key)}>
+              <span className="portal-month-cal-num"
+                style={count && !isSelected ? { color } : undefined}>
+                {Number(key.slice(8, 10))}
+              </span>
+              {count ? (
+                <span className="portal-month-cal-mark">
+                  {thumb ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={thumb} alt="" loading="lazy" />
+                  ) : logoUrl ? (
+                    <span className="portal-month-cal-logo">
+                      <ClientLogo src={logoUrl} bg={null} />
+                    </span>
+                  ) : (
+                    <span className="portal-month-cal-initial"
+                      style={{ background: color }}>
+                      {clientName.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  {entry?.captures.length ? (
+                    <span className="portal-month-cal-capture" title="Dia de captação">📸</span>
+                  ) : null}
+                  {count > 1 ? <span className="portal-month-cal-count">+{count - 1}</span> : null}
+                </span>
+              ) : null}
+              {isToday ? <span className="portal-month-cal-today">hoje</span> : null}
+            </button>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -364,6 +530,8 @@ export default function ApprovalPage() {
   /* Post com opções de escolha: opção em exibição e vencedora escolhida. */
   const [viewOption, setViewOption] = useState<Record<string, number>>({});
   const [choice, setChoice] = useState<Record<string, number>>({});
+  /* Aprovações do Mês: dia clicado no calendário filtra a lista abaixo. */
+  const [calDay, setCalDay] = useState<string | null>(null);
 
   const load = useCallback(async (attempt = 0) => {
     try {
@@ -1129,15 +1297,36 @@ export default function ApprovalPage() {
               <p>Conteúdos aprovados, agendados e publicados do mês em que este link foi gerado.</p>
             </div>
           );
+          const calendar = (
+            <MonthCalendar month={linkMonth} posts={monthApproved}
+              captures={monthCaptures} color={client.color}
+              logoUrl={clientLogoUrl} clientName={client.name}
+              selected={calDay} onSelect={setCalDay} />
+          );
+          const visibleItems = calDay
+            ? items.filter((item) => (item.kind === 'capture'
+              ? item.capture.date === calDay
+              : item.post.scheduled_at
+                && new Date(item.post.scheduled_at).toLocaleDateString('en-CA') === calDay))
+            : items;
           if (items.length === 0) return (<>
             {monthHead}
+            {calendar}
             <div className="empty reveal">
               <span className="big"><Icon name="calendar" size={36} /></span>
               <h2>Nenhum conteúdo aprovado neste mês ainda</h2>
               <p>Assim que você aprovar um conteúdo de {monthLabel(linkMonth).toLowerCase()}, ele aparece aqui.</p>
             </div>
           </>);
-          return <>{monthHead}{items.map((item) => {
+          return <>{monthHead}{calendar}
+            {calDay && visibleItems.length === 0 ? (
+              <div className="empty reveal">
+                <span className="big"><Icon name="calendar" size={36} /></span>
+                <h2>Nada neste dia</h2>
+                <p>Toque no dia de novo ou em “limpar” pra ver o mês inteiro.</p>
+              </div>
+            ) : null}
+            {visibleItems.map((item) => {
             if (item.kind === 'capture') {
               const capture = item.capture;
               const d = new Date(`${capture.date}T12:00:00`);
@@ -1229,9 +1418,9 @@ export default function ApprovalPage() {
               <section className="card reveal portal-report-glossary" aria-label="O que significa cada número">
                 <h2>O que significa cada número</h2>
                 <dl>
-                  {REPORT_GLOSSARY.map(([term, meaning]) => (
+                  {REPORT_GLOSSARY.map(([term, icon, meaning]) => (
                     <div key={term}>
-                      <dt>{term}</dt>
+                      <dt><span className="portal-report-glossary-icon"><Icon name={icon} size={14} /></span>{term}</dt>
                       <dd>{meaning}</dd>
                     </div>
                   ))}
