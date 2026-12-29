@@ -5388,7 +5388,9 @@ input:focus,select:focus,textarea:focus{border-color:transparent;background:var(
    generosos (não oval); item ímpar final ocupa a linha toda. A barra
    inferior estava no fluxo colada na base (left/right/bottom ignorados
    por position:relative), cortada pelo home indicator: agora sobe com
-   respiro da safe-area e margem lateral, inteira visível. Desktop intacto. */
+   respiro da safe-area e margem lateral, inteira visível. Ajuste
+   29/12 16:58 ("subiu demais"): respiro pequeno de 4px + safe-area —
+   meio-termo entre cortada e alta demais. Desktop intacto. */
 @media(max-width:1023px){
   .segmented{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
     width:100%;border-radius:26px;padding:6px;gap:6px}
@@ -5401,7 +5403,21 @@ input:focus,select:focus,textarea:focus{border-color:transparent;background:var(
     grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
   .segmented.secondary button{width:auto;padding:10px 16px}
   .segmented.secondary button:last-of-type:nth-of-type(odd){grid-column:auto}
-  .app .bottom-nav{margin:8px 12px calc(16px + env(safe-area-inset-bottom));
+  .app .bottom-nav{margin:8px 12px calc(4px + env(safe-area-inset-bottom));
     border-radius:30px;padding:8px 6px}
   .app .content-scroll{padding-bottom:28px}
+}
+
+/* Editor: uma rolagem só, sem ghosting (Gabriel, 29/12 vídeo desktop).
+   Causas: padding da casca somado ao da área rolável, scroll-behavior
+   smooth herdado e preview sticky sem teto repintando a cada frame.
+   Agora a casca não tem padding, quem rola é só .modal-scroll sem
+   suavização herdada, e a preview sticky tem teto de altura próprio. */
+.modal.post-editor-modal{padding:0;isolation:isolate}
+.post-editor-modal .modal-scroll{scroll-behavior:auto;overscroll-behavior:contain;
+  background:var(--surface)}
+@media(min-width:900px){
+  .post-editor-modal .editor-preview{position:sticky;top:0;align-self:start;
+    max-height:calc(100dvh - 92px);overflow:hidden}
+  .post-editor-modal .editor-grid{align-items:start}
 }
