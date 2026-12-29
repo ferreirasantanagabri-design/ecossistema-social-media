@@ -897,3 +897,91 @@ test('recusa de permissão no alcance aparece em unavailable mesmo com curtidas'
   assert.ok(item, `unavailable sem motivo: ${JSON.stringify(result.unavailable)}`);
   assert.ok(item.includes('Reconecte esta conta'));
 });
+
+/* ---- Diagnóstico concreto West Garden (Gabriel, 2026-12-29) ---- */
+
+function westFetch(postInsightsHandler) {
+  return async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    if (path === 'ig-west') {
+      return { ok: true, status: 200, json: async () => ({ followers_count: 2164, follows_count: 10, media_count: 5 }) };
+    }
+    if (path === 'ig-west/insights') {
+      const metric = parsed.searchParams.get('metric');
+      return { ok: true, status: 200, json: async () => ({ data: [{ name: metric, values: [{ value: 10, end_time: '2026-12-28T07:00:00+0000' }], total_value: { value: 10 } }] }) };
+    }
+    if (path === 'ig-west/media') {
+      return { ok: true, status: 200, json: async () => ({ data: [{
+        id: 'west-1', caption: 'Memórias do casal', media_type: 'CAROUSEL_ALBUM',
+        media_product_type: 'FEED', permalink: 'https://instagram.com/p/w',
+        timestamp: '2026-12-28T14:00:00+0000', like_count: 47, comments_count: 1,
+        thumbnail_url: 'https://img/w.jpg',
+      }] }) };
+    }
+    if (path === 'west-1/insights') return postInsightsHandler(parsed);
+    if (path === 'ig-west/stories') {
+      return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    }
+    throw new Error(`rota inesperada ${path}`);
+  };
+}
+
+test('conjunto HTTP 200 com data vazio cai pra métrica a métrica', async () => {
+  const fetchFn = westFetch(async (parsed) => {
+    const metrics = parsed.searchParams.get('metric').split(',');
+    if (metrics.length > 1) {
+      return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    }
+    const name = metrics[0];
+    const values = { reach: 900, saved: 12, shares: 3, likes: 47, comments: 1, total_interactions: 63 };
+    return { ok: true, status: 200, json: async () => ({ data: [{ name, values: [{ value: values[name] }] }] }) };
+  });
+  const result = await syncInstagramAsset('ig-west', 'token', fetchFn, new Date('2026-12-29T12:00:00Z'));
+  const post = result.posts.find((p) => p.externalId === 'west-1');
+  assert.equal(post.postInsights.reach, 900);
+  assert.equal(post.postInsights.saved, 12);
+  assert.ok(!result.unavailable.some((u) => u.startsWith('Insights por publicação')));
+});
+
+test('token principal recusado, token alternativo da conta irmã entrega', async () => {
+  const fetchFn = westFetch(async (parsed) => {
+    const token = parsed.searchParams.get('access_token');
+    if (token !== 'token-pagina') {
+      return { ok: false, status: 400, json: async () => ({ error: { message: '(#10) Application does not have permission for this action', code: 10, error_subcode: 2069032 } }) };
+    }
+    const metrics = parsed.searchParams.get('metric').split(',');
+    return { ok: true, status: 200, json: async () => ({ data: metrics.map((name) => ({ name, values: [{ value: name === 'reach' ? 1234 : 5 }] })) }) };
+  });
+  const result = await syncInstagramAsset(
+    'ig-west', 'token-sistema', fetchFn, new Date('2026-12-29T12:00:00Z'),
+    { altToken: 'token-pagina' },
+  );
+  const post = result.posts.find((p) => p.externalId === 'west-1');
+  assert.equal(post.postInsights.reach, 1234);
+  assert.ok(!result.unavailable.some((u) => u.startsWith('Insights por publicação')));
+});
+
+test('sem alcance, unavailable traz diagnóstico concreto sem token', async () => {
+  const fetchFn = westFetch(async () => ({
+    ok: false, status: 400,
+    json: async () => ({ error: { message: '(#10) Application does not have permission for this action', code: 10, error_subcode: 2069032 } }),
+  }));
+  const result = await syncInstagramAsset(
+    'ig-west', 'token-secreto-x', fetchFn, new Date('2026-12-29T12:00:00Z'),
+    { altToken: 'token-secreto-y' },
+  );
+  const item = result.unavailable.find((u) => u.startsWith('Insights por publicação'));
+  assert.ok(item, JSON.stringify(result.unavailable));
+  assert.ok(item.includes('0 de 1 posts com alcance'));
+  assert.ok(item.includes('posts tentados 1, com alcance 0'));
+  assert.ok(item.includes('GET /west-1/insights'));
+  assert.ok(item.includes('metric=reach'));
+  assert.ok(item.includes('HTTP 400'));
+  assert.ok(item.includes('código 10'));
+  assert.ok(item.includes('subcódigo 2069032'));
+  assert.ok(item.includes('token=principal'));
+  assert.ok(item.includes('token=alternativo (conta irmã)'));
+  assert.ok(item.includes('Reconecte esta conta'));
+  assert.ok(!item.includes('token-secreto'));
+});

@@ -343,12 +343,13 @@ const VIEWS_COLOR = '#f59e0b';
 const FOLLOWERS_COLOR = '#0d9488';
 const ENGAGEMENT_COLOR = '#db2777';
 
-export default function MetricsDashboard({ data, clients, focusClientId, network, periodLabel }: {
+export default function MetricsDashboard({ data, clients, focusClientId, network, periodLabel, onReconnectClient }: {
   data: DashboardData;
   clients: Client[];
   focusClientId: string;
   network: string;
   periodLabel: string;
+  onReconnectClient?: (clientId: string) => void;
 }) {
   const focusClient = clients.find((c) => c.id === focusClientId);
   const networkLabel = network === 'instagram' ? 'Instagram'
@@ -749,12 +750,39 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
               Sem inventar número: o que faltar aqui aparece como “—” nos cards.
             </p>
             <ul>
-              {unavailable.map((item) => (
-                <li key={item}
-                  title={data.unavailable.find((raw) => summarizeUnavailable(raw) === item)}>
-                  {item}
-                </li>
-              ))}
+              {unavailable.map((item) => {
+                const raw = data.unavailable.find((r) => summarizeUnavailable(r) === item) ?? item;
+                const detail = raw.includes(' — detalhe: ')
+                  ? raw.split(' — detalhe: ').slice(1).join(' — detalhe: ')
+                  : null;
+                const conn = data.scoped.find((c) => raw.includes(`(${c.asset_name})`));
+                const client = conn?.client_id
+                  ? clients.find((c) => c.id === conn.client_id)
+                  : undefined;
+                const needsReconnect = /Reconecte esta conta/.test(raw);
+                return (
+                  <li key={item}>
+                    <span>{item}</span>
+                    {needsReconnect && client && onReconnectClient && (
+                      <button type="button" className="button small"
+                        style={{ marginLeft: 10 }}
+                        onClick={() => onReconnectClient(client.id)}>
+                        Reconectar {client.name}
+                      </button>
+                    )}
+                    {detail && (
+                      <details className="md-diag">
+                        <summary>Diagnóstico da última sincronização</summary>
+                        <p className="md-diag-text">{detail}</p>
+                        <button type="button" className="button ghost small"
+                          onClick={() => { void navigator.clipboard?.writeText(raw); }}>
+                          Copiar diagnóstico
+                        </button>
+                      </details>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </article>
         )}

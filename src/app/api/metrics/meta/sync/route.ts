@@ -53,9 +53,21 @@ export async function POST(request: Request) {
       continue;
     }
     try {
+      // Token alternativo: conta irmã do mesmo cliente (IG ligado a
+      // Página guarda token da Página; IG atribuído direto guarda
+      // token do sistema). Se o principal não entregar alcance por
+      // publicação, o sync tenta o da irmã antes de declarar recusa.
+      const sibling = conn.client_id
+        ? connections.find((c) => c.id !== conn.id
+          && c.client_id === conn.client_id
+          && c.asset_type !== conn.asset_type)
+        : undefined;
+      const altToken = sibling
+        ? decryptSecret(sibling.token_encrypted ?? '', env.encryptionKey)
+        : null;
       const synced: AssetSyncResult = conn.asset_type === 'instagram'
-        ? await syncInstagramAsset(conn.asset_id, token)
-        : await syncFacebookPageAsset(conn.asset_id, token);
+        ? await syncInstagramAsset(conn.asset_id, token, undefined, new Date(), { altToken })
+        : await syncFacebookPageAsset(conn.asset_id, token, undefined, new Date(), { altToken });
       // Motivo por conta: o dashboard mostra de qual conta é cada recusa.
       synced.unavailable = synced.unavailable.map((item) =>
         item.startsWith('Insights por publicação')

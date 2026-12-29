@@ -157,9 +157,13 @@ const defaultFetch: FetchFn = async (url) => {
 
 export class MetaApiError extends Error {
   code: number | null;
-  constructor(message: string, code: number | null) {
+  subcode: number | null;
+  status: number | null;
+  constructor(message: string, code: number | null, subcode: number | null = null, status: number | null = null) {
     super(message);
     this.code = code;
+    this.subcode = subcode;
+    this.status = status;
   }
 }
 
@@ -172,11 +176,16 @@ function graphUrl(path: string, params: Record<string, string>): string {
 async function graphGet<T>(path: string, params: Record<string, string>, fetchFn: FetchFn): Promise<T> {
   const res = await fetchFn(graphUrl(path, params));
   const body = (await res.json().catch(() => null)) as
-    | { error?: { message?: string; code?: number } } & Record<string, unknown>
+    | { error?: { message?: string; code?: number; error_subcode?: number } } & Record<string, unknown>
     | null;
   if (!res.ok || body?.error) {
-    // Mensagem da Meta sem token/URL: só o texto do erro e o código.
-    throw new MetaApiError(body?.error?.message ?? `Graph API respondeu ${res.status}.`, body?.error?.code ?? null);
+    // Mensagem da Meta sem token/URL: só o texto do erro e os códigos.
+    throw new MetaApiError(
+      body?.error?.message ?? `Graph API respondeu ${res.status}.`,
+      body?.error?.code ?? null,
+      body?.error?.error_subcode ?? null,
+      res.status,
+    );
   }
   return body as T;
 }
@@ -806,43 +815,113 @@ function readInsightValue(body: InsightsResponse, name: string): number | null {
 }
 
 /**
- * Insights de UMA publicação: uma chamada com o conjunto; se a Meta
- * recusar o conjunto, tenta métrica a métrica e guarda só o que ela
- * entregar. Retorna null quando nada veio (recusa vira unavailable
- * resumido uma vez por conta, sem derrubar o sync).
+ * Diagnóstico concreto de uma tentativa de insights por publicação:
+ * endpoint, métricas pedidas, qual token (só o rótulo, nunca o valor)
+ * e o que a Meta respondeu — código/subcódigo/status/mensagem ou as
+ * métricas entregues. É a evidência que a tela mostra copiável quando
+ * o alcance não vem (West Garden, 2026-12-29: "coisas concretas").
+ */
+export interface PostInsightsAttempt {
+  endpoint: string;
+  metrics: string[];
+  tokenLabel: string;
+  ok: boolean;
+  delivered: string[];
+  code: number | null;
+  subcode: number | null;
+  status: number | null;
+  message: string | null;
+}
+
+function attemptFromError(
+  endpoint: string, metrics: string[], tokenLabel: string, err: unknown,
+): PostInsightsAttempt {
+  return {
+    endpoint, metrics, tokenLabel, ok: false, delivered: [],
+    code: err instanceof MetaApiError ? err.code : null,
+    subcode: err instanceof MetaApiError ? err.subcode : null,
+    status: err instanceof MetaApiError ? err.status : null,
+    message: err instanceof Error ? err.message : 'erro desconhecido',
+  };
+}
+
+export function formatPostInsightsAttempt(a: PostInsightsAttempt): string {
+  const base = `GET ${a.endpoint} metric=${a.metrics.join(',')} token=${a.tokenLabel}`;
+  if (a.ok) {
+    return `${base} -> OK, entregou: ${a.delivered.length ? a.delivered.join(',') : 'nenhuma métrica (data vazio)'}`;
+  }
+  const codes = [
+    a.status !== null ? `HTTP ${a.status}` : null,
+    a.code !== null ? `código ${a.code}` : null,
+    a.subcode !== null ? `subcódigo ${a.subcode}` : null,
+  ].filter(Boolean).join(', ');
+  return `${base} -> ERRO${codes ? ` (${codes})` : ''}: ${a.message ?? 'sem mensagem'}`;
+}
+
+/**
+ * Insights de UMA publicação, com evidência de cada tentativa:
+ * 1) conjunto completo; 2) se o conjunto falhar OU voltar sem as
+ * métricas centrais (alcance/visualizações) — inclusive HTTP 200 com
+ * data vazio, que antes era aceito em silêncio — tenta métrica a
+ * métrica as que faltam, conjunto mínimo incluído (reach sozinho).
  */
 export async function fetchPostInsights(
   postId: string,
   wanted: Array<[string, keyof PostInsights]>,
   token: string,
   fetchFn: FetchFn,
-): Promise<{ insights: PostInsights | null; error: unknown; coreError: unknown }> {
+  tokenLabel = 'principal',
+): Promise<{
+  insights: PostInsights | null; error: unknown; coreError: unknown;
+  attempts: PostInsightsAttempt[];
+}> {
   const insights: PostInsights = {
     reach: null, views: null, likes: null, comments: null,
     shares: null, saved: null, totalInteractions: null,
   };
+  const attempts: PostInsightsAttempt[] = [];
+  const endpoint = `/${postId}/insights`;
   let lastError: unknown = null;
   let coreError: unknown = null;
+  const coreFields: Array<keyof PostInsights> = ['reach', 'views'];
+  const coreMissing = () => wanted.some(
+    ([, field]) => coreFields.includes(field) && insights[field] === null,
+  );
   try {
     const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
       metric: wanted.map(([name]) => name).join(','),
       access_token: token,
     }, fetchFn);
-    for (const [name, field] of wanted) insights[field] = readInsightValue(body, name);
+    const delivered: string[] = [];
+    for (const [name, field] of wanted) {
+      insights[field] = readInsightValue(body, name);
+      if (insights[field] !== null) delivered.push(name);
+    }
+    attempts.push({
+      endpoint, metrics: wanted.map(([n]) => n), tokenLabel, ok: true,
+      delivered, code: null, subcode: null, status: 200, message: null,
+    });
   } catch (err) {
     lastError = err;
-    // Métrica inválida pro tipo de mídia derruba o conjunto inteiro:
-    // tenta uma a uma e guarda o que vier (recusa parcial não apaga
-    // o resto, e o erro das métricas centrais não some).
+    attempts.push(attemptFromError(endpoint, wanted.map(([n]) => n), tokenLabel, err));
+  }
+  if (coreMissing() || !Object.values(insights).some((v) => v !== null)) {
     for (const [name, field] of wanted) {
+      if (insights[field] !== null) continue;
       try {
         const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
           metric: name, access_token: token,
         }, fetchFn);
         insights[field] = readInsightValue(body, name);
+        attempts.push({
+          endpoint, metrics: [name], tokenLabel, ok: true,
+          delivered: insights[field] !== null ? [name] : [],
+          code: null, subcode: null, status: 200, message: null,
+        });
       } catch (e) {
         lastError = e;
-        if (field === 'reach' || field === 'views') coreError = e;
+        if (coreFields.includes(field)) coreError = e;
+        attempts.push(attemptFromError(endpoint, [name], tokenLabel, e));
       }
     }
   }
@@ -852,6 +931,7 @@ export async function fetchPostInsights(
     insights: any ? insights : null,
     error: any ? null : lastError,
     coreError: core ? null : (coreError ?? lastError),
+    attempts,
   };
 }
 
@@ -859,6 +939,8 @@ export async function fetchPostInsights(
  * Métricas de insights por tipo de mídia do Instagram (Graph v25):
  * foto/carrossel não têm "views" — pedir derruba a chamada inteira
  * em algumas contas; vídeo/Reels têm. O resto vale pra todos.
+ * media_product_type ausente não inventa vídeo: cai no conjunto sem
+ * views (o fallback métrica a métrica cobre o resto).
  */
 export function instagramPostInsightMetrics(
   mediaType: string | null, mediaProductType?: string | null,
@@ -878,49 +960,111 @@ function isPermissionError(err: unknown): boolean {
       || /permission/i.test(err.message));
 }
 
-/** Insights por publicação com concorrência limitada (4 por vez). */
+/**
+ * Insights por publicação com concorrência limitada (4 por vez).
+ * Diferença Big × West que o código enxerga: ativo IG ligado a Página
+ * guarda token da Página; IG atribuído direto guarda token do sistema.
+ * Se o token principal não entregar alcance e houver token alternativo
+ * (conta irmã do mesmo cliente), tenta de novo com ele antes de
+ * declarar recusa. O resultado real por conta — posts tentados, quantos
+ * com alcance e as tentativas do primeiro post que falhou — vai em
+ * unavailable com detalhe copiável, sem token.
+ */
 async function attachPostInsights(
   posts: SyncedPost[],
   wantedFor: (post: SyncedPost) => Array<[string, keyof PostInsights]>,
   token: string,
   fetchFn: FetchFn,
   unavailable: string[],
+  altToken?: string | null,
 ) {
-  let coreDelivered = 0;
+  if (!posts.length) return;
+  const applyInsights = (post: SyncedPost, insights: PostInsights) => {
+    const prev = post.postInsights;
+    const merged: PostInsights = {
+      reach: insights.reach ?? prev?.reach ?? null,
+      views: insights.views ?? prev?.views ?? null,
+      likes: insights.likes ?? prev?.likes ?? null,
+      comments: insights.comments ?? prev?.comments ?? null,
+      shares: insights.shares ?? prev?.shares ?? null,
+      saved: insights.saved ?? prev?.saved ?? null,
+      totalInteractions: insights.totalInteractions ?? prev?.totalInteractions ?? null,
+    };
+    post.postInsights = merged;
+    if (merged.likes !== null) post.likes = merged.likes;
+    if (merged.comments !== null) post.comments = merged.comments;
+    if (merged.shares !== null) post.shares = merged.shares;
+  };
+  const hasCore = (post: SyncedPost) =>
+    post.postInsights?.reach != null || post.postInsights?.views != null;
+
+  let sampleAttempts: PostInsightsAttempt[] = [];
+  let samplePost: SyncedPost | null = null;
   let lastCoreError: unknown = null;
-  const concurrency = 4;
-  for (let start = 0; start < posts.length; start += concurrency) {
-    const batch = posts.slice(start, start + concurrency);
-    const settled = await Promise.allSettled(batch.map((post) =>
-      fetchPostInsights(post.externalId, wantedFor(post), token, fetchFn)));
-    settled.forEach((result, i) => {
-      if (result.status !== 'fulfilled') { lastCoreError = result.reason; return; }
-      const { insights, coreError } = result.value;
-      if (coreError) lastCoreError = coreError;
-      if (!insights) return;
-      if (insights.reach !== null || insights.views !== null) coreDelivered += 1;
-      const post = batch[i];
-      post.postInsights = insights;
-      if (insights.likes !== null) post.likes = insights.likes;
-      if (insights.comments !== null) post.comments = insights.comments;
-      if (insights.shares !== null) post.shares = insights.shares;
-    });
+
+  const runBatch = async (
+    targets: SyncedPost[], useToken: string, tokenLabel: string,
+  ) => {
+    const concurrency = 4;
+    for (let start = 0; start < targets.length; start += concurrency) {
+      const batch = targets.slice(start, start + concurrency);
+      const settled = await Promise.allSettled(batch.map((post) =>
+        fetchPostInsights(post.externalId, wantedFor(post), useToken, fetchFn, tokenLabel)));
+      settled.forEach((result, i) => {
+        const post = batch[i];
+        if (result.status !== 'fulfilled') {
+          lastCoreError = result.reason;
+          if (!samplePost) {
+            samplePost = post;
+            sampleAttempts = [attemptFromError(
+              `/${post.externalId}/insights`,
+              wantedFor(post).map(([n]) => n), tokenLabel, result.reason,
+            )];
+          }
+          return;
+        }
+        const { insights, coreError, attempts } = result.value;
+        if (coreError) lastCoreError = coreError;
+        if (insights) applyInsights(post, insights);
+        if (!hasCore(post) && (!samplePost || samplePost === post)) {
+          samplePost = post;
+          sampleAttempts = tokenLabel === 'principal'
+            ? attempts
+            : [...sampleAttempts, ...attempts];
+        }
+      });
+    }
+  };
+
+  await runBatch(posts, token, 'principal');
+  const missing = posts.filter((post) => !hasCore(post));
+  if (missing.length && altToken && altToken !== token) {
+    await runBatch(missing, altToken, 'alternativo (conta irmã)');
   }
-  // Curtidas/comentários vindo não esconde alcance recusado: sem
-  // alcance/visualizações em nenhum post, o motivo aparece resumido
-  // por conta em vez de "—" silencioso.
-  if (posts.length && coreDelivered === 0) {
-    const hint = lastCoreError !== null && isPermissionError(lastCoreError)
+
+  const withCore = posts.filter(hasCore).length;
+  if (withCore < posts.length) {
+    const permission = lastCoreError !== null && isPermissionError(lastCoreError);
+    const hint = permission
       ? ' Reconecte esta conta em Clientes → Cadastro → Contas conectadas pra renovar as permissões.'
       : '';
-    unavailable.push(lastCoreError !== null
-      ? `Insights por publicação: a Meta não entregou alcance/visualizações nesta conta — detalhe: ${friendlyMetaError(lastCoreError)}${hint}`
-      : `Insights por publicação: a Meta não retornou alcance/visualizações nesta conta.${hint}`);
+    const sampleRef = samplePost as SyncedPost | null;
+    const sample = sampleRef
+      ? ` Exemplo: post …${sampleRef.externalId.slice(-6)}`
+        + ` (${sampleRef.mediaType ?? 'tipo ?'}/${sampleRef.mediaProductType ?? 'produto ?'}): `
+        + sampleAttempts.map(formatPostInsightsAttempt).join(' | ')
+      : '';
+    unavailable.push(
+      `Insights por publicação: ${withCore} de ${posts.length} posts com alcance/visualizações`
+      + ` na última sincronização.${hint} — detalhe: posts tentados ${posts.length},`
+      + ` com alcance ${withCore}.${sample}`,
+    );
   }
 }
 
 export async function syncInstagramAsset(
   assetId: string, token: string, fetchFn: FetchFn = defaultFetch, now = new Date(),
+  opts?: { altToken?: string | null },
 ): Promise<AssetSyncResult> {
   const unavailable: string[] = [];
   const profile = await graphGet<{
@@ -988,7 +1132,7 @@ export async function syncInstagramAsset(
     await attachPostInsights(
       posts,
       (post) => instagramPostInsightMetrics(post.mediaType, post.mediaProductType),
-      token, fetchFn, unavailable,
+      token, fetchFn, unavailable, opts?.altToken,
     );
   } catch (err) {
     unavailable.push(`${summarizeUnavailable('posts recentes:')} — detalhe: ${friendlyMetaError(err)}`);
@@ -1069,6 +1213,7 @@ export async function syncInstagramAsset(
 
 export async function syncFacebookPageAsset(
   assetId: string, token: string, fetchFn: FetchFn = defaultFetch, now = new Date(),
+  opts?: { altToken?: string | null },
 ): Promise<AssetSyncResult> {
   const unavailable: string[] = [];
   const profile = await graphGetWithFieldFallbacks<{
@@ -1128,7 +1273,7 @@ export async function syncFacebookPageAsset(
     await attachPostInsights(posts, () => [
       ['post_total_media_view_unique', 'reach'],
       ['post_media_view', 'views'],
-    ], token, fetchFn, unavailable);
+    ], token, fetchFn, unavailable, opts?.altToken);
   } catch (err) {
     unavailable.push(`${summarizeUnavailable('posts recentes:')} — detalhe: ${friendlyMetaError(err)}`);
   }
