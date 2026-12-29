@@ -632,7 +632,7 @@ export interface DailyExtra {
   audience?: AudienceData | null;
 }
 export const DAILY_EXTRA_MARKER = '__DAILY_EXTRA__';
-export const DAILY_EXTRA_VERSION = 4;
+export const DAILY_EXTRA_VERSION = 5;
 export function encodeDailyExtra(unavailable: string[], extra: DailyExtra): string[] {
   const clean = unavailable.filter((i) => !i.startsWith(DAILY_EXTRA_MARKER));
   // Marcador SEMPRE gravado (com versão), mesmo se a Meta recusou os
@@ -700,6 +700,8 @@ export function decodeStoryInsights(caption: string | null): StoryInsights | nul
  * e demografia de quem foi alcançado, do que a Meta entregar por
  * mídia; vazio/null honesto quando não entregar. */
 export interface PostAudience {
+  /** Versão da leitura de audiência do post (backfill forçado). */
+  v?: number;
   reachFollowers: number | null;
   reachNonFollowers: number | null;
   reachUnknown: number | null;
@@ -1051,7 +1053,8 @@ export async function fetchPostInsights(
   isolated: Array<[string, Exclude<keyof PostInsights, 'audience'>]> = [],
 ): Promise<{
   insights: PostInsights | null; error: unknown; coreError: unknown;
-  isolatedError: unknown; profileError: unknown; bioError: unknown; attempts: PostInsightsAttempt[];
+  isolatedError: unknown; profileError: unknown; bioError: unknown;
+  audienceError: unknown; attempts: PostInsightsAttempt[];
 }> {
   const insights: PostInsights = {
     reach: null, views: null, likes: null, comments: null,
@@ -1066,6 +1069,7 @@ export async function fetchPostInsights(
   let isolatedError: unknown = null;
   let profileError: unknown = null;
   let bioError: unknown = null;
+  let audienceError: unknown = null;
   const coreFields: Array<Exclude<keyof PostInsights, 'audience'>> = ['reach', 'views'];
   const coreMissing = () => wanted.some(
     ([, field]) => coreFields.includes(field) && insights[field] === null,
@@ -1170,50 +1174,90 @@ export async function fetchPostInsights(
       }
     }
   }
-  // Audiência da publicação (só Instagram — isolated presente):
-  // seguidores x não seguidores (reach/views breakdown=follow_type)
-  // + demografia de quem foi alcançado
-  // (reached_audience_demographics por idade/gênero/cidade/país).
-  // Recusa/vazio fica null/[] honesto, nunca inventado.
+  // Audiência da publicação (só Instagram — isolated presente).
+  // Auditoria Graph vigente (2026-12-29): follow_type (reach) e
+  // follower_type (views) são breakdowns DOCUMENTADOS de CONTA
+  // (GET /{ig-id}/insights, period=day, metric_type=total_value);
+  // demografia documentada é follower/engaged_audience_demographics
+  // de conta (period=lifetime + timeframe + breakdown + total_value).
+  // A lista de métricas de MÍDIA não inclui demografia nem split por
+  // seguidor — mesmo assim tentamos na mídia, isolado e em sequência,
+  // com os parâmetros exatos e variantes, registrando cada tentativa
+  // no diagnóstico (sem token): se a Meta entregar um dia, entra
+  // sozinho pra todo cliente. Recusa/vazio fica null/[] honesto.
   if (isolated.length) {
+    const record = (
+      metrics: string[], params: Record<string, string>,
+      ok: boolean, delivered: string[], err?: unknown,
+    ) => {
+      const paramsLabel = Object.entries(params)
+        .map(([k, v]) => `${k}=${v}`).join('&');
+      attempts.push(ok
+        ? { endpoint, metrics, params: paramsLabel, tokenLabel, ok: true,
+            delivered, code: null, subcode: null, status: 200, message: null }
+        : { ...attemptFromError(endpoint, metrics, tokenLabel, err),
+            params: paramsLabel });
+      if (!ok && audienceError === null) audienceError = err;
+      if (ok && !delivered.length && audienceError === null) {
+        audienceError = new MetaApiError(
+          `A Meta respondeu sem entregar audiência da publicação (${metrics.join(',')}).`,
+          null, null, 200,
+        );
+      }
+    };
     const split = async (metric: 'reach' | 'views') => {
-      // Vigente: reach quebra por follow_type, views por follower_type
-      // (nível conta; na mídia a Meta pode recusar — variantes isoladas).
       const breakdowns = metric === 'reach'
         ? ['follow_type', 'follower_type'] : ['follower_type', 'follow_type'];
       for (const breakdown of breakdowns) {
-       for (const extra of [{ metric_type: 'total_value' }, {}, { metric_type: 'total_value', period: 'lifetime' }] as Array<Record<string,string>>) {
-        try {
-          const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
-            metric, breakdown, ...extra, access_token: token,
-          }, fetchFn);
-          const slices = parseAudienceBreakdown(body, metric, 'gender');
-          const pick = (name: string) =>
-            slices.find((x) => x.label.toUpperCase() === name)?.value ?? null;
-          if (pick('FOLLOWER') !== null || pick('NON_FOLLOWER') !== null) {
-            return {
-              followers: pick('FOLLOWER'), nonFollowers: pick('NON_FOLLOWER'),
-              unknown: pick('UNKNOWN'),
-            };
-          }
-        } catch { /* tenta a próxima variante; honesto no fim */ }
-       }
+        for (const extra of [
+          { metric_type: 'total_value', period: 'lifetime' },
+          { metric_type: 'total_value' },
+          {},
+        ] as Array<Record<string, string>>) {
+          const params = { breakdown, ...extra };
+          try {
+            const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
+              metric, ...params, access_token: token,
+            }, fetchFn);
+            const slices = parseAudienceBreakdown(body, metric, 'gender');
+            const pick = (name: string) =>
+              slices.find((x) => x.label.toUpperCase() === name)?.value ?? null;
+            const found = pick('FOLLOWER') !== null || pick('NON_FOLLOWER') !== null;
+            record([metric], params, true,
+              found ? [`${metric}:${breakdown}`] : []);
+            if (found) {
+              return {
+                followers: pick('FOLLOWER'), nonFollowers: pick('NON_FOLLOWER'),
+                unknown: pick('UNKNOWN'),
+              };
+            }
+          } catch (e) { record([metric], params, false, [], e); }
+        }
       }
       return { followers: null, nonFollowers: null, unknown: null };
     };
     const demo = async (kind: keyof AudienceBreakdowns) => {
       for (const extra of [
-        { timeframe: 'this_month' }, { timeframe: 'last_30_days' }, {},
-      ] as Array<Record<string,string>>) {
+        { timeframe: 'this_month' }, { timeframe: 'last_30_days' },
+        { timeframe: 'this_week' }, {},
+      ] as Array<Record<string, string>>) {
+        const params = {
+          period: 'lifetime', ...extra, breakdown: kind,
+          metric_type: 'total_value',
+        };
         try {
           const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
-            metric: 'reached_audience_demographics', period: 'lifetime',
-            ...extra, breakdown: kind,
-            metric_type: 'total_value', access_token: token,
+            metric: 'reached_audience_demographics', ...params,
+            access_token: token,
           }, fetchFn);
-          const slices = parseAudienceBreakdown(body, 'reached_audience_demographics', kind);
+          const slices = parseAudienceBreakdown(
+            body, 'reached_audience_demographics', kind);
+          record(['reached_audience_demographics'], params, true,
+            slices.length ? [`reached_audience_demographics:${kind}`] : []);
           if (slices.length) return slices;
-        } catch { /* próxima variante */ }
+        } catch (e) {
+          record(['reached_audience_demographics'], params, false, [], e);
+        }
       }
       return [] as AudienceSlice[];
     };
@@ -1222,6 +1266,7 @@ export async function fetchPostInsights(
       demo('age'), demo('gender'), demo('city'), demo('country'),
     ]);
     insights.audience = {
+      v: 2,
       reachFollowers: reachSplit.followers,
       reachNonFollowers: reachSplit.nonFollowers,
       reachUnknown: reachSplit.unknown,
@@ -1242,6 +1287,10 @@ export async function fetchPostInsights(
     profileError: (insights.profileVisits !== null || insights.follows !== null
       || insights.bioLinkClicks !== null) ? null : profileError,
     bioError: insights.bioLinkClicks !== null ? null : bioError,
+    audienceError: insights.audience && (
+      insights.audience.reachFollowers !== null
+      || insights.audience.viewsFollowers !== null
+      || insights.audience.age.length) ? null : audienceError,
     attempts,
   };
 }
@@ -1349,6 +1398,9 @@ async function attachPostInsights(
   let lastBioError: unknown = null;
   let bioSampleAttempts: PostInsightsAttempt[] = [];
   let bioSamplePost: SyncedPost | null = null;
+  let audienceSampleAttempts: PostInsightsAttempt[] = [];
+  let audienceSamplePost: SyncedPost | null = null;
+  let lastAudienceError: unknown = null;
 
   const runBatch = async (
     targets: SyncedPost[], useToken: string, tokenLabel: string,
@@ -1374,7 +1426,7 @@ async function attachPostInsights(
           }
           return;
         }
-        const { insights, coreError, isolatedError, profileError, bioError, attempts } = result.value;
+        const { insights, coreError, isolatedError, profileError, bioError, audienceError, attempts } = result.value;
         if (profileError) lastProfileError = profileError;
         if (bioError) lastBioError = bioError;
         if (insights?.bioLinkClicks == null && bioError
@@ -1383,6 +1435,21 @@ async function attachPostInsights(
           const bioAttempts = attempts.filter((a) => a.metrics.includes('profile_activity'));
           bioSampleAttempts = tokenLabel === 'principal'
             ? bioAttempts : [...bioSampleAttempts, ...bioAttempts];
+        }
+        if (audienceError) lastAudienceError = audienceError;
+        const audNow = insights?.audience;
+        const hasPostAudience = Boolean(audNow && (
+          audNow.reachFollowers !== null || audNow.reachNonFollowers !== null
+          || audNow.viewsFollowers !== null || audNow.viewsNonFollowers !== null
+          || audNow.age.length || audNow.gender.length));
+        if (isolatedFor && !hasPostAudience
+          && (!audienceSamplePost || audienceSamplePost === post)) {
+          audienceSamplePost = post;
+          const audAttempts = attempts.filter((a) =>
+            a.metrics.includes('reached_audience_demographics')
+            || (a.params ?? '').includes('follow'));
+          audienceSampleAttempts = tokenLabel === 'principal'
+            ? audAttempts : [...audienceSampleAttempts, ...audAttempts];
         }
         if (coreError) lastCoreError = coreError;
         if (insights) applyInsights(post, insights);
@@ -1411,7 +1478,9 @@ async function attachPostInsights(
     !hasCore(post) || post.postInsights?.views == null
     || (isolatedFor && (post.postInsights?.bioLinkClicks == null
       || post.postInsights?.reposts == null
-      || !post.postInsights?.audience?.age?.length)));
+      || !(post.postInsights?.audience?.reachFollowers != null
+        || post.postInsights?.audience?.viewsFollowers != null
+        || post.postInsights?.audience?.age?.length))));
   if (missing.length && altToken && altToken !== token) {
     await runBatch(missing, altToken, 'alternativo (conta irmã)');
   }
@@ -1478,6 +1547,30 @@ async function attachPostInsights(
         'Reposts por publicação: a Meta não entregou nesta conta'
         + ` — detalhe: ${withReposts} de ${posts.length} posts com reposts`
         + ' na última sincronização.',
+      );
+    }
+  }
+  if (isolatedFor) {
+    const withAudience = posts.filter((post) => {
+      const a = post.postInsights?.audience;
+      return a && (a.reachFollowers != null || a.reachNonFollowers != null
+        || a.viewsFollowers != null || a.viewsNonFollowers != null
+        || a.age.length || a.gender.length || a.city.length || a.country.length);
+    }).length;
+    if (withAudience < posts.length) {
+      const sampleRef = audienceSamplePost as SyncedPost | null;
+      const sample = sampleRef
+        ? ` Exemplo: post …${sampleRef.externalId.slice(-6)}`
+          + ` (${sampleRef.mediaType ?? 'tipo ?'}/${sampleRef.mediaProductType ?? 'produto ?'}): `
+          + audienceSampleAttempts.map(formatPostInsightsAttempt).join(' | ')
+        : '';
+      const reason = lastAudienceError
+        ? ` ${friendlyMetaError(lastAudienceError)}` : '';
+      unavailable.push(
+        'Audiência por publicação (seguidores x não seguidores e '
+        + 'demografia da mídia): a Meta não entregou nesta conta'
+        + ` — detalhe: ${withAudience} de ${posts.length} posts com `
+        + `audiência da mídia na última sincronização.${reason}${sample}`,
       );
     }
   }
@@ -1601,7 +1694,9 @@ async function fetchInstagramAudience(
       const until = Math.floor(now.getTime() / 1000);
       const body = await graphGet<InsightsResponse>(`${assetId}/insights`, {
         metric, period: 'day', metric_type: 'total_value',
-        breakdown: 'follow_type',
+        // Vigente: reach quebra por follow_type, views por
+        // follower_type (antes views pedia follow_type e voltava vazio).
+        breakdown: metric === 'reach' ? 'follow_type' : 'follower_type',
         since: String(until - 30 * 24 * 3600), until: String(until),
         access_token: token,
       }, fetchFn);

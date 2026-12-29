@@ -811,6 +811,14 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
               {postMode === 'engajamento' ? 'Ver Audiência' : 'Ver Engajamento'}
             </button>
           </div>
+          {postMode === 'audiencia' && data.ranking.length > 0 && (
+            <p className="hint" style={{ fontSize: 12.5, margin: '0 0 10px', lineHeight: 1.6 }}>
+              Cada card traz a audiência daquela publicação. Seguidores x
+              não seguidores e demografia por post só aparecem quando a
+              Meta entregar na mídia; a audiência da conta fica uma vez
+              só, na subseção Audiência.
+            </p>
+          )}
           {data.ranking.length === 0 ? (
             <div className="md-chart-empty">
               Nenhum post sincronizado neste período. Sincronize ou amplie o recorte.
@@ -869,65 +877,69 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                     <div className="md-rank-main">
                       {postMode === 'audiencia' ? (() => {
                         const aud = post.audience;
-                        const hasAud = Boolean(aud && (
+                        const hasSplit = Boolean(aud && (
                           aud.reachFollowers !== null || aud.reachNonFollowers !== null
-                          || aud.viewsFollowers !== null || aud.viewsNonFollowers !== null
-                          || aud.age.length || aud.gender.length
+                          || aud.viewsFollowers !== null || aud.viewsNonFollowers !== null));
+                        const hasDemo = Boolean(aud && (
+                          aud.age.length || aud.gender.length
                           || aud.city.length || aud.country.length));
-                        if (!hasAud || !aud) {
-                          // Só o respectivo deste post (Gabriel,
-                          // 2026-12-29): nada de repetir a audiência
-                          // da conta em cada publicação — ela fica
-                          // uma vez na subseção Audiência.
-                          return (
-                            <div className="md-aud-account">
-                              <div className="md-post-grid">
-                                {([
-                                  ['Visitas ao perfil', 'eye', post.profileVisits],
-                                  ['Novos seguidores', 'users', post.follows],
-                                  ['Toques no link da bio', 'link', post.bioLinkClicks],
-                                ] as Array<[string, string, number | null]>).map(([label, icon, value]) => (
-                                  <div key={label} className="md-post-stat">
-                                    <small><Icon name={icon} size={12} />{label}</small>
-                                    <strong>{value === null ? '—' : num(value)}</strong>
-                                  </div>
-                                ))}
-                              </div>
-                              <div className="hint" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
-                                Seguidores x não seguidores e demografia
-                                desta publicação: a Meta não entregou.
-                                A audiência da conta está na subseção
-                                Audiência, uma vez só.
-                              </div>
-                            </div>
-                          );
-                        }
+                        // Grade completa do que é DESTE post (Gabriel,
+                        // 2026-12-29): alcance/visualizações, split
+                        // seguidores x não seguidores se a Meta
+                        // entregar na mídia, visitas/novos/link e
+                        // conversões derivadas rotuladas. Sem texto de
+                        // desculpa repetido — a nota fica uma vez no
+                        // topo da seção; conta nunca repetida por post.
+                        const tiles: Array<[string, string, string]> = [
+                          ['Alcance', 'chart', post.reach === null ? '—' : num(post.reach)],
+                          ['Visualizações', 'play', post.views === null ? '—' : num(post.views)],
+                          ['Alcance · seguidores', 'users',
+                            aud?.reachFollowers == null ? '—' : num(aud.reachFollowers)],
+                          ['Alcance · não seguidores', 'users',
+                            aud?.reachNonFollowers == null ? '—' : num(aud.reachNonFollowers)],
+                          ['Visualizações · seguidores', 'play',
+                            aud?.viewsFollowers == null ? '—' : num(aud.viewsFollowers)],
+                          ['Visualizações · não seguidores', 'play',
+                            aud?.viewsNonFollowers == null ? '—' : num(aud.viewsNonFollowers)],
+                          ['Visitas ao perfil', 'eye',
+                            post.profileVisits === null ? '—' : num(post.profileVisits)],
+                          ['Novos seguidores', 'users',
+                            post.follows === null ? '—' : num(post.follows)],
+                          ['Toques no link da bio', 'link',
+                            post.bioLinkClicks === null ? '—' : num(post.bioLinkClicks)],
+                          ['Conversão visita → seguidor (derivado)', 'zap',
+                            post.visitToFollowerRate === null ? '—' : pct(post.visitToFollowerRate)],
+                          ['Alcance → visita ao perfil (derivado)', 'eye',
+                            post.reachToVisitRate === null ? '—' : pct(post.reachToVisitRate)],
+                          ['Visita → link da bio (derivado)', 'link',
+                            post.visitToBioLinkRate === null ? '—' : pct(post.visitToBioLinkRate)],
+                        ];
                         return (
                           <div className="md-aud-account">
-                            <div className="md-aud-splits">
-                              <FollowSplit label="Alcance · seguidores x não seguidores"
-                                followers={aud.reachFollowers}
-                                nonFollowers={aud.reachNonFollowers}
-                                unknown={aud.reachUnknown} />
-                              <FollowSplit label="Visualizações · seguidores x não seguidores"
-                                followers={aud.viewsFollowers}
-                                nonFollowers={aud.viewsNonFollowers}
-                                unknown={aud.viewsUnknown} />
-                            </div>
-                            <AudienceGroup title="Quem foi alcançado"
-                              data={{ age: aud.age, gender: aud.gender, city: aud.city, country: aud.country }} />
+                            {hasSplit && aud && (
+                              <div className="md-aud-splits">
+                                <FollowSplit label="Alcance · seguidores x não seguidores"
+                                  followers={aud.reachFollowers}
+                                  nonFollowers={aud.reachNonFollowers}
+                                  unknown={aud.reachUnknown} />
+                                <FollowSplit label="Visualizações · seguidores x não seguidores"
+                                  followers={aud.viewsFollowers}
+                                  nonFollowers={aud.viewsNonFollowers}
+                                  unknown={aud.viewsUnknown} />
+                              </div>
+                            )}
                             <div className="md-post-grid">
-                              {([
-                                ['Visitas ao perfil', 'eye', post.profileVisits],
-                                ['Novos seguidores', 'users', post.follows],
-                                ['Toques no link da bio', 'link', post.bioLinkClicks],
-                              ] as Array<[string, string, number | null]>).map(([label, icon, value]) => (
+                              {tiles.map(([label, icon, value]) => (
                                 <div key={label} className="md-post-stat">
                                   <small><Icon name={icon} size={12} />{label}</small>
-                                  <strong>{value === null ? '—' : num(value)}</strong>
+                                  <strong>{value}</strong>
                                 </div>
                               ))}
                             </div>
+                            {hasDemo && aud && (
+                              <AudienceGroup title="Quem foi alcançado"
+                                data={{ age: aud.age, gender: aud.gender, city: aud.city, country: aud.country }} />
+                            )}
                           </div>
                         );
                       })() : (<>

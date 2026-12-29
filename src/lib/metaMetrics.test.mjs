@@ -774,7 +774,7 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
     } else if (path === 'post-1/insights') {
       const metrics = parsed.searchParams.get('metric').split(',');
       const values = { reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, total_interactions: 74, profile_visits: 88, follows: 4, reposts: 7 };
-      body = parsed.searchParams.get('breakdown') === 'follow_type'
+      body = ['follow_type','follower_type'].includes(parsed.searchParams.get('breakdown'))
         ? { data: [{ name: metrics[0], total_value: { breakdowns: [{ results: [
             { dimension_values: ['FOLLOWER'], value: 900 },
             { dimension_values: ['NON_FOLLOWER'], value: 600 },
@@ -801,6 +801,7 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
     reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17,
     totalInteractions: 74, profileVisits: 88, follows: 4, bioLinkClicks: 12, reposts: 7,
     audience: {
+      v: 2,
       reachFollowers: 900, reachNonFollowers: 600, reachUnknown: null,
       viewsFollowers: 900, viewsNonFollowers: 600, viewsUnknown: null,
       age: [{ label: '25-34', value: 300 }],
@@ -840,6 +841,9 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   assert.equal(d.ranking[0].audience.age[0].label, '25-34');
   assert.equal(d.reposts.value, 7);
   assert.ok(Math.abs(d.ranking[0].engagementRate - (74 / 1500) * 100) < 0.001);
+  assert.ok(Math.abs(d.ranking[0].visitToFollowerRate - (4 / 88) * 100) < 0.001);
+  assert.ok(Math.abs(d.ranking[0].reachToVisitRate - (88 / 1500) * 100) < 0.001);
+  assert.ok(Math.abs(d.ranking[0].visitToBioLinkRate - (12 / 88) * 100) < 0.001);
   // Sem Story ativo: seção existe com count 0 (estado honesto na tela).
   assert.equal(d.stories.count, 0);
 });
@@ -1203,7 +1207,7 @@ test('extras da conta no marcador do snapshot, sem poluir unavailable', () => {
   // Marcador sempre gravado com versão: sync novo rodou mesmo com recusa.
   const empty = encodeDailyExtra(['x'], {});
   assert.equal(empty[0], 'x');
-  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":4\}$/);
+  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":5\}$/);
 });
 
 test('dashboard: KPIs de perfil da conta; sem conta, soma das publicações rotulada', () => {
@@ -1475,7 +1479,11 @@ test('audiência: sync Instagram traz demografia + seguidores x não seguidores'
         body = { data: [{ name: metric, total_value: { breakdowns: [{ results: [
           { dimension_values: ['this_month', values[breakdown]], value: 42 },
         ] }] } }] };
-      } else if (breakdown === 'follow_type') {
+      } else if (breakdown === 'follow_type' || breakdown === 'follower_type') {
+        // Vigente: reach=follow_type, views=follower_type.
+        assert.equal(breakdown, metric === 'reach' ? 'follow_type' : 'follower_type');
+        assert.equal(parsed.searchParams.get('period'), 'day');
+        assert.equal(parsed.searchParams.get('metric_type'), 'total_value');
         body = { data: [{ name: metric, total_value: { breakdowns: [{ results: [
           { dimension_values: ['FOLLOWER'], value: 70 },
           { dimension_values: ['NON_FOLLOWER'], value: 30 },
@@ -1549,4 +1557,106 @@ test('audiência: dado antigo é irrelevante — só o snapshot mais recente', (
     focusClientId: 'all', network: 'all', days: 30, now: dashNow,
   });
   assert.equal(d.audience[0].audience, null);
+});
+
+test('audiência do post: variantes isoladas até entregar + diagnóstico sem token', async () => {
+  const seen = [];
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-var') body = { followers_count: 900, follows_count: 1, media_count: 1 };
+    else if (path === 'ig-var/insights') {
+      const metric = parsed.searchParams.get('metric');
+      body = { data: [{ name: metric, values: [{ value: 10, end_time: '2026-12-28T07:00:00+0000' }], total_value: { value: 10 } }] };
+    } else if (path === 'ig-var/media') {
+      body = { data: [{ id: 'post-var', caption: 'Post variante', media_type: 'IMAGE',
+        permalink: 'https://instagram.com/p/y', timestamp: '2026-12-27T14:00:00+0000',
+        like_count: 10, comments_count: 1 }] };
+    } else if (path === 'post-var/insights') {
+      const metric = parsed.searchParams.get('metric');
+      const breakdown = parsed.searchParams.get('breakdown');
+      const period = parsed.searchParams.get('period');
+      const timeframe = parsed.searchParams.get('timeframe');
+      seen.push(`${metric}|${breakdown}|${period}|${timeframe}|${parsed.searchParams.get('metric_type')}`);
+      if (metric === 'reached_audience_demographics') {
+        // Só entrega na variante last_30_days.
+        body = timeframe === 'last_30_days'
+          ? { data: [{ name: metric, total_value: { breakdowns: [{ results: [
+              { dimension_values: ['last_30_days', breakdown === 'age' ? '35-44' : 'F'], value: 50 },
+            ] }] } }] }
+          : { data: [] };
+      } else if (breakdown === 'follow_type' || breakdown === 'follower_type') {
+        // Só entrega sem period (variante 3 da sequência).
+        body = period === null
+          ? { data: [{ name: metric, total_value: { breakdowns: [{ results: [
+              { dimension_values: ['FOLLOWER'], value: 60 },
+              { dimension_values: ['NON_FOLLOWER'], value: 40 },
+            ] }] } }] }
+          : { data: [] };
+      } else if (metric === 'profile_activity') {
+        body = { data: [{ name: metric, total_value: { breakdowns: [{ results: [
+          { dimension_values: ['BIO_LINK_CLICKED'], value: 3 }] }] } }] };
+      } else {
+        const values = { reach: 100, views: 200, likes: 10, comments: 1, shares: 0,
+          saved: 2, total_interactions: 13, profile_visits: 20, follows: 2, reposts: 0 };
+        body = { data: metric.split(',').map((name) => ({ name, values: [{ value: values[name] }] })) };
+      }
+    } else if (path === 'ig-var/stories') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-var', 'token-secreto', fetchFn, new Date('2026-12-29T17:00:00Z'));
+  const post = result.posts[0];
+  assert.equal(post.postInsights.audience.v, 2);
+  assert.equal(post.postInsights.audience.reachFollowers, 60);
+  assert.equal(post.postInsights.audience.viewsNonFollowers, 40);
+  assert.equal(post.postInsights.audience.age[0].label, '35-44');
+  assert.ok(seen.some((x) => x.startsWith('reach|follow_type|lifetime')));
+  assert.ok(seen.some((x) => x.startsWith('views|follower_type|lifetime')));
+  assert.ok(seen.some((x) => x.includes('reached_audience_demographics|age|lifetime|last_30_days')));
+  assert.ok(!result.unavailable.join(' ').includes('token-secreto'));
+});
+
+test('audiência do post: recusa vira diagnóstico com tentativas, sem repetir conta', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-no') body = { followers_count: 900, follows_count: 1, media_count: 1 };
+    else if (path === 'ig-no/insights') {
+      const metric = parsed.searchParams.get('metric');
+      body = { data: [{ name: metric, values: [{ value: 10, end_time: '2026-12-28T07:00:00+0000' }], total_value: { value: 10 } }] };
+    } else if (path === 'ig-no/media') {
+      body = { data: [{ id: 'post-no', caption: 'Sem audiência mídia', media_type: 'IMAGE',
+        timestamp: '2026-12-27T14:00:00+0000', like_count: 5, comments_count: 0 }] };
+    } else if (path === 'post-no/insights') {
+      const metric = parsed.searchParams.get('metric');
+      const breakdown = parsed.searchParams.get('breakdown');
+      if (metric === 'reached_audience_demographics' || breakdown) {
+        return { ok: false, status: 400, json: async () => ({ error: {
+          message: '(#100) breakdown is not supported for this metric', code: 100 } }) };
+      }
+      if (metric === 'profile_activity') {
+        body = { data: [{ name: metric, total_value: { breakdowns: [{ results: [
+          { dimension_values: ['BIO_LINK_CLICKED'], value: 1 }] }] } }] };
+      } else {
+        const values = { reach: 265, views: 698, likes: 56, comments: 5, shares: 2,
+          saved: 0, total_interactions: 68, profile_visits: 15, follows: 1, reposts: 5 };
+        body = { data: metric.split(',').map((name) => ({ name, values: [{ value: values[name] }] })) };
+      }
+    } else if (path === 'ig-no/stories') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-no', 'token', fetchFn, new Date('2026-12-29T17:00:00Z'));
+  const aud = result.posts[0].postInsights.audience;
+  assert.equal(aud.v, 2);
+  assert.equal(aud.reachFollowers, null);
+  assert.deepEqual(aud.age, []);
+  const diag = result.unavailable.find((i) => i.startsWith('Audiência por publicação'));
+  assert.ok(diag && diag.includes('0 de 1 posts'));
+  assert.ok(diag.includes('breakdown=follow_type'));
+  assert.ok(diag.includes('reached_audience_demographics'));
+  assert.ok(diag.includes('código 100'));
 });

@@ -1300,3 +1300,6 @@ cidade/país de quem foi alcançado
 honesto quando não entregar; botão vira "Ver Engajamento". Portal do
 cliente segue com o card Audiência separado, sem toggle. Backfill
 automático: post sem a chave `audience` ressincroniza ao abrir.
+
+
+Audiência de cada post concreta (29/12/2026, métricas v2026-12-29.10): auditoria da Graph vigente — `follow_type` (reach) e `follower_type` (views) são breakdowns documentados de conta (`period=day`, `metric_type=total_value`); demografia documentada é de conta (`follower/engaged_audience_demographics`, `period=lifetime` + `timeframe` + `breakdown` + `total_value`). A mídia não lista demografia nem split por seguidor, mas o sync tenta na mídia em sequência isolada com parâmetros exatos e variantes, token alternativo da conta irmã e diagnóstico com cada tentativa (sem token). Corrigido também o breakdown de views da conta (`follower_type`, antes `follow_type`). Modo Audiência por post mostra grade completa do próprio post (alcance/visualizações, split se vier, visitas/novos/link e conversões derivadas rotuladas), nota uma vez no topo da seção, sem repetir audiência da conta nem texto de desculpa por card. Backfill forçado: marcador v5 + audiência do post v2 ressincronizam ao abrir Métricas.

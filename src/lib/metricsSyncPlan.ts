@@ -122,14 +122,15 @@ export function needsAutoSync(
       .filter((s) => s.connection_id === conn.id)
       .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
     if (!own.length) return true;
-    // Marcador atual (v4, com audiência — Gabriel, 2026-12-29): sync
-    // anterior à Audiência ressincroniza ao abrir, qualquer rede.
+    // Marcador atual (v5 — Gabriel, 2026-12-29): sync anterior à
+    // correção do breakdown de views da conta (follower_type) e da
+    // audiência por post ressincroniza ao abrir, qualquer rede.
     const markerItem = (own[0].unavailable ?? [])
       .find((i) => i.startsWith('__DAILY_EXTRA__'));
     if (!markerItem) return true;
     try {
       const parsed = JSON.parse(markerItem.slice('__DAILY_EXTRA__'.length));
-      if ((parsed.v ?? 0) < 4 || !('audience' in parsed)) return true;
+      if ((parsed.v ?? 0) < 5 || !('audience' in parsed)) return true;
     } catch { return true; }
     if (conn.asset_type !== 'instagram') continue;
     const ownPosts = posts.filter((post) =>
@@ -141,7 +142,8 @@ export function needsAutoSync(
       try {
         const parsed = JSON.parse(post.caption.slice(idx + marker.length));
         return !('profileVisits' in parsed) || !('bioLinkClicks' in parsed)
-          || !('reposts' in parsed) || !('audience' in parsed);
+          || !('reposts' in parsed) || !('audience' in parsed)
+          || (parsed.audience?.v ?? 0) < 2;
       } catch { return true; }
     });
     if (stalePost) return true;

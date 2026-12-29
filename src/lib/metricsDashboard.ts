@@ -97,6 +97,10 @@ export interface RankedPost extends DashPost {
   reposts: number | null;
   /** Audiência da publicação (modo Audiência só no interno). */
   audience: PostAudienceData | null;
+  /** Conversões derivadas do próprio post (rotuladas na tela). */
+  visitToFollowerRate: number | null;
+  reachToVisitRate: number | null;
+  visitToBioLinkRate: number | null;
   /** Engajamento ÷ alcance do post (%); null sem alcance real. */
   engagementRate: number | null;
 }
@@ -559,6 +563,14 @@ export function computeDashboard(input: {
         audience: ins.audience && typeof ins.audience === 'object' ? ins.audience : null,
         engagementRate: score !== null && reach !== null && reach > 0
           ? (score / reach) * 100 : null,
+        visitToFollowerRate: ins.follows != null && ins.profileVisits != null
+          && ins.profileVisits > 0
+          ? (ins.follows / ins.profileVisits) * 100 : null,
+        reachToVisitRate: ins.profileVisits != null && reach !== null && reach > 0
+          ? (ins.profileVisits / reach) * 100 : null,
+        visitToBioLinkRate: ins.bioLinkClicks != null
+          && ins.profileVisits != null && ins.profileVisits > 0
+          ? (ins.bioLinkClicks / ins.profileVisits) * 100 : null,
       };
     })
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1)
