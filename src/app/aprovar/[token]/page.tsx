@@ -355,7 +355,7 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                 <div className="portal-report-post-head">
                   <span className="portal-report-rank" style={{ background: color }}>{i + 1}</span>
                   <div className="grow" style={{ minWidth: 0 }}>
-                    <strong className="clamp2">{post.displayTitle}</strong>
+                    <strong className="portal-report-post-title">{post.displayTitle}</strong>
                     <small>
                       {post.network === 'instagram' ? 'Instagram' : 'Facebook'}
                       {post.publishedAt ? ` · ${formatDateFull(post.publishedAt)}` : ''}

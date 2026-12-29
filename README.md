@@ -1263,3 +1263,17 @@ sobre a imagem deixa ela inteira na cor do sistema com "Abrir"
 sobreposto; clicar abre a publicação. Ícone de Alcance virou
 barrinhas de gráfico (KPI e grade do gestor; portal/PDF não usam
 ícone nessa grade).
+
+Títulos completos + Audiência interna (29/12/2026): título das
+publicações em destaque sem reticências no gestor, portal e PDF
+(card do PDF cresce com as linhas). Subseção Audiência só no gestor
+(fora do portal e do PDF do cliente): Instagram entrega idade,
+gênero, cidade e país de seguidores e de quem engajou
+(`follower_demographics`/`engaged_audience_demographics`, top 45 da
+Meta, conta com menos de 100 seguidores/engajamentos pode vir vazia
+com o motivo na tela) e alcance/visualizações de seguidores x não
+seguidores (`follow_type`, 30 dias); Facebook Página só seguidores
+por cidade e país (`page_follows_city`/`page_follows_country` — a
+Meta removeu idade/gênero da Página). Leitura guardada no marcador
+do snapshot (v4, sem SQL novo), backfill automático ao abrir
+Métricas, cidade exibe as 8 maiores.

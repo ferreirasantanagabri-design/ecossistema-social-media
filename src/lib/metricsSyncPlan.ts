@@ -118,14 +118,20 @@ export function needsAutoSync(
   for (const conn of connections) {
     const last = conn.last_sync_at ? new Date(conn.last_sync_at).getTime() : 0;
     if (!last || now - last > 10 * 60 * 1000) return true;
-    if (conn.asset_type !== 'instagram') continue;
     const own = snapshots
       .filter((s) => s.connection_id === conn.id)
       .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
     if (!own.length) return true;
-    const hasMarker = (own[0].unavailable ?? [])
-      .some((i) => i.startsWith('__DAILY_EXTRA__'));
-    if (!hasMarker) return true;
+    // Marcador atual (v4, com audiência — Gabriel, 2026-12-29): sync
+    // anterior à Audiência ressincroniza ao abrir, qualquer rede.
+    const markerItem = (own[0].unavailable ?? [])
+      .find((i) => i.startsWith('__DAILY_EXTRA__'));
+    if (!markerItem) return true;
+    try {
+      const parsed = JSON.parse(markerItem.slice('__DAILY_EXTRA__'.length));
+      if ((parsed.v ?? 0) < 4 || !('audience' in parsed)) return true;
+    } catch { return true; }
+    if (conn.asset_type !== 'instagram') continue;
     const ownPosts = posts.filter((post) =>
       post.connection_id === conn.id && post.media_type !== 'STORY');
     const stalePost = ownPosts.some((post) => {

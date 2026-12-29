@@ -15,7 +15,8 @@ import { networkIcon } from '@/lib/networks';
 import { niceAxis, niceAxisRange } from '@/lib/chartTicks';
 import { parseClientMeta, type Client } from '@/types/domain';
 import type {
-  DashboardData, DayPoint, KpiValue, SeriesSummary,
+  AudienceBreakdowns, AudienceSlice, DashboardData, DayPoint, KpiValue,
+  SeriesSummary,
 } from '@/lib/metricsDashboard';
 
 const num = (v: number) => new Intl.NumberFormat('pt-BR').format(Math.round(v));
@@ -274,6 +275,83 @@ function SummaryStrip({ items }: {
           </span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Barras de audiência: fatia, valor e % do total entregue. */
+function AudienceBars({ title, icon, slices }: {
+  title: string; icon: string; slices: AudienceSlice[];
+}) {
+  if (!slices.length) return null;
+  const total = slices.reduce((a, s) => a + s.value, 0);
+  const max = Math.max(1, ...slices.map((s) => s.value));
+  return (
+    <div className="md-aud-block">
+      <h3><Icon name={icon} size={14} />{title}</h3>
+      <div className="md-aud-rows">
+        {slices.map((slice) => (
+          <div key={slice.label} className="md-aud-row">
+            <span className="md-aud-label" title={slice.label}>{slice.label}</span>
+            <span className="md-aud-track">
+              <span style={{ width: `${(slice.value / max) * 100}%` }} />
+            </span>
+            <strong>{num(slice.value)}</strong>
+            <small>{total > 0 ? pct((slice.value / total) * 100) : '—'}</small>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AudienceGroup({ title, data }: { title: string; data: AudienceBreakdowns }) {
+  const blocks: Array<[string, string, AudienceSlice[]]> = [
+    ['Idade', 'calendar', data.age],
+    ['Gênero', 'users', data.gender],
+    ['Cidade', 'pin', data.city],
+    ['País', 'globe', data.country],
+  ];
+  if (!blocks.some(([, , slices]) => slices.length)) return null;
+  return (
+    <div className="md-aud-group">
+      <h3 className="md-aud-group-title">{title}</h3>
+      <div className="md-aud-grid">
+        {blocks.map(([label, icon, slices]) => (
+          <AudienceBars key={label} title={label} icon={icon} slices={slices} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Seguidores x não seguidores: barra dividida com % dos conhecidos. */
+function FollowSplit({ label, followers, nonFollowers, unknown }: {
+  label: string;
+  followers: number | null;
+  nonFollowers: number | null;
+  unknown: number | null;
+}) {
+  if (followers === null && nonFollowers === null) return null;
+  const known = (followers ?? 0) + (nonFollowers ?? 0);
+  const followerPct = known > 0 ? ((followers ?? 0) / known) * 100 : 0;
+  return (
+    <div className="md-aud-split">
+      <div className="md-aud-split-head">
+        <span><Icon name="users" size={14} />{label}</span>
+        <small>
+          seguidores <strong>{followers === null ? '—' : num(followers)}</strong>
+          {known > 0 && <> ({pct(followerPct)})</>}
+          {' · '}não seguidores{' '}
+          <strong>{nonFollowers === null ? '—' : num(nonFollowers)}</strong>
+          {known > 0 && <> ({pct(100 - followerPct)})</>}
+          {unknown !== null && unknown > 0 && <> · sem classificação {num(unknown)}</>}
+        </small>
+      </div>
+      <div className="md-aud-split-track" aria-hidden="true">
+        <span className="followers" style={{ width: `${followerPct}%` }} />
+        <span className="non" style={{ width: `${100 - followerPct}%` }} />
+      </div>
     </div>
   );
 }
@@ -580,6 +658,84 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
             );
           })}
         </div>
+      </article>
+
+      {/* Audiência (Gabriel, 2026-12-29): subseção só do interno —
+          não vai pro portal nem pro PDF do cliente. */}
+      <article className="card md-audience">
+        <div className="md-card-head">
+          <h2>Audiência</h2>
+          <span className="hint" style={{ fontSize: 13 }}>
+            quem segue, quem engaja e de onde vem · leitura mais recente
+            sincronizada · só interno
+          </span>
+        </div>
+        <div className="md-aud-accounts">
+          {data.audience.map(({ conn, audience }) => {
+            const hasData = Boolean(audience && (
+              [...audience.followers.age, ...audience.followers.gender,
+                ...audience.followers.city, ...audience.followers.country,
+                ...audience.engaged.age, ...audience.engaged.gender,
+                ...audience.engaged.city, ...audience.engaged.country].length
+              || (audience.followType && Object.values(audience.followType)
+                .some((v) => v !== null))));
+            return (
+              <section key={conn.id} className="md-aud-account">
+                <div className="md-aud-account-head">
+                  <Icon name={networkIcon(conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook')} size={16} />
+                  <strong>{conn.asset_handle ?? conn.asset_name}</strong>
+                  <span className="hint">
+                    {conn.asset_type === 'instagram' ? 'Instagram' : 'Facebook'}
+                    {audience ? ` · leitura de ${dayLabel(audience.date)}` : ''}
+                  </span>
+                </div>
+                {!audience ? (
+                  <div className="md-chart-empty">
+                    Audiência entra na próxima sincronização — sincronize
+                    pra buscar idade, gênero, cidade, país e seguidores
+                    x não seguidores desta conta.
+                  </div>
+                ) : !hasData ? (
+                  <div className="md-chart-empty">
+                    A Meta não entregou audiência desta conta na última
+                    sincronização. Conta com menos de 100 seguidores (ou
+                    menos de 100 engajamentos no mês) não recebe
+                    demografia — quando passar disso, aparece aqui sozinho.
+                  </div>
+                ) : (
+                  <>
+                    {audience.followType && (
+                      <div className="md-aud-splits">
+                        <FollowSplit label="Alcance · seguidores x não seguidores (30 dias)"
+                          followers={audience.followType.reachFollowers}
+                          nonFollowers={audience.followType.reachNonFollowers}
+                          unknown={audience.followType.reachUnknown} />
+                        <FollowSplit label="Visualizações · seguidores x não seguidores (30 dias)"
+                          followers={audience.followType.viewsFollowers}
+                          nonFollowers={audience.followType.viewsNonFollowers}
+                          unknown={audience.followType.viewsUnknown} />
+                      </div>
+                    )}
+                    <AudienceGroup title="Seguidores" data={audience.followers} />
+                    <AudienceGroup title="Quem engajou (últimos 30 dias)" data={audience.engaged} />
+                  </>
+                )}
+                {audience && audience.notes.length > 0 && (
+                  <ul className="md-aud-notes">
+                    {audience.notes.slice(0, 4).map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
+        <p className="hint md-chart-foot">
+          A Meta entrega as principais fatias (top 45) e só de quem tem
+          dado demográfico — a soma pode ficar abaixo do total de
+          seguidores. Cidade mostra as 8 maiores.
+        </p>
       </article>
 
       <article className="card">

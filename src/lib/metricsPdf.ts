@@ -614,22 +614,27 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
   }
   const maxScore = Math.max(1, ...data.ranking.map((p) => p.score ?? 0));
   data.ranking.slice(0, 12).forEach((post, index) => {
-    pdf.ensure(188);
-    pdf.rect(MARGIN, pdf.y, CONTENT_W, 174, WHITE, 16);
+    // Título completinho (Gabriel, 2026-12-29): card cresce com as
+    // linhas do título, sem reticências nem corte.
+    const caption = (post.caption?.split('\n')[0] || post.media_type || 'Post');
+    const captionLines = wrap(caption, 11, CONTENT_W - 190, true);
+    const extra = Math.max(0, captionLines.length - 1) * 15;
+    pdf.ensure(188 + extra);
+    pdf.rect(MARGIN, pdf.y, CONTENT_W, 174 + extra, WHITE, 16);
     pdf.circle(MARGIN + 30, pdf.y - 30, 17, index < 3 ? NAVY : SOFT);
     pdf.text(String(index + 1), MARGIN + 30, pdf.y - 24, 12, true,
       index < 3 ? WHITE : DIM, 'center');
-    const caption = (post.caption?.split('\n')[0] || post.media_type || 'Post');
-    const captionLines = wrap(caption, 11, CONTENT_W - 190, true).slice(0, 1);
-    pdf.text(captionLines[0], MARGIN + 60, pdf.y - 16, 11, true, INK);
+    captionLines.forEach((line, li) => {
+      pdf.text(line, MARGIN + 60, pdf.y - 16 - li * 15, 11, true, INK);
+    });
     pdf.text(post.published_at
       ? new Date(post.published_at).toLocaleDateString('pt-BR') : '',
-    MARGIN + 60, pdf.y - 34, 9.5, false, DIM);
+    MARGIN + 60, pdf.y - 34 - extra, 9.5, false, DIM);
     if (post.score !== null) {
       pdf.text(num(post.score), W - MARGIN - 18, pdf.y - 16, 18, true, clientColor, 'right');
       pdf.text('interações', W - MARGIN - 18, pdf.y - 36, 8.5, false, DIM, 'right');
-      pdf.rect(MARGIN + 60, pdf.y - 46, CONTENT_W - 180, 5, SOFT, 2.5);
-      pdf.rect(MARGIN + 60, pdf.y - 46,
+      pdf.rect(MARGIN + 60, pdf.y - 46 - extra, CONTENT_W - 180, 5, SOFT, 2.5);
+      pdf.rect(MARGIN + 60, pdf.y - 46 - extra,
         Math.max(6, (CONTENT_W - 180) * (post.score / maxScore)), 5, clientColor, 2.5);
     }
     // Grade publicação a publicação: só número entregue; "-" = não veio.
@@ -651,11 +656,11 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
     const sw = (CONTENT_W - 120 - 36) / 4;
     stats.forEach(([label, value], i) => {
       const x = MARGIN + 60 + (i % 4) * (sw + 12);
-      const rowY = pdf.y - 64 - Math.floor(i / 4) * 34;
+      const rowY = pdf.y - 64 - extra - Math.floor(i / 4) * 34;
       pdf.text(label.toUpperCase(), x, rowY, 7.5, true, DIM);
       pdf.text(value, x, rowY - 14, 13, true, NAVY);
     });
-    pdf.y -= 188;
+    pdf.y -= 188 + extra;
   });
 
   /* ---------- Fechamento ---------- */

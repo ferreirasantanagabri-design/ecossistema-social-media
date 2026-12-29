@@ -579,17 +579,60 @@ export interface AssetSyncResult {
     profileVisits?: number; newFollowers?: number; profileLinksTaps?: number; reposts?: number;
   }>;
   posts: SyncedPost[];
+  /** Audiência da conta (só gestor; nunca portal/PDF do cliente). */
+  audience?: AudienceData | null;
   /** Métricas que a API não entregou, com o motivo honesto. */
   unavailable: string[];
 }
+
+/** Uma fatia de audiência entregue pela Meta (rótulo já em português). */
+export interface AudienceSlice { label: string; value: number }
+export interface AudienceBreakdowns {
+  age: AudienceSlice[];
+  gender: AudienceSlice[];
+  city: AudienceSlice[];
+  country: AudienceSlice[];
+}
+/**
+ * Audiência (Gabriel, 2026-12-29 — focada no interno/gestor, fora do
+ * portal e do PDF do cliente): Instagram entrega idade, gênero,
+ * cidade e país de seguidores e de quem engajou (top 45 da Meta;
+ * conta com menos de 100 seguidores/engajamentos pode vir vazia) e
+ * alcance/visualizações de seguidores x não seguidores (follow_type,
+ * últimos 30 dias). Facebook Página: a Meta removeu idade/gênero em
+ * 2025 — só seguidores por cidade e país (page_follows_city/country).
+ * O que não vier fica vazio com o motivo em `notes`, nunca inventado.
+ */
+export interface AudienceData {
+  /** Dia da leitura (YYYY-MM-DD). */
+  date: string;
+  followers: AudienceBreakdowns;
+  engaged: AudienceBreakdowns;
+  /** Seguidores x não seguidores (Instagram, últimos 30 dias). */
+  followType: {
+    reachFollowers: number | null;
+    reachNonFollowers: number | null;
+    reachUnknown: number | null;
+    viewsFollowers: number | null;
+    viewsNonFollowers: number | null;
+    viewsUnknown: number | null;
+  } | null;
+  /** Motivos concretos do que a Meta não entregou (sem token). */
+  notes: string[];
+}
+export const emptyAudienceBreakdowns = (): AudienceBreakdowns => ({
+  age: [], gender: [], city: [], country: [],
+});
 
 /** Extras diários da conta guardados sem SQL novo: marcador no jsonb
  * unavailable do snapshot; tela decodifica/filtra, SQL do portal expõe. */
 export interface DailyExtra {
   profileVisits?: number; newFollowers?: number; profileLinksTaps?: number; reposts?: number;
+  /** Audiência da conta, só no snapshot do dia da leitura (gestor). */
+  audience?: AudienceData | null;
 }
 export const DAILY_EXTRA_MARKER = '__DAILY_EXTRA__';
-export const DAILY_EXTRA_VERSION = 3;
+export const DAILY_EXTRA_VERSION = 4;
 export function encodeDailyExtra(unavailable: string[], extra: DailyExtra): string[] {
   const clean = unavailable.filter((i) => !i.startsWith(DAILY_EXTRA_MARKER));
   // Marcador SEMPRE gravado (com versão), mesmo se a Meta recusou os
@@ -611,6 +654,8 @@ export function decodeDailyExtra(unavailable: string[] | null | undefined): {
         newFollowers: typeof parsed.newFollowers === 'number' ? parsed.newFollowers : undefined,
         profileLinksTaps: typeof parsed.profileLinksTaps === 'number' ? parsed.profileLinksTaps : undefined,
         reposts: typeof parsed.reposts === 'number' ? parsed.reposts : undefined,
+        audience: parsed.audience && typeof parsed.audience === 'object'
+          ? parsed.audience : undefined,
       };
     } catch { extra = {}; }
   }
@@ -1373,6 +1418,192 @@ async function attachPostInsights(
   }
 }
 
+/* ---------------- Audiência (só gestor) ---------------- */
+
+const GENDER_LABELS: Record<string, string> = {
+  F: 'Feminino', M: 'Masculino', U: 'Não informado',
+  female: 'Feminino', male: 'Masculino', unknown: 'Não informado',
+};
+function audienceLabel(raw: string, kind: keyof AudienceBreakdowns): string {
+  const label = raw.trim();
+  if (kind === 'gender') return GENDER_LABELS[label] ?? GENDER_LABELS[label.toLowerCase()] ?? label;
+  if (kind === 'country' && /^[A-Za-z]{2}$/.test(label)) {
+    try {
+      return new Intl.DisplayNames(['pt-BR'], { type: 'region' })
+        .of(label.toUpperCase()) ?? label.toUpperCase();
+    } catch { return label.toUpperCase(); }
+  }
+  return label;
+}
+
+/**
+ * Lê um breakdown demográfico da Meta nos formatos reais: Instagram
+ * total_value.breakdowns[].results (dimension_values = [timeframe,
+ * valor]) e Facebook values[].value como mapa {cidade: n}. Fatias
+ * ordenadas da maior pra menor; cidade/país cortam no top 8 pra tela
+ * (a Meta entrega top 45; o corte é só de exibição/armazenamento).
+ */
+export function parseAudienceBreakdown(
+  body: InsightsResponse, metric: string, kind: keyof AudienceBreakdowns,
+): AudienceSlice[] {
+  const found = (body.data ?? []).find((m) => m.name === metric);
+  if (!found) return [];
+  const slices: AudienceSlice[] = [];
+  for (const breakdown of found.total_value?.breakdowns ?? []) {
+    for (const result of breakdown.results ?? []) {
+      const dims = result.dimension_values ?? [];
+      const raw = dims.length ? String(dims[dims.length - 1]) : '';
+      if (raw && typeof result.value === 'number') {
+        slices.push({ label: audienceLabel(raw, kind), value: result.value });
+      }
+    }
+  }
+  if (!slices.length) {
+    for (const entry of found.values ?? []) {
+      if (entry.value && typeof entry.value === 'object') {
+        for (const [raw, value] of Object.entries(entry.value)) {
+          if (typeof value === 'number') {
+            slices.push({ label: audienceLabel(raw, kind), value });
+          }
+        }
+      }
+    }
+  }
+  const merged = new Map<string, number>();
+  for (const slice of slices) {
+    merged.set(slice.label, (merged.get(slice.label) ?? 0) + slice.value);
+  }
+  const sorted = [...merged.entries()]
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value);
+  if (kind === 'age') {
+    const order = ['13-17', '18-24', '25-34', '35-44', '45-54', '55-64', '65+'];
+    sorted.sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label));
+    return sorted;
+  }
+  return kind === 'city' || kind === 'country' ? sorted.slice(0, 8) : sorted;
+}
+
+async function fetchInstagramAudience(
+  assetId: string, token: string, fetchFn: FetchFn, now: Date,
+): Promise<AudienceData> {
+  const notes: string[] = [];
+  const kinds: Array<keyof AudienceBreakdowns> = ['age', 'gender', 'city', 'country'];
+  const demographic = async (
+    metric: 'follower_demographics' | 'engaged_audience_demographics',
+    kind: keyof AudienceBreakdowns,
+  ): Promise<AudienceSlice[]> => {
+    try {
+      const body = await graphGet<InsightsResponse>(`${assetId}/insights`, {
+        metric, period: 'lifetime', timeframe: 'this_month',
+        breakdown: kind, metric_type: 'total_value', access_token: token,
+      }, fetchFn);
+      const slices = parseAudienceBreakdown(body, metric, kind);
+      if (!slices.length) {
+        notes.push(metric === 'follower_demographics'
+          ? 'Seguidores por ' + kind + ': a Meta respondeu sem entregar '
+            + '(conta com menos de 100 seguidores não recebe demografia).'
+          : 'Quem engajou por ' + kind + ': a Meta respondeu sem entregar '
+            + '(menos de 100 engajamentos no mês não recebe demografia).');
+      }
+      return slices;
+    } catch (err) {
+      notes.push(`Audiência (${metric}/${kind}): ${friendlyMetaError(err)}`);
+      return [];
+    }
+  };
+  const followTypeMetric = async (metric: 'reach' | 'views') => {
+    try {
+      const until = Math.floor(now.getTime() / 1000);
+      const body = await graphGet<InsightsResponse>(`${assetId}/insights`, {
+        metric, period: 'day', metric_type: 'total_value',
+        breakdown: 'follow_type',
+        since: String(until - 30 * 24 * 3600), until: String(until),
+        access_token: token,
+      }, fetchFn);
+      const slices = parseAudienceBreakdown(body, metric, 'gender');
+      const pick = (name: string) =>
+        slices.find((s) => s.label.toUpperCase() === name)?.value ?? null;
+      return {
+        followers: pick('FOLLOWER'),
+        nonFollowers: pick('NON_FOLLOWER'),
+        unknown: pick('UNKNOWN'),
+      };
+    } catch (err) {
+      notes.push(`Seguidores x não seguidores (${metric}): ${friendlyMetaError(err)}`);
+      return { followers: null, nonFollowers: null, unknown: null };
+    }
+  };
+  const [followersAge, followersGender, followersCity, followersCountry,
+    engagedAge, engagedGender, engagedCity, engagedCountry] = await Promise.all([
+    ...kinds.map((kind) => demographic('follower_demographics', kind)),
+    ...kinds.map((kind) => demographic('engaged_audience_demographics', kind)),
+  ]);
+  const [reachSplit, viewsSplit] = await Promise.all([
+    followTypeMetric('reach'),
+    followTypeMetric('views'),
+  ]);
+  return {
+    date: now.toISOString().slice(0, 10),
+    followers: {
+      age: followersAge, gender: followersGender,
+      city: followersCity, country: followersCountry,
+    },
+    engaged: {
+      age: engagedAge, gender: engagedGender,
+      city: engagedCity, country: engagedCountry,
+    },
+    followType: {
+      reachFollowers: reachSplit.followers,
+      reachNonFollowers: reachSplit.nonFollowers,
+      reachUnknown: reachSplit.unknown,
+      viewsFollowers: viewsSplit.followers,
+      viewsNonFollowers: viewsSplit.nonFollowers,
+      viewsUnknown: viewsSplit.unknown,
+    },
+    notes: [...new Set(notes)],
+  };
+}
+
+async function fetchFacebookAudience(
+  assetId: string, token: string, fetchFn: FetchFn, now: Date,
+): Promise<AudienceData> {
+  const notes: string[] = [
+    'Facebook: a Meta removeu idade e gênero da Página; só entrega '
+    + 'seguidores por cidade e país.',
+  ];
+  const place = async (
+    metric: 'page_follows_city' | 'page_follows_country',
+    kind: 'city' | 'country',
+  ): Promise<AudienceSlice[]> => {
+    let lastError: unknown = null;
+    for (const period of ['lifetime', 'day']) {
+      try {
+        const body = await graphGet<InsightsResponse>(`${assetId}/insights`, {
+          metric, period, access_token: token,
+        }, fetchFn);
+        const slices = parseAudienceBreakdown(body, metric, kind);
+        if (slices.length) return slices;
+      } catch (err) { lastError = err; }
+    }
+    notes.push(lastError
+      ? `Seguidores por ${kind === 'city' ? 'cidade' : 'país'}: ${friendlyMetaError(lastError)}`
+      : `Seguidores por ${kind === 'city' ? 'cidade' : 'país'}: a Meta respondeu sem entregar.`);
+    return [];
+  };
+  const [city, country] = await Promise.all([
+    place('page_follows_city', 'city'),
+    place('page_follows_country', 'country'),
+  ]);
+  return {
+    date: now.toISOString().slice(0, 10),
+    followers: { ...emptyAudienceBreakdowns(), city, country },
+    engaged: emptyAudienceBreakdowns(),
+    followType: null,
+    notes,
+  };
+}
+
 export async function syncInstagramAsset(
   assetId: string, token: string, fetchFn: FetchFn = defaultFetch, now = new Date(),
   opts?: { altToken?: string | null },
@@ -1381,6 +1612,8 @@ export async function syncInstagramAsset(
   const profile = await graphGet<{
     followers_count?: number; follows_count?: number; media_count?: number;
   }>(assetId, { fields: 'followers_count,follows_count,media_count', access_token: token }, fetchFn);
+  // Audiência em paralelo com o resto (só gestor).
+  const audiencePromise = fetchInstagramAudience(assetId, token, fetchFn, now);
 
   const until = Math.floor(now.getTime() / 1000);
   const since = until - 30 * 24 * 3600;
@@ -1535,6 +1768,7 @@ export async function syncInstagramAsset(
     postsCount: profile.media_count ?? null,
     daily,
     posts,
+    audience: await audiencePromise,
     unavailable,
   };
 }
@@ -1547,6 +1781,7 @@ export async function syncFacebookPageAsset(
   const profile = await graphGetWithFieldFallbacks<{
     followers_count?: number; fan_count?: number;
   }>(assetId, ['followers_count', 'fan_count'], token, fetchFn);
+  const audiencePromise = fetchFacebookAudience(assetId, token, fetchFn, now);
   const until = Math.floor(now.getTime() / 1000);
   const since = until - 30 * 24 * 3600;
   // Graph v25: page_impressions/page_impressions_unique foram
@@ -1612,6 +1847,7 @@ export async function syncFacebookPageAsset(
     postsCount: null,
     daily,
     posts,
+    audience: await audiencePromise,
     unavailable,
   };
 }

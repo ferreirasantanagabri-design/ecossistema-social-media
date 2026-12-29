@@ -108,13 +108,13 @@ test('uma rede só: sem total; métrica ausente fica null', () => {
   assert.equal(report.manual.clicks, 12);
 });
 
-test('título clean: título do sistema manda; sem ele, 1ª linha curta', () => {
+test('título completinho: título do sistema manda; sem ele, 1ª linha inteira', () => {
   assert.equal(postDisplayTitle({ title: 'Post de Natal', caption: 'legenda inteira aqui' }),
     'Post de Natal');
   assert.equal(postDisplayTitle({ title: null, caption: 'Primeira linha\nsegunda linha enorme' }),
     'Primeira linha');
-  const long = postDisplayTitle({ caption: 'a'.repeat(40) + ' ' + 'b'.repeat(60) });
-  assert.ok(long.length <= 73 && long.endsWith('…'));
+  const longCaption = 'Memórias que ficaram marcadas pra sempre na vida do Casal @hbahia.jr e @alessandra.ajala';
+  assert.equal(postDisplayTitle({ caption: longCaption }), longCaption);
   assert.equal(postDisplayTitle({ caption: null }), 'Publicação sem título');
 });
 

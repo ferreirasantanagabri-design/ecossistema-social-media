@@ -177,20 +177,17 @@ export function average(values: Array<number | null>): number | null {
 }
 
 /**
- * Título clean da publicação em destaque (Gabriel, 29/12): só o título
+ * Título da publicação em destaque (Gabriel, 29/12): só o título
  * atribuído ao conteúdo no sistema; sem título casado, a primeira linha
- * da legenda, curta e truncada elegante — nunca a legenda inteira.
+ * da legenda — completinha, sem reticências ("pode expor os titulos
+ * completinhos ok? nao se acanhe"). A tela quebra a linha elegante.
  */
 export function postDisplayTitle(post: { title?: string | null; caption: string | null }): string {
   const title = (post.title ?? '').trim();
   if (title) return title;
   const firstLine = (post.caption ?? '').split(/\r?\n/)
     .map((line) => line.trim()).find(Boolean) ?? '';
-  if (!firstLine) return 'Publicação sem título';
-  if (firstLine.length <= 72) return firstLine;
-  const cut = firstLine.slice(0, 72);
-  const lastSpace = cut.lastIndexOf(' ');
-  return `${(lastSpace > 40 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+  return firstLine || 'Publicação sem título';
 }
 
 /** Variação líquida de uma leitura acumulada (seguidores/posts). */

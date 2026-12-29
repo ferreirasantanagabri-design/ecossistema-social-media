@@ -356,7 +356,7 @@ test('sync Instagram v25: reach série + views/interações total_value por dia'
   assert.equal(Object.keys(result.daily).length, 30);
   assert.deepEqual(result.unavailable, []);
   // 1 tentativa do período inteiro + 30 dias (mock só entrega total agregado).
-  assert.equal(calls.filter((u) => u.searchParams.get('metric') === 'views').length, 31);
+  assert.equal(calls.filter((u) => u.searchParams.get('metric') === 'views' && !u.searchParams.get('breakdown')).length, 31);
 });
 
 test('sync Página v25: métricas vigentes, sem page_impressions', async () => {
@@ -375,7 +375,7 @@ test('sync Página v25: métricas vigentes, sem page_impressions', async () => {
     return { ok: true, status: 200, json: async () => body };
   };
   const result = await syncFacebookPageAsset('page-1', 'token', fetchFn, new Date('2026-12-28T12:00:00Z'));
-  assert.deepEqual(metrics.sort(), ['page_follows', 'page_media_view', 'page_post_engagements', 'page_total_media_view_unique']);
+  assert.deepEqual(metrics.sort(), ['page_follows', 'page_follows_city', 'page_follows_city', 'page_follows_country', 'page_follows_country', 'page_media_view', 'page_post_engagements', 'page_total_media_view_unique']);
   assert.equal(result.daily['2026-12-28'].reach, 11);
   assert.equal(result.daily['2026-12-28'].views, 11);
   assert.equal(result.daily['2026-12-28'].engagement, 11);
@@ -1179,12 +1179,12 @@ test('bio: profile_activity breakdown BIO_LINK_CLICKED; sem breakdown, null', ()
 test('extras da conta no marcador do snapshot, sem poluir unavailable', () => {
   const stored = encodeDailyExtra(['views: recusa'], { profileVisits: 40, newFollowers: 6 });
   const { extra, clean } = decodeDailyExtra(stored);
-  assert.deepEqual(extra, { profileVisits: 40, newFollowers: 6, profileLinksTaps: undefined, reposts: undefined });
+  assert.deepEqual(extra, { profileVisits: 40, newFollowers: 6, profileLinksTaps: undefined, reposts: undefined, audience: undefined });
   assert.deepEqual(clean, ['views: recusa']);
   // Marcador sempre gravado com versão: sync novo rodou mesmo com recusa.
   const empty = encodeDailyExtra(['x'], {});
   assert.equal(empty[0], 'x');
-  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":3\}$/);
+  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":4\}$/);
 });
 
 test('dashboard: KPIs de perfil da conta; sem conta, soma das publicações rotulada', () => {
@@ -1275,7 +1275,7 @@ test('backfill: sync anterior à feature ressincroniza ao abrir, por conta', () 
     last_sync_at: '2026-12-29T13:10:00-04:00' };
   const snapsOld = [{ connection_id: 'west', snapshot_date: '2026-12-29', unavailable: [] },
     { connection_id: 'big', snapshot_date: '2026-12-29',
-      unavailable: encodeDailyExtra([], { profileVisits: 3 }) }];
+      unavailable: encodeDailyExtra([], { profileVisits: 3, audience: null }) }];
   // Outra conta sincronizada agora não segura o backfill da West.
   assert.equal(needsAutoSync([west, big], snapsOld, [], now), true);
   // Mesmo dentro de 10 min, sem marcador = sync anterior à feature.
@@ -1283,7 +1283,7 @@ test('backfill: sync anterior à feature ressincroniza ao abrir, por conta', () 
   assert.equal(needsAutoSync([westFresh], snapsOld, [], now), true);
   // Com marcador (mesmo vazio/recusado) e sync recente: não ressincroniza.
   const snapsNew = [{ connection_id: 'west', snapshot_date: '2026-12-29',
-    unavailable: encodeDailyExtra(['Visitas ao perfil (conta): recusa'], {}) }];
+    unavailable: encodeDailyExtra(['Visitas ao perfil (conta): recusa'], { audience: null }) }];
   assert.equal(needsAutoSync([westFresh], snapsNew, [], now), false);
   // Cliente novo, nunca sincronizou: primeira abertura sincroniza.
   assert.equal(needsAutoSync(
@@ -1405,4 +1405,109 @@ test('bio: sem entrega por post, KPI usa total da conta rotulado', () => {
   assert.equal(d.byAccount[0].bioLinkClicks, 11);
   assert.equal(d.byAccount[0].bioLinkClicksSource, 'conta');
   assert.equal(d.ranking[0].bioLinkClicks, null);
+});
+
+/* ---- Audiência só do gestor (Gabriel, 2026-12-29) ---- */
+import { parseAudienceBreakdown } from './metaMetrics.ts';
+
+test('audiência: parse demográfico IG (breakdowns) e FB (mapa), rótulos pt-BR', () => {
+  const ig = { data: [{ name: 'follower_demographics', total_value: { breakdowns: [{ results: [
+    { dimension_values: ['this_month', '25-34'], value: 120 },
+    { dimension_values: ['this_month', '18-24'], value: 80 },
+  ] }] } }] };
+  assert.deepEqual(parseAudienceBreakdown(ig, 'follower_demographics', 'age'), [
+    { label: '18-24', value: 80 }, { label: '25-34', value: 120 },
+  ]);
+  const gender = { data: [{ name: 'follower_demographics', total_value: { breakdowns: [{ results: [
+    { dimension_values: ['this_month', 'F'], value: 60 },
+    { dimension_values: ['this_month', 'M'], value: 40 },
+  ] }] } }] };
+  assert.deepEqual(parseAudienceBreakdown(gender, 'follower_demographics', 'gender'), [
+    { label: 'Feminino', value: 60 }, { label: 'Masculino', value: 40 },
+  ]);
+  const country = { data: [{ name: 'follower_demographics', total_value: { breakdowns: [{ results: [
+    { dimension_values: ['this_month', 'BR'], value: 190 },
+  ] }] } }] };
+  assert.equal(parseAudienceBreakdown(country, 'follower_demographics', 'country')[0].label, 'Brasil');
+  const fb = { data: [{ name: 'page_follows_city', values: [{ value: {
+    'Campo Grande, Mato Grosso do Sul': 90, 'São Paulo, São Paulo': 12,
+  } }] }] };
+  assert.deepEqual(parseAudienceBreakdown(fb, 'page_follows_city', 'city'), [
+    { label: 'Campo Grande, Mato Grosso do Sul', value: 90 },
+    { label: 'São Paulo, São Paulo', value: 12 },
+  ]);
+  assert.deepEqual(parseAudienceBreakdown({ data: [] }, 'follower_demographics', 'age'), []);
+});
+
+test('audiência: sync Instagram traz demografia + seguidores x não seguidores', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-aud') body = { followers_count: 500, follows_count: 1, media_count: 1 };
+    else if (path === 'ig-aud/insights') {
+      const metric = parsed.searchParams.get('metric');
+      const breakdown = parsed.searchParams.get('breakdown');
+      if (metric === 'follower_demographics' || metric === 'engaged_audience_demographics') {
+        assert.equal(parsed.searchParams.get('period'), 'lifetime');
+        assert.equal(parsed.searchParams.get('timeframe'), 'this_month');
+        assert.equal(parsed.searchParams.get('metric_type'), 'total_value');
+        const values = { age: '25-34', gender: 'F', city: 'Campo Grande', country: 'BR' };
+        body = { data: [{ name: metric, total_value: { breakdowns: [{ results: [
+          { dimension_values: ['this_month', values[breakdown]], value: 42 },
+        ] }] } }] };
+      } else if (breakdown === 'follow_type') {
+        body = { data: [{ name: metric, total_value: { breakdowns: [{ results: [
+          { dimension_values: ['FOLLOWER'], value: 70 },
+          { dimension_values: ['NON_FOLLOWER'], value: 30 },
+        ] }] } }] };
+      } else {
+        body = { data: [{ name: metric,
+          values: [{ value: 10, end_time: '2026-12-28T07:00:00+0000' }],
+          total_value: { value: 10 } }] };
+      }
+    } else if (path === 'ig-aud/media') body = { data: [] };
+    else if (path === 'ig-aud/stories') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-aud', 'token', fetchFn, new Date('2026-12-29T17:00:00Z'));
+  assert.equal(result.audience.followers.age[0].label, '25-34');
+  assert.equal(result.audience.followers.gender[0].label, 'Feminino');
+  assert.equal(result.audience.followers.country[0].label, 'Brasil');
+  assert.equal(result.audience.engaged.city[0].value, 42);
+  assert.equal(result.audience.followType.reachFollowers, 70);
+  assert.equal(result.audience.followType.viewsNonFollowers, 30);
+  // Dashboard lê a audiência do marcador do snapshot mais recente.
+  const d = computeDashboard({
+    connections: [dashConns[0]], posts: [],
+    snapshots: [snap('ig-1', '2026-12-29', { followers: 500,
+      unavailable: encodeDailyExtra([], { audience: result.audience }) })],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  assert.equal(d.audience[0].audience.followers.age[0].value, 42);
+  assert.ok(!d.unavailable.some((i) => i.includes('__DAILY_EXTRA__')));
+});
+
+test('audiência: conta pequena sem demografia vira nota honesta, sem inventar', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-small') body = { followers_count: 40, follows_count: 1, media_count: 1 };
+    else if (path === 'ig-small/insights') {
+      const metric = parsed.searchParams.get('metric');
+      body = metric.includes('demographics')
+        ? { data: [{ name: metric, total_value: { breakdowns: [{ results: [] }] } }] }
+        : { data: [{ name: metric,
+            values: [{ value: 5, end_time: '2026-12-28T07:00:00+0000' }],
+            total_value: { value: 5 } }] };
+    } else if (path === 'ig-small/media') body = { data: [] };
+    else if (path === 'ig-small/stories') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-small', 'token', fetchFn, new Date('2026-12-29T17:00:00Z'));
+  assert.deepEqual(result.audience.followers.age, []);
+  assert.ok(result.audience.notes.some((n) => n.includes('menos de 100 seguidores')));
 });

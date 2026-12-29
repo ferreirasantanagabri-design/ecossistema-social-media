@@ -135,6 +135,28 @@ export interface FollowersSummary {
   lastDate: string | null;
 }
 
+/** Audiência da conta (só gestor; fora do portal/PDF do cliente). */
+export interface AudienceSlice { label: string; value: number }
+export interface AudienceBreakdowns {
+  age: AudienceSlice[]; gender: AudienceSlice[];
+  city: AudienceSlice[]; country: AudienceSlice[];
+}
+export interface AudienceData {
+  date: string;
+  followers: AudienceBreakdowns;
+  engaged: AudienceBreakdowns;
+  followType: {
+    reachFollowers: number | null; reachNonFollowers: number | null;
+    reachUnknown: number | null; viewsFollowers: number | null;
+    viewsNonFollowers: number | null; viewsUnknown: number | null;
+  } | null;
+  notes: string[];
+}
+export interface AccountAudience {
+  conn: DashConnection;
+  audience: AudienceData | null;
+}
+
 export interface DashboardData {
   scoped: DashConnection[];
   range: { start: string; end: string; prevStart: string; prevEnd: string; days: number };
@@ -159,6 +181,8 @@ export interface DashboardData {
   repostsSource: 'conta' | 'publicações' | null;
   daily: DayPoint[];
   byAccount: AccountSummary[];
+  /** Audiência por conta (leitura mais recente sincronizada). */
+  audience: AccountAudience[];
   ranking: RankedPost[];
   unavailable: string[];
   lastSync: string | null;
@@ -199,6 +223,18 @@ export function snapshotExtra(snap: DashSnapshot): Partial<Record<ExtraField, nu
     }
     return out;
   } catch { return {}; }
+}
+/** Audiência guardada no marcador do snapshot (sync novo). */
+export function snapshotAudience(snap: DashSnapshot): AudienceData | null {
+  const item = (snap.unavailable ?? []).find((i) => i.startsWith(EXTRA_MARKER));
+  if (!item) return null;
+  try {
+    const parsed = JSON.parse(item.slice(EXTRA_MARKER.length)) as {
+      audience?: AudienceData | null;
+    };
+    return parsed.audience && typeof parsed.audience === 'object'
+      ? parsed.audience : null;
+  } catch { return null; }
 }
 export function cleanUnavailable(items: string[] | null | undefined): string[] {
   return (items ?? []).filter((i) => !i.startsWith(EXTRA_MARKER));
@@ -625,6 +661,19 @@ export function computeDashboard(input: {
     }
   }
 
+  // Audiência: leitura mais recente de cada conta do recorte (não é
+  // série do período — é o retrato que a Meta entregou no último sync).
+  const audience: AccountAudience[] = scoped.map((conn) => {
+    const ownSnaps = own.filter((s) => s.connection_id === conn.id)
+      .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
+    let found: AudienceData | null = null;
+    for (const snap of ownSnaps) {
+      found = snapshotAudience(snap);
+      if (found) break;
+    }
+    return { conn, audience: found };
+  });
+
   return {
     scoped,
     range,
@@ -645,6 +694,7 @@ export function computeDashboard(input: {
     repostsSource: repostsCalc.source,
     daily,
     byAccount,
+    audience,
     ranking,
     unavailable: unavailableAll,
     stories,
