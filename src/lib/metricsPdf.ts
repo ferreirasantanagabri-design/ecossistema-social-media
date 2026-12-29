@@ -502,7 +502,7 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
   pdf.y -= 28;
   if (data.stories.count === 0) {
     pdf.rect(MARGIN, pdf.y, CONTENT_W, 72, WHITE, 16);
-    wrap('Nenhum Story sincronizado neste recorte. Story expira em 24h e a Meta só entrega os insights enquanto ele está ativo; o que for sincronizado fica guardado aqui.',
+    wrap('Nenhum Story ativo na última sincronização neste recorte - Story expira em 24h, sincronize com Story no ar. O que for sincronizado fica guardado aqui, com alcance, visualizações, respostas, avançou, voltou e saídas por Story.',
       11, CONTENT_W - 36).forEach((line, i) => {
       pdf.text(line, MARGIN + 18, pdf.y - 16 - i * 16, 11, false, DIM);
     });
@@ -585,36 +585,51 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
 
   /* ---------- 05 Posts em destaque ---------- */
   pdf.newPage(true);
-  sectionHeader(pdf, '05', 'Posts em destaque', 'ranking por engajamento no período', AMBER);
+  sectionHeader(pdf, '05', 'Posts em destaque', 'publicação a publicação, por engajamento no período', AMBER);
   if (data.ranking.length === 0) {
     pdf.text('Nenhum post sincronizado neste período.', MARGIN, pdf.y, 11.5, false, DIM);
     pdf.y -= 24;
   }
   const maxScore = Math.max(1, ...data.ranking.map((p) => p.score ?? 0));
   data.ranking.slice(0, 12).forEach((post, index) => {
-    pdf.ensure(72);
-    pdf.rect(MARGIN, pdf.y, CONTENT_W, 60, WHITE, 16);
+    pdf.ensure(140);
+    pdf.rect(MARGIN, pdf.y, CONTENT_W, 128, WHITE, 16);
     pdf.circle(MARGIN + 30, pdf.y - 30, 17, index < 3 ? NAVY : SOFT);
     pdf.text(String(index + 1), MARGIN + 30, pdf.y - 24, 12, true,
       index < 3 ? WHITE : DIM, 'center');
     const caption = (post.caption?.split('\n')[0] || post.media_type || 'Post');
     const captionLines = wrap(caption, 11, CONTENT_W - 190, true).slice(0, 1);
     pdf.text(captionLines[0], MARGIN + 60, pdf.y - 16, 11, true, INK);
-    const nums: string[] = [];
-    if (post.likes !== null) nums.push(`${num(post.likes)} curtidas`);
-    if (post.comments !== null) nums.push(`${num(post.comments)} comentários`);
-    if (post.shares !== null) nums.push(`${num(post.shares)} compartilhamentos`);
-    pdf.text(`${post.published_at ? new Date(post.published_at).toLocaleDateString('pt-BR') : ''}`
-      + `${nums.length ? ` · ${nums.join(' · ')}` : ' · engajamento não veio da Meta'}`,
-    MARGIN + 60, pdf.y - 36, 9.5, false, DIM);
+    pdf.text(post.published_at
+      ? new Date(post.published_at).toLocaleDateString('pt-BR') : '',
+    MARGIN + 60, pdf.y - 34, 9.5, false, DIM);
     if (post.score !== null) {
-      pdf.text(num(post.score), W - MARGIN - 18, pdf.y - 18, 18, true, NAVY, 'right');
-      pdf.text('interações', W - MARGIN - 18, pdf.y - 38, 8.5, false, DIM, 'right');
-      pdf.rect(MARGIN + 60, pdf.y - 50, CONTENT_W - 180, 5, SOFT, 2.5);
-      pdf.rect(MARGIN + 60, pdf.y - 50,
+      pdf.text(num(post.score), W - MARGIN - 18, pdf.y - 16, 18, true, NAVY, 'right');
+      pdf.text('interações', W - MARGIN - 18, pdf.y - 36, 8.5, false, DIM, 'right');
+      pdf.rect(MARGIN + 60, pdf.y - 46, CONTENT_W - 180, 5, SOFT, 2.5);
+      pdf.rect(MARGIN + 60, pdf.y - 46,
         Math.max(6, (CONTENT_W - 180) * (post.score / maxScore)), 5, AMBER, 2.5);
     }
-    pdf.y -= 72;
+    // Grade publicação a publicação: só número entregue; "-" = não veio.
+    const stats: Array<[string, string]> = [
+      ['Alcance', post.reach === null ? '-' : num(post.reach)],
+      ['Visualizações', post.views === null ? '-' : num(post.views)],
+      ['Curtidas', post.likes === null ? '-' : num(post.likes)],
+      ['Comentários', post.comments === null ? '-' : num(post.comments)],
+      ['Compartilhamentos', post.shares === null ? '-' : num(post.shares)],
+      ['Salvamentos', post.saved === null ? '-' : num(post.saved)],
+      ['Taxa engajamento', post.engagementRate === null
+        ? '-' : `${post.engagementRate.toFixed(1).replace('.', ',')}%`],
+      ['Interações', post.score === null ? '-' : num(post.score)],
+    ];
+    const sw = (CONTENT_W - 120 - 36) / 4;
+    stats.forEach(([label, value], i) => {
+      const x = MARGIN + 60 + (i % 4) * (sw + 12);
+      const rowY = pdf.y - 64 - Math.floor(i / 4) * 34;
+      pdf.text(label.toUpperCase(), x, rowY, 7.5, true, DIM);
+      pdf.text(value, x, rowY - 14, 13, true, NAVY);
+    });
+    pdf.y -= 140;
   });
 
   /* ---------- Fechamento ---------- */

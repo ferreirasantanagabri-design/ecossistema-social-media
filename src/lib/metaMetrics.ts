@@ -493,6 +493,9 @@ export const META_METRIC_LABELS: Record<string, string> = {
   page_impressions_unique: 'Alcance',
   page_impressions: 'Visualizações',
   'posts recentes': 'Posts recentes',
+  saved: 'Salvamentos por publicação',
+  post_total_media_view_unique: 'Alcance por publicação',
+  post_media_view: 'Visualizações por publicação',
 };
 
 /**
@@ -585,6 +588,47 @@ export function decodeStoryInsights(caption: string | null): StoryInsights | nul
   } catch { return null; }
 }
 
+export interface PostInsights {
+  reach: number | null;
+  views: number | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  saved: number | null;
+  totalInteractions: number | null;
+}
+
+/**
+ * Insights por publicação guardados sem SQL novo: JSON com marcador no
+ * fim do caption de metrics_posts (mesmo padrão dos Stories). A tela
+ * decodifica e mostra a legenda limpa; post antigo sem marcador segue
+ * valendo só com curtidas/comentários/compartilhamentos.
+ */
+export const POST_INSIGHTS_MARKER = '\n__POST_INSIGHTS__';
+export function encodePostCaption(caption: string | null, insights?: PostInsights): string | null {
+  if (!insights) return caption;
+  return `${caption ?? ''}${POST_INSIGHTS_MARKER}${JSON.stringify(insights)}`;
+}
+export function decodePostCaption(caption: string | null): {
+  caption: string | null; insights: PostInsights | null;
+} {
+  if (!caption) return { caption, insights: null };
+  const idx = caption.indexOf(POST_INSIGHTS_MARKER);
+  if (idx < 0) return { caption, insights: null };
+  try {
+    const parsed = JSON.parse(caption.slice(idx + POST_INSIGHTS_MARKER.length)) as PostInsights;
+    return {
+      caption: caption.slice(0, idx) || null,
+      insights: {
+        reach: parsed.reach ?? null, views: parsed.views ?? null,
+        likes: parsed.likes ?? null, comments: parsed.comments ?? null,
+        shares: parsed.shares ?? null, saved: parsed.saved ?? null,
+        totalInteractions: parsed.totalInteractions ?? null,
+      },
+    };
+  } catch { return { caption, insights: null }; }
+}
+
 export interface SyncedPost {
   externalId: string;
   caption: string | null;
@@ -597,6 +641,8 @@ export interface SyncedPost {
   shares: number | null;
   /** Só pra Story (media_type='STORY'). */
   storyInsights?: StoryInsights;
+  /** Insights da publicação (reach/views/saved/total...), quando entregues. */
+  postInsights?: PostInsights;
 }
 
 function mergeSeries(
@@ -752,6 +798,85 @@ export function reconstructFollowersHistory(
   return out;
 }
 
+function readInsightValue(body: InsightsResponse, name: string): number | null {
+  const metric = (body.data ?? []).find((m) => m.name === name);
+  const value = metric?.values?.[0]?.value ?? metric?.total_value?.value;
+  return typeof value === 'number' ? value : null;
+}
+
+/**
+ * Insights de UMA publicação: uma chamada com o conjunto; se a Meta
+ * recusar o conjunto, tenta métrica a métrica e guarda só o que ela
+ * entregar. Retorna null quando nada veio (recusa vira unavailable
+ * resumido uma vez por conta, sem derrubar o sync).
+ */
+export async function fetchPostInsights(
+  postId: string,
+  wanted: Array<[string, keyof PostInsights]>,
+  token: string,
+  fetchFn: FetchFn,
+): Promise<{ insights: PostInsights | null; error: unknown }> {
+  const insights: PostInsights = {
+    reach: null, views: null, likes: null, comments: null,
+    shares: null, saved: null, totalInteractions: null,
+  };
+  let lastError: unknown = null;
+  try {
+    const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
+      metric: wanted.map(([name]) => name).join(','),
+      access_token: token,
+    }, fetchFn);
+    for (const [name, field] of wanted) insights[field] = readInsightValue(body, name);
+  } catch (err) {
+    lastError = err;
+    for (const [name, field] of wanted) {
+      try {
+        const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
+          metric: name, access_token: token,
+        }, fetchFn);
+        insights[field] = readInsightValue(body, name);
+      } catch (e) { lastError = e; }
+    }
+  }
+  const any = Object.values(insights).some((v) => v !== null);
+  return { insights: any ? insights : null, error: any ? null : lastError };
+}
+
+/** Insights por publicação com concorrência limitada (4 por vez). */
+async function attachPostInsights(
+  posts: SyncedPost[],
+  wanted: Array<[string, keyof PostInsights]>,
+  token: string,
+  fetchFn: FetchFn,
+  unavailable: string[],
+) {
+  let delivered = 0;
+  let lastError: unknown = null;
+  const concurrency = 4;
+  for (let start = 0; start < posts.length; start += concurrency) {
+    const batch = posts.slice(start, start + concurrency);
+    const settled = await Promise.allSettled(batch.map((post) =>
+      fetchPostInsights(post.externalId, wanted, token, fetchFn)));
+    settled.forEach((result, i) => {
+      if (result.status !== 'fulfilled') { lastError = result.reason; return; }
+      const { insights, error } = result.value;
+      if (error) lastError = error;
+      if (!insights) return;
+      delivered += 1;
+      const post = batch[i];
+      post.postInsights = insights;
+      if (insights.likes !== null) post.likes = insights.likes;
+      if (insights.comments !== null) post.comments = insights.comments;
+      if (insights.shares !== null) post.shares = insights.shares;
+    });
+  }
+  if (posts.length && delivered === 0 && lastError !== null) {
+    unavailable.push(
+      `Insights por publicação: a Meta não entregou nesta conta — detalhe: ${friendlyMetaError(lastError)}`,
+    );
+  }
+}
+
 export async function syncInstagramAsset(
   assetId: string, token: string, fetchFn: FetchFn = defaultFetch, now = new Date(),
 ): Promise<AssetSyncResult> {
@@ -814,6 +939,14 @@ export async function syncInstagramAsset(
         shares: null,
       });
     }
+    // Insights publicação a publicação (Graph v25): alcance,
+    // visualizações, curtidas, comentários, compartilhamentos,
+    // salvamentos e interações totais de cada mídia recente.
+    await attachPostInsights(posts, [
+      ['reach', 'reach'], ['views', 'views'], ['likes', 'likes'],
+      ['comments', 'comments'], ['shares', 'shares'], ['saved', 'saved'],
+      ['total_interactions', 'totalInteractions'],
+    ], token, fetchFn, unavailable);
   } catch (err) {
     unavailable.push(`${summarizeUnavailable('posts recentes:')} — detalhe: ${friendlyMetaError(err)}`);
   }
@@ -948,6 +1081,11 @@ export async function syncFacebookPageAsset(
         shares: p.shares?.count ?? null,
       });
     }
+    // Insights por post da Página (nomes vigentes Graph v25).
+    await attachPostInsights(posts, [
+      ['post_total_media_view_unique', 'reach'],
+      ['post_media_view', 'views'],
+    ], token, fetchFn, unavailable);
   } catch (err) {
     unavailable.push(`${summarizeUnavailable('posts recentes:')} — detalhe: ${friendlyMetaError(err)}`);
   }

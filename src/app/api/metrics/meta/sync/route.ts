@@ -1,5 +1,5 @@
 import {
-  decryptSecret, friendlyMetaError, readMetaEnv,
+  decryptSecret, encodePostCaption, friendlyMetaError, readMetaEnv,
   syncFacebookPageAsset, syncInstagramAsset, type AssetSyncResult,
 } from '@/lib/metaMetrics';
 import { isMissingMetricsTable, METRICS_SQL_MESSAGE, metricsJson, requireManager } from '@/lib/metricsServer';
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
           owner_id: auth.userId,
           connection_id: conn.id,
           external_id: post.externalId,
-          caption: post.caption,
+          caption: encodePostCaption(post.caption, post.postInsights),
           permalink: post.permalink,
           media_type: post.mediaType,
           thumbnail_url: post.thumbnailUrl,

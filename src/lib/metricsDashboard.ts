@@ -73,6 +73,13 @@ export interface AccountSummary {
 
 export interface RankedPost extends DashPost {
   score: number | null;
+  /** Insights da publicação (null = Meta não entregou / sync antigo). */
+  reach: number | null;
+  views: number | null;
+  saved: number | null;
+  totalInteractions: number | null;
+  /** Engajamento ÷ alcance do post (%); null sem alcance real. */
+  engagementRate: number | null;
 }
 
 export interface StoryItem extends DashPost {
@@ -365,9 +372,31 @@ export function computeDashboard(input: {
 
   const ranking: RankedPost[] = publishedIn(start, end)
     .map((post) => {
-      const parts = [post.likes, post.comments, post.shares]
+      // Insights por publicação viajam no fim do caption (sem SQL novo).
+      let caption = post.caption;
+      let ins: Record<string, number | null> = {};
+      const marker = '\n__POST_INSIGHTS__';
+      const idx = caption?.indexOf(marker) ?? -1;
+      if (caption && idx >= 0) {
+        try { ins = JSON.parse(caption.slice(idx + marker.length)); } catch { ins = {}; }
+        caption = caption.slice(0, idx) || null;
+      }
+      const likes = ins.likes ?? post.likes;
+      const comments = ins.comments ?? post.comments;
+      const shares = ins.shares ?? post.shares;
+      const saved = ins.saved ?? null;
+      const totalInteractions = ins.totalInteractions ?? null;
+      const parts = [likes, comments, shares, saved]
         .filter((v): v is number => v !== null);
-      return { ...post, score: parts.length ? parts.reduce((a, b) => a + b, 0) : null };
+      const score = totalInteractions
+        ?? (parts.length ? parts.reduce((a, b) => a + b, 0) : null);
+      const reach = ins.reach ?? null;
+      return {
+        ...post, caption, likes, comments, shares, score,
+        reach, views: ins.views ?? null, saved, totalInteractions,
+        engagementRate: score !== null && reach !== null && reach > 0
+          ? (score / reach) * 100 : null,
+      };
     })
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1)
       || (b.published_at ?? '').localeCompare(a.published_at ?? ''))

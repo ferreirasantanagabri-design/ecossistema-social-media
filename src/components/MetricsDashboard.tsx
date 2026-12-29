@@ -606,9 +606,9 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
         </div>
         {data.stories.items.length === 0 ? (
           <div className="md-chart-empty">
-            Nenhum Story sincronizado neste recorte. Story expira em 24h e a Meta
-            só entrega os insights enquanto ele está ativo — sincronize com o
-            Story no ar que ele fica guardado aqui.
+            Nenhum Story ativo na última sincronização neste recorte — Story
+            expira em 24h e a Meta só entrega os insights enquanto ele está
+            ativo. Sincronize com Story no ar que ele fica guardado aqui.
           </div>
         ) : (
           <div className="md-stories">
@@ -664,7 +664,7 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
         <article className="card md-ranking">
           <div className="md-card-head">
             <h2>Posts em destaque</h2>
-            <span className="hint" style={{ fontSize: 13 }}>por engajamento no período</span>
+            <span className="hint" style={{ fontSize: 13 }}>publicação a publicação, por engajamento no período</span>
           </div>
           {data.ranking.length === 0 ? (
             <div className="md-chart-empty">
@@ -701,15 +701,34 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                       <div className="md-rank-bar">
                         <span style={{ width: `${((post.score ?? 0) / maxScore) * 100}%` }} />
                       </div>
-                      <div className="md-rank-nums">
-                        {post.likes !== null && (
-                          <span><Icon name="heart" size={13} /> {num(post.likes)}</span>)}
-                        {post.comments !== null && (
-                          <span><Icon name="message" size={13} /> {num(post.comments)}</span>)}
-                        {post.shares !== null && (
-                          <span><Icon name="share" size={13} /> {num(post.shares)}</span>)}
-                        {post.score === null && <span>engajamento não veio da Meta</span>}
+                      <div className="md-post-grid">
+                        {([
+                          ['Alcance', post.reach], ['Visualizações', post.views],
+                          ['Curtidas', post.likes], ['Comentários', post.comments],
+                          ['Compartilhamentos', post.shares], ['Salvamentos', post.saved],
+                        ] as Array<[string, number | null]>).map(([label, value]) => (
+                          <div key={label} className="md-post-stat">
+                            <small>{label}</small>
+                            <strong>{value === null ? '—' : num(value)}</strong>
+                          </div>
+                        ))}
+                        <div className="md-post-stat">
+                          <small>Taxa de engajamento</small>
+                          <strong>
+                            {post.engagementRate === null ? '—' : pct(post.engagementRate)}
+                          </strong>
+                        </div>
+                        <div className="md-post-stat total">
+                          <small>Interações</small>
+                          <strong>{post.score === null ? '—' : num(post.score)}</strong>
+                        </div>
                       </div>
+                      {post.reach === null && post.views === null && (
+                        <div className="hint" style={{ fontSize: 12 }}>
+                          Alcance/visualizações/salvamentos entram na próxima
+                          sincronização com insights por publicação.
+                        </div>
+                      )}
                     </div>
                     {post.permalink && (
                       <a className="button ghost small" href={post.permalink}

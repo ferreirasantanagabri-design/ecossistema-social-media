@@ -751,3 +751,89 @@ test('PDF do relatório: A4 válido, com cliente/período/KPIs/Stories', () => {
   assert.ok(text.trimEnd().endsWith('%%EOF'));
   assert.ok(bytes.length > 4000);
 });
+
+/* ---- Insights publicação a publicação + Stories (Gabriel, 2026-12-29) ---- */
+import { decodePostCaption, encodePostCaption } from './metaMetrics.ts';
+
+test('sync Instagram: insights por publicação e legenda limpa', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-1') body = { followers_count: 2164, follows_count: 10, media_count: 5 };
+    else if (path === 'ig-1/insights') {
+      const metric = parsed.searchParams.get('metric');
+      body = { data: [{ name: metric, values: [{ value: 10, end_time: '2026-12-28T07:00:00+0000' }], total_value: { value: 10 } }] };
+    } else if (path === 'ig-1/media') {
+      body = { data: [{
+        id: 'post-1', caption: 'Lançamento da semana', media_type: 'IMAGE',
+        permalink: 'https://instagram.com/p/x', timestamp: '2026-12-27T14:00:00+0000',
+        like_count: 40, comments_count: 5, thumbnail_url: 'https://img/p.jpg',
+      }] };
+    } else if (path === 'post-1/insights') {
+      const metrics = parsed.searchParams.get('metric').split(',');
+      const values = { reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, total_interactions: 74 };
+      body = { data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) };
+    } else if (path === 'ig-1/stories') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-1', 'token', fetchFn, new Date('2026-12-28T18:00:00Z'));
+  const post = result.posts.find((p) => p.externalId === 'post-1');
+  assert.deepEqual(post.postInsights, {
+    reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, totalInteractions: 74,
+  });
+  assert.equal(post.likes, 42);
+  assert.equal(post.shares, 9);
+  const stored = encodePostCaption(post.caption, post.postInsights);
+  assert.deepEqual(decodePostCaption(stored), {
+    caption: 'Lançamento da semana', insights: post.postInsights,
+  });
+  // Dashboard: ranking ordena por interações reais e calcula a taxa.
+  const d = computeDashboard({
+    connections: [dashConns[0]],
+    snapshots: [snap('ig-1', '2026-12-28', { followers: 2164 })],
+    posts: [{
+      id: 'p1', connection_id: 'ig-1', caption: stored, permalink: post.permalink,
+      media_type: 'IMAGE', thumbnail_url: post.thumbnailUrl,
+      published_at: '2026-12-27T14:00:00Z', likes: 42, comments: 6, shares: 9,
+    }],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  assert.equal(d.ranking[0].caption, 'Lançamento da semana');
+  assert.equal(d.ranking[0].reach, 1500);
+  assert.equal(d.ranking[0].saved, 17);
+  assert.equal(d.ranking[0].score, 74);
+  assert.ok(Math.abs(d.ranking[0].engagementRate - (74 / 1500) * 100) < 0.001);
+  // Sem Story ativo: seção existe com count 0 (estado honesto na tela).
+  assert.equal(d.stories.count, 0);
+});
+
+test('sync Página: alcance/visualizações por post; recusa não derruba', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'page-1') body = { followers_count: 480 };
+    else if (path === 'page-1/insights') {
+      const metric = parsed.searchParams.get('metric');
+      body = { data: [{ name: metric, values: [{ value: 3, end_time: '2026-12-28T07:00:00+0000' }] }] };
+    } else if (path === 'page-1/posts') {
+      body = { data: [{
+        id: 'fb-1', message: 'Post da Página', created_time: '2026-12-27T14:00:00+0000',
+        permalink_url: 'https://facebook.com/x', shares: { count: 2 },
+        reactions: { summary: { total_count: 20 } },
+        comments: { summary: { total_count: 3 } },
+      }] };
+    } else if (path === 'fb-1/insights') {
+      const metrics = parsed.searchParams.get('metric').split(',');
+      const values = { post_total_media_view_unique: 800, post_media_view: 1100 };
+      body = { data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) };
+    } else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncFacebookPageAsset('page-1', 'token', fetchFn, new Date('2026-12-28T18:00:00Z'));
+  assert.equal(result.posts[0].postInsights.reach, 800);
+  assert.equal(result.posts[0].postInsights.views, 1100);
+  assert.equal(result.posts[0].postInsights.saved, null);
+});
