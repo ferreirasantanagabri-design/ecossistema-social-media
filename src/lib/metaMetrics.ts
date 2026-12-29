@@ -196,7 +196,7 @@ export function friendlyMetaError(err: unknown): string {
     // Mensagem da Meta vem com URLs de documentação — nunca despejar
     // na tela; o resumo em português é o que o gestor precisa.
     const clean = err.message.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
-    if (err.code === 190) return 'A autorização da Meta expirou ou foi revogada. Reconecte a conta em Clientes → Cadastro → Contas conectadas.';
+    if (err.code === 190) return 'A autorização da Meta expirou ou foi revogada. Reconecte a conta em Clientes → Contas conectadas.';
     if (/pages_read_user_content/.test(err.message)) {
       return 'A Meta não liberou a leitura dos posts recentes da Página com as permissões atuais (falta pages_read_user_content). Isso é da Página do Facebook, não dos insights do Instagram.';
     }
@@ -1291,7 +1291,7 @@ async function attachPostInsights(
   if (withCore < posts.length) {
     const permission = lastCoreError !== null && isPermissionError(lastCoreError);
     const hint = permission
-      ? ' Reconecte esta conta em Clientes → Cadastro → Contas conectadas pra renovar as permissões.'
+      ? ' Reconecte esta conta em Clientes → Contas conectadas pra renovar as permissões.'
       : '';
     const sampleRef = samplePost as SyncedPost | null;
     const sample = sampleRef
@@ -1356,7 +1356,7 @@ async function attachPostInsights(
   if (withCore === posts.length && withViews < posts.length) {
     const permission = lastViewsError !== null && isPermissionError(lastViewsError);
     const hint = permission
-      ? ' Reconecte esta conta em Clientes → Cadastro → Contas conectadas pra renovar as permissões.'
+      ? ' Reconecte esta conta em Clientes → Contas conectadas pra renovar as permissões.'
       : '';
     const sampleRef = viewsSamplePost as SyncedPost | null;
     const sample = sampleRef

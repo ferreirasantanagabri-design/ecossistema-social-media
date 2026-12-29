@@ -27,8 +27,8 @@ function page(script: string, message: string): Response {
 
 function backToManager(error?: string): Response {
   const target = error
-    ? `/gestor?view=clientes&meta_error=${encodeURIComponent(error)}`
-    : '/gestor?view=clientes&meta_connected=1';
+    ? `/gestor?view=contas&meta_error=${encodeURIComponent(error)}`
+    : '/gestor?view=contas&meta_connected=1';
   // O erro também fica em sessionStorage antes do redirect: se o
   // parâmetro da URL se perder numa remontagem, o banner persistente
   // da tela ainda mostra o motivo (leitura única, sem duplicar).
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
     }), env.encryptionKey);
     return page(
       `try{sessionStorage.setItem('ecossistema-meta-pending',${JSON.stringify(blob)});}catch(e){}`
-      + `location.replace('/gestor?view=clientes&meta_connected=1');`,
+      + `location.replace('/gestor?view=contas&meta_connected=1');`,
       'Autorização recebida. Voltando pro Ecossistema…',
     );
   } catch (err) {

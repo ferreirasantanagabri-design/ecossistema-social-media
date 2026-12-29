@@ -454,7 +454,7 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           <h2 style={{ marginTop: 0 }}>Nenhuma conta sincronizada neste recorte</h2>
           <p className="hint" style={{ fontSize: 14 }}>
             {focusClientId === 'all'
-              ? 'Conecte a Meta dentro do cadastro de cada cliente pra ver seguidores, alcance, visualizações e engajamento em tempo real.'
+              ? 'Conecte a Meta em Clientes → Contas conectadas pra ver seguidores, alcance, visualizações e engajamento em tempo real.'
               : 'Este cliente ainda não tem ativo vinculado. Abra o cadastro dele e conecte/vincule o Instagram ou a Página.'}
           </p>
           {onOpenClients && (

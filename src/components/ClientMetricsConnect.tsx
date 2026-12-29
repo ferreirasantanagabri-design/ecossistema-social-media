@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Icon from '@/components/icons';
+import ClientLogo from '@/components/ClientLogo';
+import { SelectControl } from '@/components/controls';
+import { parseClientMeta } from '@/types/domain';
 import { networkIcon } from '@/lib/networks';
 import { summarizeUnavailable } from '@/components/MetricsDashboard';
 import {
@@ -19,6 +22,7 @@ import type { Client } from '@/types/domain';
  */
 export default function ClientMetricsConnect({
   client, clients, notify, fail, onChanged, onCreateTestClient,
+  overview = false, focusClientId = null, onEditClient,
 }: {
   client: Client | null;
   clients: Client[];
@@ -26,10 +30,16 @@ export default function ClientMetricsConnect({
   fail: (text: string) => void;
   onChanged: () => void;
   onCreateTestClient?: () => Promise<Client | null>;
+  /* Subseção dedicada Contas conectadas (Gabriel, 2026-12-29):
+     todas as contas agrupadas por cliente + sem vínculo vinculável. */
+  overview?: boolean;
+  focusClientId?: string | null;
+  onEditClient?: (client: Client) => void;
 }) {
   const [status, setStatus] = useState<MetricsStatusPayload | null>(null);
   const [busy, setBusy] = useState('');
   const [metaError, setMetaError] = useState('');
+  const [linkChoice, setLinkChoice] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     const payload = await fetchMetricsStatus();
@@ -42,7 +52,7 @@ export default function ClientMetricsConnect({
       const { error, saved } = await completePendingMetaConnection();
       if (error) setMetaError(error);
       if (saved > 0) {
-        notify(`Meta conectada: ${saved} ativo(s) autorizado(s). Vincule cada um ao cliente aqui no cadastro.`);
+        notify(`Meta conectada: ${saved} ativo(s) autorizado(s). Vincule cada um ao cliente aqui em Contas conectadas.`);
         onChanged();
       }
       await refresh();
@@ -120,7 +130,7 @@ export default function ClientMetricsConnect({
     } finally { setBusy(''); }
   }
 
-  function assetRow(conn: MetricsConnection, action: 'mine' | 'available') {
+  function assetRow(conn: MetricsConnection, action: 'mine' | 'available' | 'overview') {
     return (
       <div key={conn.id} className="cmc-asset">
         <div className="row" style={{ gap: 10, alignItems: 'center', minWidth: 0 }}>
@@ -148,7 +158,21 @@ export default function ClientMetricsConnect({
               Vincular a {client.name}
             </button>
           )}
-          {action === 'mine' && (
+          {action === 'available' && overview && (
+            <>
+              <SelectControl ariaLabel={`Cliente para vincular ${conn.asset_name}`}
+                value={linkChoice[conn.id] ?? ''}
+                onChange={(value) => setLinkChoice((prev) => ({ ...prev, [conn.id]: value }))}
+                options={[{ value: '', label: 'Vincular a…' },
+                  ...clients.map((c) => ({ value: c.id, label: c.name }))]} />
+              <button type="button" className="button small"
+                disabled={busy === conn.id || !linkChoice[conn.id]}
+                onClick={() => void linkTo(conn.id, linkChoice[conn.id])}>
+                Vincular
+              </button>
+            </>
+          )}
+          {(action === 'mine' || action === 'overview') && (
             <button type="button" className="button ghost small" disabled={busy === conn.id}
               onClick={() => void linkTo(conn.id, null)}>
               Desvincular
@@ -224,12 +248,55 @@ export default function ClientMetricsConnect({
         </>
       )}
 
-      {!client && (
+      {!client && overview && (
         <>
+          {clients
+            .map((c) => ({ client: c, assets: connections.filter((conn) => conn.client_id === c.id) }))
+            .filter((group) => group.assets.length > 0)
+            .sort((a, b) => Number(b.client.id === focusClientId) - Number(a.client.id === focusClientId)
+              || a.client.name.localeCompare(b.client.name))
+            .map(({ client: groupClient, assets }) => {
+              const meta = parseClientMeta(groupClient.notes);
+              return (
+                <div key={groupClient.id} className="cmc-group">
+                  <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span className={`avatar${meta.logoUrl ? ' has-logo' : ''}`}
+                      style={meta.logoUrl ? undefined : { background: groupClient.color }}>
+                      {meta.logoUrl
+                        ? <ClientLogo src={meta.logoUrl} bg={meta.logoBg} />
+                        : groupClient.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
+                    </span>
+                    <div className="grow" style={{ minWidth: 0 }}>
+                      <strong>{groupClient.name}</strong>
+                      <div className="hint" style={{ fontSize: 13 }}>
+                        {[groupClient.handle, `${assets.length} conta(s) conectada(s)`,
+                          groupClient.id === focusClientId ? 'cliente em foco' : '']
+                          .filter(Boolean).join(' · ')}
+                      </div>
+                    </div>
+                    {onEditClient && (
+                      <button type="button" className="button ghost small"
+                        onClick={() => onEditClient(groupClient)}>
+                        <Icon name="pencil" size={14} /> Editar cliente
+                      </button>
+                    )}
+                  </div>
+                  <div className="cmc-list" style={{ marginTop: 10 }}>
+                    {assets.map((c) => assetRow(c, 'overview'))}
+                  </div>
+                </div>
+              );
+            })}
+          {connections.length === 0 && (
+            <p className="hint" style={{ fontSize: 13 }}>
+              Nenhuma conta conectada ainda. Use Conectar Meta e libere os ativos
+              no menuzinho oficial — depois vincule cada um ao cliente certo aqui.
+            </p>
+          )}
           <h4 className="cmc-title">Ativos sem vínculo</h4>
           {unlinked.length
             ? <div className="cmc-list">{unlinked.map((c) => assetRow(c, 'available'))}</div>
-            : <p className="hint" style={{ fontSize: 13 }}>Nenhum ativo aguardando vínculo. Contas conectadas aparecem dentro do cadastro de cada cliente.</p>}
+            : <p className="hint" style={{ fontSize: 13 }}>Nenhum ativo aguardando vínculo.</p>}
           {showTestButton && (
             <button type="button" className="button" style={{ marginTop: 12 }}
               disabled={busy === 'gabriel-teste'} onClick={() => void createTestAndLink()}>

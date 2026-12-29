@@ -1053,7 +1053,7 @@ export default function GestorPage() {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   /* Subseção interna de Contratos e Orçamentos. */
   const [docKind, setDocKind] = useState<DocKind>('contrato');
-  const [clientTab, setClientTab] = useState<'cadastro' | 'senhas' | 'crm' | 'onboarding'>('cadastro');
+  const [clientTab, setClientTab] = useState<'cadastro' | 'contas' | 'senhas' | 'crm' | 'onboarding'>('cadastro');
   const [postagensFilter, setPostagensFilter] = useState<'Todos' | 'Aprovado' | 'Agendado' | 'Publicado'>('Todos');
   const [postagensSearch, setPostagensSearch] = useState('');
   const [linksSearch, setLinksSearch] = useState('');
@@ -1568,7 +1568,7 @@ export default function GestorPage() {
   function openCrmStage(stage: string) { setCrmHighlight(stage); setClientTab('crm'); setView('crm'); }
   /* CRM/Onboarding moram dentro de Clientes: a subárea troca a view
      interna, mas o menu aceso continua sendo Clientes. */
-  function openClientArea(tab: 'cadastro' | 'senhas' | 'crm' | 'onboarding') {
+  function openClientArea(tab: 'cadastro' | 'contas' | 'senhas' | 'crm' | 'onboarding') {
     setClientTab(tab);
     setView(tab === 'crm' ? 'crm' : tab === 'onboarding' ? 'onboarding' : 'clientes');
   }
@@ -1715,6 +1715,7 @@ export default function GestorPage() {
        menu unificado; view=documentos&doc=orcamento também. */
     const rawView = params.get('view');
     if (rawView === 'senhas') setClientTab('senhas');
+    if (rawView === 'contas' || params.has('meta_connected') || params.has('meta_error')) setClientTab('contas');
     if (rawView === 'crm') setClientTab('crm');
     if (rawView === 'onboarding') setClientTab('onboarding');
     if (rawView === 'contratos') setDocKind('contrato');
@@ -1724,7 +1725,7 @@ export default function GestorPage() {
       ? 'configuracoes'
       : rawView === 'cofre' ? 'dashboard'
         : rawView === 'contratos' || rawView === 'orcamentos' ? 'documentos'
-          : rawView === 'senhas' ? 'clientes' : rawView;
+          : rawView === 'senhas' || rawView === 'contas' ? 'clientes' : rawView;
     const clientId = params.get('client');
     const postId = params.get('post');
     const nextView = validViews.includes(targetView as View)
@@ -3503,11 +3504,28 @@ export default function GestorPage() {
             <div style={{ marginBottom: 16 }}>
               <Segmented value={clientTab} onChange={openClientArea} ariaLabel="Área de clientes"
                 options={[['cadastro', 'users', 'Cadastro'],
+                  ['contas', 'chart', 'Contas conectadas'],
                   ['senhas', 'lock', 'Senhas e Acessos'],
                   ['crm', 'kanban', 'CRM'],
                   ['onboarding', 'clipboard', 'Onboarding']]} />
             </div>
-            {clientTab === 'senhas' ? (
+            {clientTab === 'contas' ? (
+              <article className="card">
+                <h2 style={{ marginTop: 0 }}>Contas conectadas</h2>
+                <p className="hint" style={{ fontSize: 13 }}>
+                  Contas das redes ligadas pra métricas e relatórios, agrupadas por
+                  cliente. Conecte, vincule, desvincule ou desconecte por aqui —
+                  o cadastro de cada cliente continua limpo.
+                </p>
+                <ClientMetricsConnect client={null} clients={clients} overview
+                  focusClientId={focusId}
+                  onEditClient={(c) => setClientModal({ client: c })}
+                  notify={(text) => { setMessage(text); setError(''); }}
+                  fail={(text) => setError(text)}
+                  onChanged={() => { void load(); }}
+                  onCreateTestClient={createGabrielTeste} />
+              </article>
+            ) : clientTab === 'senhas' ? (
               <CredentialsSection clients={clients} focusClient={focusClient}
                 credentials={scopedCredentials} templates={messageTemplates} busy={busy}
                 notify={(text) => { setMessage(text); setError(''); }}
@@ -3534,18 +3552,6 @@ export default function GestorPage() {
                     'Acesso excluído.');
                 }} />
             ) : (<>
-            <article className="card" style={{ marginBottom: 16 }}>
-              <h2 style={{ marginTop: 0 }}>Contas conectadas (Meta)</h2>
-              <p className="hint" style={{ fontSize: 13 }}>
-                A conexão mora no cadastro de cada cliente: abra Editar num cliente
-                pra conectar/vincular as contas dele. Aqui ficam os ativos ainda sem vínculo.
-              </p>
-              <ClientMetricsConnect client={null} clients={clients}
-                notify={(text) => { setMessage(text); setError(''); }}
-                fail={(text) => setError(text)}
-                onChanged={() => { void load(); }}
-                onCreateTestClient={createGabrielTeste} />
-            </article>
             <div className="registry-stats">
               <button type="button" className="registry-stat" onClick={() => setClientStageFilter('Todas')}>
                 <strong><AnimatedNumber value={clients.length} /></strong><span>no cadastro</span>
@@ -3668,6 +3674,7 @@ export default function GestorPage() {
             <div style={{ marginBottom: 16 }}>
               <Segmented value={clientTab} onChange={openClientArea} ariaLabel="Área de clientes"
                 options={[['cadastro', 'users', 'Cadastro'],
+                  ['contas', 'chart', 'Contas conectadas'],
                   ['senhas', 'lock', 'Senhas e Acessos'],
                   ['crm', 'kanban', 'CRM'],
                   ['onboarding', 'clipboard', 'Onboarding']]} />
@@ -3781,6 +3788,7 @@ export default function GestorPage() {
             <div style={{ marginBottom: 16 }}>
               <Segmented value={clientTab} onChange={openClientArea} ariaLabel="Área de clientes"
                 options={[['cadastro', 'users', 'Cadastro'],
+                  ['contas', 'chart', 'Contas conectadas'],
                   ['senhas', 'lock', 'Senhas e Acessos'],
                   ['crm', 'kanban', 'CRM'],
                   ['onboarding', 'clipboard', 'Onboarding']]} />
@@ -5887,12 +5895,18 @@ export default function GestorPage() {
               </div>
               <div className="form-section">
                 <h3><Icon name="chart" size={18} /> Contas conectadas (Meta)</h3>
-                {client ? (
+                {client ? (<>
+                  <p className="hint" style={{ fontSize: 13, marginTop: 0 }}>
+                    Resumo deste cliente — a gestão completa fica em{' '}
+                    <button type="button" className="link-action violet"
+                      onClick={() => { setClientModal(null); openClientArea('contas'); }}>
+                      Clientes → Contas conectadas</button>.
+                  </p>
                   <ClientMetricsConnect client={client} clients={clients}
                     notify={(text) => { setMessage(text); setError(''); }}
                     fail={(text) => setError(text)}
                     onChanged={() => { void load(); }} />
-                ) : (
+                </>) : (
                   <p className="hint" style={{ fontSize: 13 }}>
                     Salve o cliente primeiro; depois, editando o cadastro dele,
                     você conecta e vincula Instagram/Página aqui dentro.
