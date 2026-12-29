@@ -179,5 +179,5 @@ export async function POST(request: Request) {
     }
   }
 
-  return metricsJson({ ok: results.some((r) => r.ok), results });
+  return metricsJson({ ok: results.some((r) => r.ok), results, syncedAt: new Date().toISOString() });
 }

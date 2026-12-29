@@ -458,6 +458,36 @@ export function computeDashboard(input: {
     .map((c) => c.last_sync_at).filter((v): v is string => Boolean(v))
     .sort().reverse()[0] ?? null;
 
+  // Diagnóstico nunca some: além dos snapshots do recorte, entra o
+  // unavailable do snapshot mais recente de cada conta (mesmo fora do
+  // período) e, se há post em destaque sem alcance/visualizações sem
+  // motivo gravado (sync anterior à feature), um item concreto por
+  // conta — o card "O que a Meta não entregou" sempre aparece nesse caso.
+  const latestUnavailable = scoped.flatMap((conn) => {
+    const ownSnaps = own.filter((snap) => snap.connection_id === conn.id)
+      .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
+    return ownSnaps[0]?.unavailable ?? [];
+  });
+  const unavailableAll = [...new Set([
+    ...current.flatMap((snap) => snap.unavailable ?? []),
+    ...latestUnavailable,
+  ])];
+  for (const post of ranking) {
+    if (post.reach !== null || post.views !== null) continue;
+    const conn = scoped.find((c) => c.id === post.connection_id);
+    if (!conn) continue;
+    const hasReason = unavailableAll.some((item) =>
+      item.startsWith('Insights por publicação') && item.includes(`(${conn.asset_name})`));
+    if (!hasReason) {
+      unavailableAll.push(
+        `Insights por publicação (${conn.asset_name}): a última sincronização `
+        + 'gravada não trouxe alcance/visualizações nem motivo (sync anterior '
+        + 'a esta leitura). Clique em Sincronizar agora; se persistir, '
+        + 'Reconecte esta conta.',
+      );
+    }
+  }
+
   return {
     scoped,
     range,
@@ -470,7 +500,7 @@ export function computeDashboard(input: {
     daily,
     byAccount,
     ranking,
-    unavailable: [...new Set(current.flatMap((s) => s.unavailable ?? []))],
+    unavailable: unavailableAll,
     stories,
     lastSync,
     summaries: {

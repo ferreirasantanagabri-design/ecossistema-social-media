@@ -4775,3 +4775,5 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .mp-cal-week span{font-size:8.5px}
   .cmc-asset{align-items:stretch}
 }
+
+.mp-sync-state{font-size:12.5px}

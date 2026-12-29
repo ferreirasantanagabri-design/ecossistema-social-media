@@ -343,13 +343,15 @@ const VIEWS_COLOR = '#f59e0b';
 const FOLLOWERS_COLOR = '#0d9488';
 const ENGAGEMENT_COLOR = '#db2777';
 
-export default function MetricsDashboard({ data, clients, focusClientId, network, periodLabel, onReconnectClient }: {
+export default function MetricsDashboard({ data, clients, focusClientId, network, periodLabel, onReconnectClient, onSyncNow, syncing }: {
   data: DashboardData;
   clients: Client[];
   focusClientId: string;
   network: string;
   periodLabel: string;
   onReconnectClient?: (clientId: string) => void;
+  onSyncNow?: () => void;
+  syncing?: boolean;
 }) {
   const focusClient = clients.find((c) => c.id === focusClientId);
   const networkLabel = network === 'instagram' ? 'Instagram'
@@ -743,12 +745,18 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
           )}
         </article>
 
-        {unavailable.length > 0 && (
+        {(unavailable.length > 0 || data.ranking.some((post) => post.reach === null && post.views === null)) && (
           <article className="card md-unavailable">
             <h2>O que a Meta não entregou</h2>
             <p className="hint" style={{ fontSize: 13 }}>
               Sem inventar número: o que faltar aqui aparece como “—” nos cards.
             </p>
+            {onSyncNow && (
+              <button type="button" className="button small" style={{ marginTop: 8 }}
+                onClick={onSyncNow}>
+                {syncing ? 'Sincronizando…' : 'Sincronizar agora'}
+              </button>
+            )}
             <ul>
               {unavailable.map((item) => {
                 const raw = data.unavailable.find((r) => summarizeUnavailable(r) === item) ?? item;

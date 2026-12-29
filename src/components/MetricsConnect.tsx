@@ -109,6 +109,9 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
   const [pickerStyle, setPickerStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
   const [pickerTheme, setPickerTheme] = useState<string | undefined>(undefined);
   const autoSyncDone = useRef(false);
+  const syncingRef = useRef(false);
+  const queuedManualRef = useRef(false);
+  const [syncState, setSyncState] = useState('');
   const sinceRef = useRef('');
 
   const range: PeriodRange = period === 'custom' && customRange
@@ -123,21 +126,55 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
     return payload;
   }, []);
 
+  // Botão manual SEMPRE força sync completo (sem throttle de 10 min,
+  // que é só do automático ao abrir). Se um sync automático estiver
+  // rodando, o clique manual entra na fila e roda logo depois.
   const sync = useCallback(async (silent = false) => {
+    if (syncingRef.current) {
+      if (!silent) queuedManualRef.current = true;
+      return;
+    }
+    syncingRef.current = true;
     setBusy('sync');
+    if (!silent) setSyncState('Sincronizando com a Meta…');
     try {
-      const { body } = await metricsCallApi('/api/metrics/meta/sync', { method: 'POST', body: '{}' });
+      const { body } = await metricsCallApi('/api/metrics/meta/sync', {
+        method: 'POST', body: JSON.stringify({ force: !silent }),
+      });
       const results = (body.results ?? []) as Array<{ ok: boolean; assetName: string; message?: string }>;
       await refresh(range);
       onSynced();
+      const okCount = results.filter((r) => r.ok).length;
+      const failed = results.filter((r) => !r.ok);
       if (!silent) {
-        const okCount = results.filter((r) => r.ok).length;
-        if (okCount > 0) notify(`Sincronizado com a Meta: ${okCount} conta(s) atualizada(s).`);
-        const failed = results.filter((r) => !r.ok);
-        if (failed.length) fail(failed.map((r) => `${r.assetName}: ${r.message ?? 'falhou'}`).join(' · '));
-        if (!results.length && typeof body.message === 'string') fail(body.message);
+        const time = new Date().toLocaleTimeString('pt-BR');
+        if (okCount > 0 && !failed.length) {
+          setSyncState(`Sincronização concluída às ${time} · ${okCount} conta(s)`);
+          notify(`Sincronizado com a Meta: ${okCount} conta(s) atualizada(s).`);
+        } else if (okCount > 0) {
+          setSyncState(`Sincronização concluída às ${time} com ${failed.length} falha(s) — motivo no dashboard.`);
+          fail(failed.map((r) => `${r.assetName}: ${r.message ?? 'falhou'}`).join(' · '));
+        } else {
+          const message = failed.map((r) => `${r.assetName}: ${r.message ?? 'falhou'}`).join(' · ')
+            || (typeof body.message === 'string' ? body.message : 'A sincronização não retornou contas.');
+          setSyncState(`Erro na sincronização às ${time}: ${message}`);
+          fail(message);
+        }
       }
-    } finally { setBusy(''); }
+    } catch {
+      if (!silent) {
+        const message = 'Não consegui falar com o servidor de métricas.';
+        setSyncState(`Erro na sincronização: ${message}`);
+        fail(message);
+      }
+    } finally {
+      syncingRef.current = false;
+      setBusy('');
+      if (queuedManualRef.current) {
+        queuedManualRef.current = false;
+        void sync(false);
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh, onSynced, period, customRange]);
 
@@ -319,10 +356,13 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           </button>
         </div>
         <button type="button" className="button ghost mp-sync"
-          disabled={busy === 'sync' || !status?.connections.length}
+          disabled={!status?.connections.length}
           onClick={() => void sync()}>
           <Icon name="refresh" size={16} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}
         </button>
+        <span className="hint mp-sync-state" role="status">
+          {syncState || 'métricas v2026-12-29.1'}
+        </span>
         <button type="button" className="button mp-pdf"
           disabled={!dashboard.scoped.length}
           onClick={downloadPdf}>
@@ -400,6 +440,8 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           network={network}
           periodLabel={period === 'custom' ? periodLabel(range) : `${range.end >= range.start ? PERIODS.find((p) => p.value === period)?.label : ''}`}
           onReconnectClient={onReconnectClient}
+          onSyncNow={() => void sync()}
+          syncing={busy === 'sync'}
         />
       )}
     </div>

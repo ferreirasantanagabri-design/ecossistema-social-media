@@ -36,6 +36,7 @@ export async function metricsCallApi(
   const token = data.session?.access_token;
   const res = await fetch(path, {
     ...init,
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -47,7 +48,7 @@ export async function metricsCallApi(
 }
 
 export async function fetchMetricsStatus(since?: string): Promise<MetricsStatusPayload | null> {
-  const query = since ? `?since=${encodeURIComponent(since)}` : '';
+  const query = `?${since ? `since=${encodeURIComponent(since)}&` : ''}_=${Date.now()}`;
   const { body } = await metricsCallApi(`/api/metrics/meta/status${query}`);
   return body.ok ? body as unknown as MetricsStatusPayload : null;
 }

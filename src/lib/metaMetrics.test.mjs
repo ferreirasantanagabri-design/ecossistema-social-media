@@ -985,3 +985,26 @@ test('sem alcance, unavailable traz diagnóstico concreto sem token', async () =
   assert.ok(item.includes('Reconecte esta conta'));
   assert.ok(!item.includes('token-secreto'));
 });
+
+test('dashboard: post sem alcance sem motivo gravado gera diagnóstico concreto', () => {
+  const d = computeDashboard({
+    connections: dashConns, snapshots: dashSnaps, posts: dashPosts,
+    focusClientId: 'cli-1', network: 'instagram', days: 7, now: dashNow,
+  });
+  const item = d.unavailable.find((u) => u.startsWith('Insights por publicação (West Garden)'));
+  assert.ok(item, JSON.stringify(d.unavailable));
+  assert.match(item, /Sincronizar agora/);
+  assert.match(item, /Reconecte esta conta/);
+});
+
+test('dashboard: unavailable do snapshot mais recente fora do recorte não some', () => {
+  const snaps = [...dashSnaps, snap('ig-1', '2026-12-29', {
+    unavailable: ['Insights por publicação (West Garden): 0 de 2 posts — detalhe: HTTP 400 código 10'],
+  })];
+  const d = computeDashboard({
+    connections: dashConns, snapshots: snaps, posts: dashPosts,
+    focusClientId: 'cli-1', network: 'instagram', days: 7,
+    range: { start: '2026-12-22', end: '2026-12-28' }, now: dashNow,
+  });
+  assert.ok(d.unavailable.some((u) => u.includes('HTTP 400')), JSON.stringify(d.unavailable));
+});
