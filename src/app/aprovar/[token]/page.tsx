@@ -195,7 +195,11 @@ const REPORT_GLOSSARY: Array<[string, string]> = [
   ['Taxa de engajamento', 'De cada 100 pessoas alcançadas, quantas interagiram. Quanto maior, mais o conteúdo mexeu com quem viu.'],
   ['Salvamentos', 'Quantas pessoas guardaram a publicação pra ver depois — sinal forte de conteúdo útil.'],
   ['Compartilhamentos', 'Quantas pessoas enviaram a publicação pra alguém ou repostaram — o conteúdo viajando sozinho.'],
-  ['Seguidores', 'Total de pessoas que seguem o perfil, e quantas entraram ou saíram no período.'],
+['Seguidores', 'Total de pessoas que seguem o perfil, e quantas entraram ou saíram no período.'],
+  ['Visitas ao perfil', 'Quantas vezes as pessoas entraram no perfil — geralmente depois de ver uma publicação.'],
+  ['Novos seguidores', 'Quantas pessoas começaram a seguir o perfil no período.'],
+  ['Toques no link da bio', 'Quantas vezes clicaram no link que fica na bio, vindo das publicações — é a ponte pro WhatsApp, site ou cardápio.'],
+  ['Toques nos links do perfil', 'Toques nos botões do perfil (ligar, e-mail, endereço, mensagem).'],
   ['Média do período', 'A linha tracejada do gráfico: o alcance típico de um dia nesses 7 dias. Dia acima dela foi melhor que o normal.'],
 ];
 
@@ -208,6 +212,12 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
     ['Seguidores', fmt(data.followers), fmtDelta(data.followersDelta)],
     ['Publicações', fmt(data.postsCount), 'no período'],
     ['Taxa de engajamento', fmtRate(data.engagementRate), 'interações ÷ alcance'],
+    ['Visitas ao perfil', fmt(data.profileVisits), 'no período'],
+    ['Novos seguidores', fmt(data.newFollowers), 'entraram no período'],
+    ['Toques no link da bio', fmt(data.bioLinkClicks),
+      data.profileLinksTaps !== null
+        ? `+ ${fmt(data.profileLinksTaps)} nos links do perfil`
+        : 'vindos das publicações'],
   ];
   return (
     <section className="card reveal portal-report-net" aria-label={`Relatório ${data.label}`}>
@@ -264,6 +274,9 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                     <span>Salvamentos <b>{fmt(post.saved)}</b></span>
                     <span>Interações <b>{fmt(post.interactions)}</b></span>
                     <span>Taxa de engajamento <b>{fmtRate(post.engagementRate)}</b></span>
+                    <span>Visitas ao perfil <b>{fmt(post.profileVisits)}</b></span>
+                    <span>Novos seguidores <b>{fmt(post.follows)}</b></span>
+                    <span>Toques no link da bio <b>{fmt(post.bioLinkClicks)}</b></span>
                 </div>
                 {post.permalink ? (
                   <a className="button ghost small" href={post.permalink}
@@ -298,6 +311,8 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                     <span>Avançou <b>{fmt(story.tapsForward)}</b></span>
                     <span>Voltou <b>{fmt(story.tapsBack)}</b></span>
                     <span>Saídas <b>{fmt(story.exits)}</b></span>
+                    <span>Visitas ao perfil <b>{fmt(story.profileVisits)}</b></span>
+                    <span>Novos seguidores <b>{fmt(story.follows)}</b></span>
                   </div>
                 </div>
               </article>

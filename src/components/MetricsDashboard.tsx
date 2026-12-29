@@ -314,6 +314,22 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
       label: 'Taxa de engajamento', icon: 'zap', kpi: data.engagementRate,
       format: pct, hint: 'engajamento ÷ alcance',
     },
+    {
+      label: 'Visitas ao perfil', icon: 'eye', kpi: data.profileVisits, format: num,
+      hint: data.profileVisitsSource === 'publicações'
+        ? 'vindas das publicações do período' : 'visitas ao perfil no período',
+    },
+    {
+      label: 'Novos seguidores', icon: 'users', kpi: data.newFollowers, format: num,
+      hint: data.newFollowersSource === 'publicações'
+        ? 'vindos das publicações do período' : 'entraram no período',
+    },
+    {
+      label: 'Toques no link da bio', icon: 'link', kpi: data.bioLinkClicks, format: num,
+      hint: data.profileLinksTaps.value !== null
+        ? `+ ${num(data.profileLinksTaps.value)} toques nos links do perfil`
+        : 'vindos das publicações do período',
+    },
   ];
   const unavailable = [...new Set(data.unavailable.map(summarizeUnavailable))];
   const connById = new Map(data.scoped.map((c) => [c.id, c]));
@@ -539,6 +555,14 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                           <span>{pct(account.engagementRate)} do alcance</span>
                         )}
                       </div>
+                      <div><small>Visitas ao perfil</small>
+                        <strong>{account.profileVisits === null ? '—' : num(account.profileVisits)}</strong></div>
+                      <div><small>Novos seguidores</small>
+                        <strong>{account.newFollowers === null ? '—' : num(account.newFollowers)}</strong></div>
+                      <div><small>Toques no link da bio</small>
+                        <strong>{account.bioLinkClicks === null ? '—' : num(account.bioLinkClicks)}</strong></div>
+                      <div><small>Toques nos links do perfil</small>
+                        <strong>{account.profileLinksTaps === null ? '—' : num(account.profileLinksTaps)}</strong></div>
                     </div>
                     <Sparkline values={account.spark}
                       color={conn.asset_type === 'instagram' ? ENGAGEMENT_COLOR : '#2563eb'} />
@@ -664,6 +688,9 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                           ['Alcance', post.reach], ['Visualizações', post.views],
                           ['Curtidas', post.likes], ['Comentários', post.comments],
                           ['Compartilhamentos', post.shares], ['Salvamentos', post.saved],
+                          ['Visitas ao perfil', post.profileVisits],
+                          ['Novos seguidores', post.follows],
+                          ['Toques no link da bio', post.bioLinkClicks],
                         ] as Array<[string, number | null]>).map(([label, value]) => (
                           <div key={label} className="md-post-stat">
                             <small>{label}</small>

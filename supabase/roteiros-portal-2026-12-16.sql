@@ -128,6 +128,29 @@ end;
 $$;
 revoke all on function public.ecossistema_meta_portal_logo_url(text) from public, anon, authenticated;
 
+-- Extras diários da conta (visitas ao perfil, novos seguidores, toques
+-- nos links do perfil) guardados pelo sync com marcador no unavailable
+-- do snapshot, sem coluna nova. Ausente/corrompido vira nulls.
+create or replace function public.ecossistema_meta_daily_extra(p_unavailable jsonb, p_key text)
+returns bigint
+language plpgsql
+immutable
+set search_path = public
+as $$
+declare v_item text;
+begin
+  select item into v_item
+  from jsonb_array_elements_text(coalesce(p_unavailable, '[]'::jsonb)) as item
+  where item like '__DAILY_EXTRA__{%'
+  limit 1;
+  if v_item is null then return null; end if;
+  return (substring(v_item from 16)::jsonb ->> p_key)::bigint;
+exception when others then
+  return null;
+end;
+$$;
+revoke all on function public.ecossistema_meta_daily_extra(jsonb, text) from public, anon, authenticated;
+
 create or replace function public.get_approval_bundle(p_token text)
 returns jsonb
 language plpgsql
@@ -171,7 +194,10 @@ begin
             select jsonb_agg(jsonb_build_object(
               'date', ms.snapshot_date, 'followers', ms.followers,
               'postsCount', ms.posts_count, 'reach', ms.reach,
-              'views', ms.views, 'engagement', ms.engagement)
+              'views', ms.views, 'engagement', ms.engagement,
+              'profileVisits', public.ecossistema_meta_daily_extra(ms.unavailable, 'profileVisits'),
+              'newFollowers', public.ecossistema_meta_daily_extra(ms.unavailable, 'newFollowers'),
+              'profileLinksTaps', public.ecossistema_meta_daily_extra(ms.unavailable, 'profileLinksTaps'))
               order by ms.snapshot_date)
             from public.metrics_snapshots ms
             where ms.connection_id = mc.id

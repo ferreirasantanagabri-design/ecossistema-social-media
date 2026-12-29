@@ -488,7 +488,10 @@ interface InsightsResponse {
   data?: Array<{
     name: string;
     values?: Array<{ value?: number | Record<string, number>; end_time?: string }>;
-    total_value?: { value?: number };
+    total_value?: {
+      value?: number;
+      breakdowns?: Array<{ results?: Array<{ dimension_values?: string[]; value?: number }> }>;
+    };
   }>;
 }
 
@@ -498,6 +501,10 @@ export const META_METRIC_LABELS: Record<string, string> = {
   views: 'Visualizações',
   total_interactions: 'Interações',
   profile_links_taps: 'Toques nos links do perfil',
+  profile_views: 'Visitas ao perfil (conta)',
+  profile_visits: 'Visitas ao perfil por publicação',
+  follows: 'Novos seguidores por publicação',
+  profile_activity: 'Toques no link da bio por publicação',
   follower_count: 'Histórico de seguidores',
   page_fans: 'Seguidores',
   page_total_media_view_unique: 'Alcance',
@@ -567,10 +574,44 @@ export interface AssetSyncResult {
   following: number | null;
   postsCount: number | null;
   /** date -> métricas do dia (só o que a API entregou). */
-  daily: Record<string, { reach?: number; views?: number; engagement?: number; followers?: number }>;
+  daily: Record<string, {
+    reach?: number; views?: number; engagement?: number; followers?: number;
+    profileVisits?: number; newFollowers?: number; profileLinksTaps?: number;
+  }>;
   posts: SyncedPost[];
   /** Métricas que a API não entregou, com o motivo honesto. */
   unavailable: string[];
+}
+
+/** Extras diários da conta guardados sem SQL novo: marcador no jsonb
+ * unavailable do snapshot; tela decodifica/filtra, SQL do portal expõe. */
+export interface DailyExtra {
+  profileVisits?: number; newFollowers?: number; profileLinksTaps?: number;
+}
+export const DAILY_EXTRA_MARKER = '__DAILY_EXTRA__';
+export function encodeDailyExtra(unavailable: string[], extra: DailyExtra): string[] {
+  const clean = unavailable.filter((i) => !i.startsWith(DAILY_EXTRA_MARKER));
+  const has = [extra.profileVisits, extra.newFollowers, extra.profileLinksTaps]
+    .some((v) => typeof v === 'number');
+  return has ? [...clean, DAILY_EXTRA_MARKER + JSON.stringify(extra)] : clean;
+}
+export function decodeDailyExtra(unavailable: string[] | null | undefined): {
+  extra: DailyExtra; clean: string[];
+} {
+  const list = unavailable ?? [];
+  const item = list.find((i) => i.startsWith(DAILY_EXTRA_MARKER));
+  let extra: DailyExtra = {};
+  if (item) {
+    try {
+      const parsed = JSON.parse(item.slice(DAILY_EXTRA_MARKER.length)) as DailyExtra;
+      extra = {
+        profileVisits: typeof parsed.profileVisits === 'number' ? parsed.profileVisits : undefined,
+        newFollowers: typeof parsed.newFollowers === 'number' ? parsed.newFollowers : undefined,
+        profileLinksTaps: typeof parsed.profileLinksTaps === 'number' ? parsed.profileLinksTaps : undefined,
+      };
+    } catch { extra = {}; }
+  }
+  return { extra, clean: list.filter((i) => !i.startsWith(DAILY_EXTRA_MARKER)) };
 }
 
 export interface StoryInsights {
@@ -580,6 +621,8 @@ export interface StoryInsights {
   tapsForward: number | null;
   tapsBack: number | null;
   exits: number | null;
+  profileVisits: number | null;
+  follows: number | null;
 }
 
 /**
@@ -599,6 +642,7 @@ export function decodeStoryInsights(caption: string | null): StoryInsights | nul
       reach: parsed.reach ?? null, views: parsed.views ?? null,
       replies: parsed.replies ?? null, tapsForward: parsed.tapsForward ?? null,
       tapsBack: parsed.tapsBack ?? null, exits: parsed.exits ?? null,
+      profileVisits: parsed.profileVisits ?? null, follows: parsed.follows ?? null,
     };
   } catch { return null; }
 }
@@ -611,6 +655,9 @@ export interface PostInsights {
   shares: number | null;
   saved: number | null;
   totalInteractions: number | null;
+  profileVisits: number | null;
+  follows: number | null;
+  bioLinkClicks: number | null;
 }
 
 /**
@@ -639,6 +686,9 @@ export function decodePostCaption(caption: string | null): {
         likes: parsed.likes ?? null, comments: parsed.comments ?? null,
         shares: parsed.shares ?? null, saved: parsed.saved ?? null,
         totalInteractions: parsed.totalInteractions ?? null,
+        profileVisits: parsed.profileVisits ?? null,
+        follows: parsed.follows ?? null,
+        bioLinkClicks: parsed.bioLinkClicks ?? null,
       },
     };
   } catch { return { caption, insights: null }; }
@@ -664,7 +714,8 @@ export interface SyncedPost {
 function mergeSeries(
   daily: AssetSyncResult['daily'],
   series: DailyPoint[] | undefined,
-  field: 'reach' | 'views' | 'engagement' | 'followers',
+  field: 'reach' | 'views' | 'engagement' | 'followers'
+    | 'profileVisits' | 'newFollowers' | 'profileLinksTaps',
 ) {
   for (const point of series ?? []) {
     daily[point.date] = { ...daily[point.date], [field]: point.value };
@@ -841,6 +892,22 @@ function readInsightValue(body: InsightsResponse, name: string): number | null {
   return typeof value === 'number' ? value : null;
 }
 
+/** Toques no link da bio: profile_activity breakdown=action_type. */
+export function readBioLinkClicks(body: InsightsResponse): number | null {
+  const metric = (body.data ?? []).find((m) => m.name === 'profile_activity');
+  for (const breakdown of metric?.total_value?.breakdowns ?? []) {
+    for (const result of breakdown.results ?? []) {
+      if (result.dimension_values?.includes('BIO_LINK_CLICKED')
+        && typeof result.value === 'number') return result.value;
+    }
+  }
+  const raw = metric?.values?.[0]?.value;
+  if (raw && typeof raw === 'object' && typeof raw.BIO_LINK_CLICKED === 'number') {
+    return raw.BIO_LINK_CLICKED;
+  }
+  return null;
+}
+
 /**
  * Diagnóstico concreto de uma tentativa de insights por publicação:
  * endpoint, métricas pedidas, qual token (só o rótulo, nunca o valor)
@@ -903,17 +970,19 @@ export async function fetchPostInsights(
   isolated: Array<[string, keyof PostInsights]> = [],
 ): Promise<{
   insights: PostInsights | null; error: unknown; coreError: unknown;
-  isolatedError: unknown; attempts: PostInsightsAttempt[];
+  isolatedError: unknown; profileError: unknown; attempts: PostInsightsAttempt[];
 }> {
   const insights: PostInsights = {
     reach: null, views: null, likes: null, comments: null,
     shares: null, saved: null, totalInteractions: null,
+    profileVisits: null, follows: null, bioLinkClicks: null,
   };
   const attempts: PostInsightsAttempt[] = [];
   const endpoint = `/${postId}/insights`;
   let lastError: unknown = null;
   let coreError: unknown = null;
   let isolatedError: unknown = null;
+  let profileError: unknown = null;
   const coreFields: Array<keyof PostInsights> = ['reach', 'views'];
   const coreMissing = () => wanted.some(
     ([, field]) => coreFields.includes(field) && insights[field] === null,
@@ -972,7 +1041,9 @@ export async function fetchPostInsights(
             { metric: 'total_views' },
             { metric: 'total_views', extra: { metric_type: 'total_value' } },
           ]
-        : [{ metric: name }];
+        : field === 'bioLinkClicks'
+          ? [{ metric: 'profile_activity', extra: { breakdown: 'action_type' } }]
+          : [{ metric: name }];
     for (const variant of variants) {
       if (insights[field] !== null) break;
       const paramsLabel = variant.extra
@@ -982,19 +1053,23 @@ export async function fetchPostInsights(
         const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
           metric: variant.metric, ...(variant.extra ?? {}), access_token: token,
         }, fetchFn);
-        insights[field] = readInsightValue(body, variant.metric);
+        insights[field] = field === 'bioLinkClicks'
+          ? readBioLinkClicks(body) : readInsightValue(body, variant.metric);
         attempts.push({
           endpoint, metrics: [variant.metric], params: paramsLabel, tokenLabel, ok: true,
           delivered: insights[field] !== null ? [`${variant.metric}=${insights[field]}`] : [],
           code: null, subcode: null, status: 200, message: null,
         });
-        if (insights[field] === null && isolatedError === null) {
-          isolatedError = new MetaApiError(
+        if (insights[field] === null) {
+          const empty = new MetaApiError(
             `A Meta respondeu sem entregar ${variant.metric} (data vazio).`, null, null, 200,
           );
+          if (field === 'views' && isolatedError === null) isolatedError = empty;
+          if (field !== 'views' && profileError === null) profileError = empty;
         }
       } catch (e) {
-        if (isolatedError === null) isolatedError = e;
+        if (field === 'views' && isolatedError === null) isolatedError = e;
+        if (field !== 'views' && profileError === null) profileError = e;
         attempts.push({
           ...attemptFromError(endpoint, [variant.metric], tokenLabel, e),
           params: paramsLabel,
@@ -1009,6 +1084,8 @@ export async function fetchPostInsights(
     error: any ? null : lastError,
     coreError: core ? null : (coreError ?? lastError),
     isolatedError: insights.views !== null ? null : isolatedError,
+    profileError: (insights.profileVisits !== null || insights.follows !== null
+      || insights.bioLinkClicks !== null) ? null : profileError,
     attempts,
   };
 }
@@ -1031,19 +1108,30 @@ export function instagramPostInsightMetrics(
     ['reach', 'reach'], ['likes', 'likes'], ['comments', 'comments'],
     ['shares', 'shares'], ['saved', 'saved'],
     ['total_interactions', 'totalInteractions'],
+    // Feed/carrossel: visitas ao perfil e novos seguidores da publicação
+    // existem na Graph (profile_visits/follows). Se a conta recusar o
+    // conjunto, o fallback métrica a métrica guarda o que vier.
+    ['profile_visits', 'profileVisits'], ['follows', 'follows'],
   ];
   const isVideo = mediaType === 'VIDEO' || mediaProductType === 'REELS';
-  return isVideo ? [['reach', 'reach'], ['views', 'views'], ...base.slice(1)] : base;
+  // Reels/vídeo: profile_visits/follows nem sempre valem — vão isolados.
+  return isVideo
+    ? [['reach', 'reach'], ['views', 'views'], ...base.slice(1, 6)]
+    : base;
 }
 
 /** Views isolada pra foto/carrossel: tenta sem derrubar o resto. */
 export function instagramPostInsightIsolatedMetrics(
   mediaType: string | null, mediaProductType?: string | null,
 ): Array<[string, keyof PostInsights]> {
-  void mediaType; void mediaProductType;
-  // Sempre: se o conjunto não entregar views (vídeo incluso), a
-  // sequência isolada de variantes tenta; se já veio, é pulada.
-  return [['views', 'views']];
+  const isVideo = mediaType === 'VIDEO' || mediaProductType === 'REELS';
+  // Views isolada sempre (sequência de variantes); toques no link da
+  // bio via profile_activity isolado; em vídeo/Reels, visitas ao
+  // perfil e novos seguidores também isolados. Já entregue = pulado.
+  return isVideo
+    ? [['views', 'views'], ['profile_visits', 'profileVisits'],
+       ['follows', 'follows'], ['profile_activity', 'bioLinkClicks']]
+    : [['views', 'views'], ['profile_activity', 'bioLinkClicks']];
 }
 
 function isPermissionError(err: unknown): boolean {
@@ -1082,6 +1170,9 @@ async function attachPostInsights(
       shares: insights.shares ?? prev?.shares ?? null,
       saved: insights.saved ?? prev?.saved ?? null,
       totalInteractions: insights.totalInteractions ?? prev?.totalInteractions ?? null,
+      profileVisits: insights.profileVisits ?? prev?.profileVisits ?? null,
+      follows: insights.follows ?? prev?.follows ?? null,
+      bioLinkClicks: insights.bioLinkClicks ?? prev?.bioLinkClicks ?? null,
     };
     post.postInsights = merged;
     if (merged.likes !== null) post.likes = merged.likes;
@@ -1097,6 +1188,7 @@ async function attachPostInsights(
   let viewsSampleAttempts: PostInsightsAttempt[] = [];
   let viewsSamplePost: SyncedPost | null = null;
   let lastViewsError: unknown = null;
+  let lastProfileError: unknown = null;
 
   const runBatch = async (
     targets: SyncedPost[], useToken: string, tokenLabel: string,
@@ -1122,7 +1214,8 @@ async function attachPostInsights(
           }
           return;
         }
-        const { insights, coreError, isolatedError, attempts } = result.value;
+        const { insights, coreError, isolatedError, profileError, attempts } = result.value;
+        if (profileError) lastProfileError = profileError;
         if (coreError) lastCoreError = coreError;
         if (insights) applyInsights(post, insights);
         if (post.postInsights?.views == null && isolatedError) {
@@ -1147,7 +1240,10 @@ async function attachPostInsights(
 
   await runBatch(posts, token, 'principal');
   const missing = posts.filter((post) =>
-    !hasCore(post) || post.postInsights?.views == null);
+    !hasCore(post) || post.postInsights?.views == null
+    || (isolatedFor && post.postInsights?.profileVisits == null
+      && post.postInsights?.follows == null
+      && post.postInsights?.bioLinkClicks == null));
   if (missing.length && altToken && altToken !== token) {
     await runBatch(missing, altToken, 'alternativo (conta irmã)');
   }
@@ -1172,6 +1268,22 @@ async function attachPostInsights(
   }
   // Alcance veio, visualizações não: motivo só das visualizações,
   // resumido, sem poluir nem confundir com o diagnóstico de alcance.
+  // Visitas/novos seguidores/link da bio: se nenhum post trouxe,
+  // motivo resumido único — sem poluir e sem inventar atribuição.
+  if (isolatedFor) {
+    const withProfile = posts.filter((post) =>
+      post.postInsights?.profileVisits != null
+      || post.postInsights?.follows != null
+      || post.postInsights?.bioLinkClicks != null).length;
+    if (withProfile === 0) {
+      const reason = lastProfileError ? ` ${friendlyMetaError(lastProfileError)}` : '';
+      unavailable.push(
+        'Visitas ao perfil, novos seguidores e toques no link da bio por '
+        + 'publicação: a Meta não entregou nesta conta — detalhe: 0 de '
+        + `${posts.length} posts com essas métricas na última sincronização.${reason}`,
+      );
+    }
+  }
   const withViews = posts.filter((post) => post.postInsights?.views != null).length;
   if (withCore === posts.length && withViews < posts.length) {
     const permission = lastViewsError !== null && isPermissionError(lastViewsError);
@@ -1206,22 +1318,30 @@ export async function syncInstagramAsset(
   const since = until - 30 * 24 * 3600;
   // Graph v25: reach é série diária; views e total_interactions só
   // existem com metric_type=total_value (um total por dia).
-  // profile_views/website_clicks foram aposentadas — o equivalente
-  // vigente é profile_links_taps, sem coluna própria no snapshot, então
-  // não é buscado pra não inventar onde guardar.
+  // Conta: profile_links_taps (toques nos links/botões do perfil) e
+  // profile_views (visitas ao perfil; aposentada em parte das contas —
+  // tenta isolada e a recusa vira unavailable resumido, nunca número
+  // inventado nem total de post disfarçado de conta). Novos seguidores
+  // do dia vêm da série follower_count já buscada.
   const series = await insightsTolerant(
     `${assetId}/insights`,
     ['reach', 'follower_count'],
     token, since, until, fetchFn, unavailable, 'time_series',
   );
-  const [viewsDaily, interactionsDaily] = await Promise.all([
-    insightsTotalValueDaily(`${assetId}/insights`, 'views', token, 30, fetchFn, unavailable, now),
-    insightsTotalValueDaily(`${assetId}/insights`, 'total_interactions', token, 30, fetchFn, unavailable, now),
-  ]);
+  const [viewsDaily, interactionsDaily, profileVisitsDaily, profileLinksDaily] =
+    await Promise.all([
+      insightsTotalValueDaily(`${assetId}/insights`, 'views', token, 30, fetchFn, unavailable, now),
+      insightsTotalValueDaily(`${assetId}/insights`, 'total_interactions', token, 30, fetchFn, unavailable, now),
+      insightsTotalValueDaily(`${assetId}/insights`, 'profile_views', token, 30, fetchFn, unavailable, now),
+      insightsTotalValueDaily(`${assetId}/insights`, 'profile_links_taps', token, 30, fetchFn, unavailable, now),
+    ]);
   const daily: AssetSyncResult['daily'] = {};
   mergeSeries(daily, series.reach, 'reach');
   mergeSeries(daily, viewsDaily, 'views');
   mergeSeries(daily, interactionsDaily, 'engagement');
+  mergeSeries(daily, profileVisitsDaily, 'profileVisits');
+  mergeSeries(daily, profileLinksDaily, 'profileLinksTaps');
+  mergeSeries(daily, series.follower_count, 'newFollowers');
   // Histórico de seguidores: follower_count traz os novos por dia;
   // o total de cada dia é reconstruído a partir do total atual.
   mergeSeries(
@@ -1289,10 +1409,12 @@ export async function syncInstagramAsset(
       const insights: StoryInsights = {
         reach: null, views: null, replies: null,
         tapsForward: null, tapsBack: null, exits: null,
+        profileVisits: null, follows: null,
       };
       const wanted: Array<[string, keyof StoryInsights]> = [
         ['reach', 'reach'], ['views', 'views'], ['replies', 'replies'],
         ['taps_forward', 'tapsForward'], ['taps_back', 'tapsBack'], ['exits', 'exits'],
+        ['profile_visits', 'profileVisits'], ['follows', 'follows'],
       ];
       // Uma chamada com todas; se a Meta recusar o conjunto, tenta uma
       // a uma e guarda só o que ela entregar.

@@ -692,7 +692,7 @@ test('sync Stories: insights ativos guardados sem SQL novo', async () => {
       }] };
     } else if (path === 'story-1/insights') {
       const metrics = parsed.searchParams.get('metric').split(',');
-      const values = { reach: 640, views: 812, replies: 9, taps_forward: 120, taps_back: 14, exits: 31 };
+      const values = { reach: 640, views: 812, replies: 9, taps_forward: 120, taps_back: 14, exits: 31, profile_visits: 25, follows: 3 };
       body = { data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) };
     } else throw new Error(`rota inesperada ${path}`);
     return { ok: true, status: 200, json: async () => body };
@@ -701,7 +701,7 @@ test('sync Stories: insights ativos guardados sem SQL novo', async () => {
   const story = result.posts.find((post) => post.mediaType === 'STORY');
   assert.ok(story);
   assert.deepEqual(story.storyInsights, {
-    reach: 640, views: 812, replies: 9, tapsForward: 120, tapsBack: 14, exits: 31,
+    reach: 640, views: 812, replies: 9, tapsForward: 120, tapsBack: 14, exits: 31, profileVisits: 25, follows: 3,
   });
   assert.deepEqual(decodeStoryInsights(story.caption), story.storyInsights);
   assert.equal(decodeStoryInsights('legenda normal'), null);
@@ -773,8 +773,13 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
       }] };
     } else if (path === 'post-1/insights') {
       const metrics = parsed.searchParams.get('metric').split(',');
-      const values = { reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, total_interactions: 74 };
-      body = { data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) };
+      const values = { reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, total_interactions: 74, profile_visits: 88, follows: 4 };
+      body = parsed.searchParams.get('metric') === 'profile_activity'
+        ? { data: [{ name: 'profile_activity', total_value: { breakdowns: [{ results: [
+            { dimension_values: ['BIO_LINK_CLICKED'], value: 12 },
+            { dimension_values: ['CALL'], value: 2 },
+          ] }] } }] }
+        : { data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) };
     } else if (path === 'ig-1/stories') body = { data: [] };
     else throw new Error(`rota inesperada ${path}`);
     return { ok: true, status: 200, json: async () => body };
@@ -784,7 +789,8 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   // Foto (IMAGE): "views" vai isolada, numa chamada própria depois do
   // conjunto principal — entregue, guarda e exibe (Big, 2026-12-29).
   assert.deepEqual(post.postInsights, {
-    reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, totalInteractions: 74,
+    reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17,
+    totalInteractions: 74, profileVisits: 88, follows: 4, bioLinkClicks: 12,
   });
   assert.equal(post.likes, 42);
   assert.equal(post.shares, 9);
@@ -808,6 +814,10 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   assert.equal(d.ranking[0].views, 2100);
   assert.equal(d.ranking[0].saved, 17);
   assert.equal(d.ranking[0].score, 74);
+  assert.equal(d.ranking[0].profileVisits, 88);
+  assert.equal(d.ranking[0].follows, 4);
+  assert.equal(d.ranking[0].bioLinkClicks, 12);
+  assert.equal(d.bioLinkClicks.value, 12);
   assert.ok(Math.abs(d.ranking[0].engagementRate - (74 / 1500) * 100) < 0.001);
   // Sem Story ativo: seção existe com count 0 (estado honesto na tela).
   assert.equal(d.stories.count, 0);
@@ -850,10 +860,11 @@ test('métricas por tipo de mídia: views isolada em foto/carrossel, no conjunto
   const names = (list) => list.map(([name]) => name);
   assert.ok(!names(instagramPostInsightMetrics('IMAGE', 'FEED')).includes('views'));
   assert.ok(!names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('views'));
-  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('IMAGE', 'FEED')), ['views']);
-  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('CAROUSEL_ALBUM', 'FEED')), ['views']);
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('IMAGE', 'FEED')), ['views', 'profile_activity']);
+  assert.ok(names(instagramPostInsightMetrics('IMAGE', 'FEED')).includes('profile_visits'));
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('CAROUSEL_ALBUM', 'FEED')), ['views', 'profile_activity']);
   assert.ok(names(instagramPostInsightMetrics('VIDEO', 'REELS')).includes('views'));
-  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('VIDEO', 'REELS')), ['views']);
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('VIDEO', 'REELS')), ['views', 'profile_visits', 'follows', 'profile_activity']);
   assert.ok(names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('reach'));
 });
 
@@ -1148,4 +1159,101 @@ test('timeout/erro de leitura do sync aparece concreto, nunca "não retornou con
   assert.match(readFail.message, /PGRST205/);
   const ok = interpretSyncResponse(conn, 200, { results: [{ ok: true }] });
   assert.equal(ok.ok, true);
+});
+
+
+/* ---- Visitas ao perfil, novos seguidores, link da bio (Gabriel, 29/12) ---- */
+import { decodeDailyExtra, encodeDailyExtra, readBioLinkClicks } from './metaMetrics.ts';
+
+test('bio: profile_activity breakdown BIO_LINK_CLICKED; sem breakdown, null', () => {
+  assert.equal(readBioLinkClicks({ data: [{ name: 'profile_activity',
+    total_value: { breakdowns: [{ results: [
+      { dimension_values: ['EMAIL'], value: 3 },
+      { dimension_values: ['BIO_LINK_CLICKED'], value: 9 },
+    ] }] } }] }), 9);
+  assert.equal(readBioLinkClicks({ data: [] }), null);
+});
+
+test('extras da conta no marcador do snapshot, sem poluir unavailable', () => {
+  const stored = encodeDailyExtra(['views: recusa'], { profileVisits: 40, newFollowers: 6 });
+  const { extra, clean } = decodeDailyExtra(stored);
+  assert.deepEqual(extra, { profileVisits: 40, newFollowers: 6, profileLinksTaps: undefined });
+  assert.deepEqual(clean, ['views: recusa']);
+  assert.deepEqual(encodeDailyExtra(['x'], {}), ['x']);
+});
+
+test('dashboard: KPIs de perfil da conta; sem conta, soma das publicações rotulada', () => {
+  const caption = encodePostCaption('post', {
+    reach: 100, views: 200, likes: 5, comments: 1, shares: 0, saved: 2,
+    totalInteractions: 8, profileVisits: 30, follows: 3, bioLinkClicks: 7,
+  });
+  const posts = [{ id: 'p1', connection_id: 'ig-1', caption, permalink: null,
+    media_type: 'IMAGE', thumbnail_url: null, published_at: '2026-12-27T14:00:00Z',
+    likes: 5, comments: 1, shares: 0 }];
+  const withAccount = computeDashboard({
+    connections: [dashConns[0]], posts,
+    snapshots: [snap('ig-1', '2026-12-28', { followers: 2164,
+      unavailable: encodeDailyExtra([], { profileVisits: 55, newFollowers: 9, profileLinksTaps: 4 }) })],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  assert.equal(withAccount.profileVisits.value, 55);
+  assert.equal(withAccount.profileVisitsSource, 'conta');
+  assert.equal(withAccount.newFollowers.value, 9);
+  assert.equal(withAccount.bioLinkClicks.value, 7);
+  assert.equal(withAccount.profileLinksTaps.value, 4);
+  assert.equal(withAccount.byAccount[0].bioLinkClicks, 7);
+  assert.ok(!withAccount.unavailable.some((i) => i.includes('__DAILY_EXTRA__')));
+  const postsOnly = computeDashboard({
+    connections: [dashConns[0]], posts,
+    snapshots: [snap('ig-1', '2026-12-28', { followers: 2164 })],
+    focusClientId: 'all', network: 'all', days: 30, now: dashNow,
+  });
+  assert.equal(postsOnly.profileVisits.value, 30);
+  assert.equal(postsOnly.profileVisitsSource, 'publicações');
+  assert.equal(postsOnly.newFollowers.value, 3);
+  assert.equal(postsOnly.profileLinksTaps.value, null);
+});
+
+test('sync Instagram: totais da conta e recusa de perfil resumida, sem derrubar', async () => {
+  const fetchFn = async (url) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/v[\d.]+\//, '');
+    let body;
+    if (path === 'ig-2') body = { followers_count: 900, follows_count: 1, media_count: 1 };
+    else if (path === 'ig-2/insights') {
+      const metric = parsed.searchParams.get('metric');
+      if (metric === 'profile_views') {
+        return { ok: false, status: 400, json: async () => ({ error: {
+          message: '(#100) profile_views is not valid', code: 100 } }) };
+      }
+      const value = metric === 'profile_links_taps' ? 6 : metric === 'follower_count' ? 2 : 10;
+      body = { data: [{ name: metric,
+        values: [{ value, end_time: '2026-12-28T07:00:00+0000' }],
+        total_value: { value } }] };
+    } else if (path === 'ig-2/media') {
+      body = { data: [{ id: 'post-2', caption: 'x', media_type: 'IMAGE',
+        timestamp: '2026-12-27T14:00:00+0000', like_count: 1, comments_count: 0 }] };
+    } else if (path === 'post-2/insights') {
+      const metric = parsed.searchParams.get('metric');
+      if (metric.includes('profile') || metric.includes('follows')) {
+        return { ok: false, status: 400, json: async () => ({ error: {
+          message: '(#100) metric not available', code: 100 } }) };
+      }
+      const values = { reach: 100, views: 150, likes: 1, comments: 0, shares: 0, saved: 0, total_interactions: 1 };
+      body = { data: metric.split(',').map((name) => ({ name, values: [{ value: values[name] }] })) };
+    } else if (path === 'ig-2/stories') body = { data: [] };
+    else throw new Error(`rota inesperada ${path}`);
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await syncInstagramAsset('ig-2', 'token', fetchFn, new Date('2026-12-28T18:00:00Z'));
+  const day = Object.values(result.daily).find((d) => d.profileLinksTaps !== undefined);
+  assert.equal(day.profileLinksTaps, 6);
+  assert.equal(day.newFollowers, 2);
+  assert.equal(day.profileVisits, undefined);
+  const post = result.posts.find((p) => p.externalId === 'post-2');
+  assert.equal(post.postInsights.reach, 100);
+  assert.equal(post.postInsights.profileVisits, null);
+  assert.equal(post.postInsights.bioLinkClicks, null);
+  assert.ok(result.unavailable.some((i) => i.startsWith('Visitas ao perfil (conta)')));
+  assert.ok(result.unavailable.some((i) => i.startsWith('Visitas ao perfil, novos seguidores')));
 });

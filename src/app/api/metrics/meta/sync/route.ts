@@ -1,5 +1,6 @@
 import {
-  decryptSecret, encodePostCaption, friendlyMetaError, readMetaEnv,
+  decodeDailyExtra, decryptSecret, encodeDailyExtra, encodePostCaption,
+  friendlyMetaError, readMetaEnv,
   syncFacebookPageAsset, syncInstagramAsset, type AssetSyncResult,
 } from '@/lib/metaMetrics';
 import { isMissingMetricsTable, METRICS_SQL_MESSAGE, metricsJson, requireManager } from '@/lib/metricsServer';
@@ -93,6 +94,16 @@ export async function POST(request: Request) {
       const snapshotRows = [...dates].map((date) => {
         const day = synced.daily[date] ?? {};
         const prev = existingByDate.get(date);
+        // Extras da conta (visitas/novos seguidores/links do perfil) no
+        // marcador do unavailable, sem SQL novo; leitura antiga preservada.
+        const prevExtra = decodeDailyExtra(
+          (prev?.unavailable as string[] | undefined) ?? [],
+        );
+        const extra = {
+          profileVisits: day.profileVisits ?? prevExtra.extra.profileVisits,
+          newFollowers: day.newFollowers ?? prevExtra.extra.newFollowers,
+          profileLinksTaps: day.profileLinksTaps ?? prevExtra.extra.profileLinksTaps,
+        };
         return {
           owner_id: auth.userId,
           connection_id: conn.id,
@@ -110,7 +121,9 @@ export async function POST(request: Request) {
           reach: day.reach ?? prev?.reach ?? null,
           views: day.views ?? prev?.views ?? null,
           engagement: day.engagement ?? prev?.engagement ?? null,
-          unavailable: date === today ? synced.unavailable : (prev?.unavailable ?? []),
+          unavailable: encodeDailyExtra(
+            date === today ? synced.unavailable : prevExtra.clean, extra,
+          ),
           captured_at: new Date().toISOString(),
         };
       });

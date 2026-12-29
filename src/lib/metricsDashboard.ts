@@ -57,6 +57,10 @@ export interface DayPoint {
 }
 
 export interface AccountSummary {
+  profileVisits: number | null;
+  newFollowers: number | null;
+  bioLinkClicks: number | null;
+  profileLinksTaps: number | null;
   conn: DashConnection;
   followers: number | null;
   followersDelta: number | null;
@@ -78,6 +82,9 @@ export interface RankedPost extends DashPost {
   views: number | null;
   saved: number | null;
   totalInteractions: number | null;
+  profileVisits: number | null;
+  follows: number | null;
+  bioLinkClicks: number | null;
   /** Engajamento ÷ alcance do post (%); null sem alcance real. */
   engagementRate: number | null;
 }
@@ -89,6 +96,8 @@ export interface StoryItem extends DashPost {
   tapsForward: number | null;
   tapsBack: number | null;
   exits: number | null;
+  profileVisits: number | null;
+  follows: number | null;
 }
 
 export interface StoriesSummary {
@@ -132,6 +141,16 @@ export interface DashboardData {
   engagement: KpiValue;
   postsInPeriod: KpiValue;
   engagementRate: KpiValue;
+  /** Visitas ao perfil: conta quando a Meta entrega; senão soma das
+   * publicações do período, rotulada pela fonte. */
+  profileVisits: KpiValue;
+  profileVisitsSource: 'conta' | 'publicações' | null;
+  newFollowers: KpiValue;
+  newFollowersSource: 'conta' | 'publicações' | null;
+  /** Toques no link da bio vindos das publicações do período. */
+  bioLinkClicks: KpiValue;
+  /** Toques nos links/botões do perfil (conta, profile_links_taps). */
+  profileLinksTaps: KpiValue;
   daily: DayPoint[];
   byAccount: AccountSummary[];
   ranking: RankedPost[];
@@ -158,6 +177,29 @@ function addDays(key: string, days: number): string {
 
 function sumField(snaps: DashSnapshot[], field: MetricField): number | null {
   const values = snaps.map((s) => s[field]).filter((v): v is number => v !== null);
+  return values.length ? values.reduce((a, b) => a + b, 0) : null;
+}
+
+type ExtraField = 'profileVisits' | 'newFollowers' | 'profileLinksTaps';
+const EXTRA_MARKER = '__DAILY_EXTRA__';
+export function snapshotExtra(snap: DashSnapshot): Partial<Record<ExtraField, number>> {
+  const item = (snap.unavailable ?? []).find((i) => i.startsWith(EXTRA_MARKER));
+  if (!item) return {};
+  try {
+    const parsed = JSON.parse(item.slice(EXTRA_MARKER.length)) as Record<string, unknown>;
+    const out: Partial<Record<ExtraField, number>> = {};
+    for (const field of ['profileVisits', 'newFollowers', 'profileLinksTaps'] as ExtraField[]) {
+      if (typeof parsed[field] === 'number') out[field] = parsed[field] as number;
+    }
+    return out;
+  } catch { return {}; }
+}
+export function cleanUnavailable(items: string[] | null | undefined): string[] {
+  return (items ?? []).filter((i) => !i.startsWith(EXTRA_MARKER));
+}
+function sumExtra(snaps: DashSnapshot[], field: ExtraField): number | null {
+  const values = snaps.map((snap) => snapshotExtra(snap)[field])
+    .filter((v): v is number => typeof v === 'number');
   return values.length ? values.reduce((a, b) => a + b, 0) : null;
 }
 
@@ -343,6 +385,40 @@ export function computeDashboard(input: {
     });
   }
 
+  const decodeIns = (post: DashPost): Record<string, number | null> => {
+    const marker = '\n__POST_INSIGHTS__';
+    const idx = post.caption?.indexOf(marker) ?? -1;
+    if (!post.caption || idx < 0) return {};
+    try { return JSON.parse(post.caption.slice(idx + marker.length)); }
+    catch { return {}; }
+  };
+  const postSum = (from: string, to: string, field: string): number | null => {
+    const values = publishedIn(from, to).map((post) => decodeIns(post)[field])
+      .filter((v): v is number => typeof v === 'number');
+    return values.length ? values.reduce((a, b) => a + b, 0) : null;
+  };
+  const accountOrPosts = (
+    field: ExtraField, postField: string,
+  ): { kpi: KpiValue; source: 'conta' | 'publicações' | null } => {
+    const accountNow = sumExtra(current, field);
+    if (accountNow !== null) {
+      return { kpi: kpi(accountNow, sumExtra(previous, field)), source: 'conta' };
+    }
+    const postsNow = postSum(start, end, postField);
+    if (postsNow !== null) {
+      return { kpi: kpi(postsNow, postSum(prevStart, prevEnd, postField)), source: 'publicações' };
+    }
+    return { kpi: { value: null, deltaPct: null, deltaAbs: null }, source: null };
+  };
+  const profileVisitsCalc = accountOrPosts('profileVisits', 'profileVisits');
+  const newFollowersCalc = accountOrPosts('newFollowers', 'follows');
+  const bioLinkClicks = kpi(
+    postSum(start, end, 'bioLinkClicks'), postSum(prevStart, prevEnd, 'bioLinkClicks'),
+  );
+  const profileLinksTaps = kpi(
+    sumExtra(current, 'profileLinksTaps'), sumExtra(previous, 'profileLinksTaps'),
+  );
+
   const byAccount: AccountSummary[] = scoped.map((conn) => {
     const ownCurrent = current.filter((s) => s.connection_id === conn.id);
     const readings = readingsByConn.get(conn.id) ?? [];
@@ -356,8 +432,19 @@ export function computeDashboard(input: {
     ));
     const hasNumber = [accountReach, accountViews, accountEngagement, accountFollowers]
       .some((v) => v !== null && v > 0);
+    const ownPosts = publishedIn(start, end)
+      .filter((post) => post.connection_id === conn.id);
+    const ownPostSum = (field: string): number | null => {
+      const values = ownPosts.map((post) => decodeIns(post)[field])
+        .filter((v): v is number => typeof v === 'number');
+      return values.length ? values.reduce((a, b) => a + b, 0) : null;
+    };
     return {
       conn,
+      profileVisits: sumExtra(ownCurrent, 'profileVisits') ?? ownPostSum('profileVisits'),
+      newFollowers: sumExtra(ownCurrent, 'newFollowers') ?? ownPostSum('follows'),
+      bioLinkClicks: ownPostSum('bioLinkClicks'),
+      profileLinksTaps: sumExtra(ownCurrent, 'profileLinksTaps'),
       followers: accountFollowers,
       followersDelta: followersDelta(readings, start, end),
       reach: accountReach,
@@ -366,7 +453,7 @@ export function computeDashboard(input: {
       engagementRate: rate(accountEngagement, accountReach),
       spark,
       empty: !hasNumber,
-      unavailable: [...new Set(ownCurrent.flatMap((s) => s.unavailable ?? []))],
+      unavailable: [...new Set(ownCurrent.flatMap((s) => cleanUnavailable(s.unavailable)))],
     };
   });
 
@@ -394,6 +481,9 @@ export function computeDashboard(input: {
       return {
         ...post, caption, likes, comments, shares, score,
         reach, views: ins.views ?? null, saved, totalInteractions,
+        profileVisits: ins.profileVisits ?? null,
+        follows: ins.follows ?? null,
+        bioLinkClicks: ins.bioLinkClicks ?? null,
         engagementRate: score !== null && reach !== null && reach > 0
           ? (score / reach) * 100 : null,
       };
@@ -438,6 +528,8 @@ export function computeDashboard(input: {
         tapsForward: parsed.tapsForward ?? null,
         tapsBack: parsed.tapsBack ?? null,
         exits: parsed.exits ?? null,
+        profileVisits: parsed.profileVisits ?? null,
+        follows: parsed.follows ?? null,
       };
     })
     .sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? ''));
@@ -466,11 +558,11 @@ export function computeDashboard(input: {
   const latestUnavailable = scoped.flatMap((conn) => {
     const ownSnaps = own.filter((snap) => snap.connection_id === conn.id)
       .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
-    return ownSnaps[0]?.unavailable ?? [];
+    return cleanUnavailable(ownSnaps[0]?.unavailable);
   });
   const unavailableAll = [...new Set([
-    ...current.flatMap((snap) => snap.unavailable ?? []),
-    ...latestUnavailable,
+    ...current.flatMap((snap) => cleanUnavailable(snap.unavailable)),
+    ...cleanUnavailable(latestUnavailable),
   ])];
   for (const post of ranking) {
     if (post.reach !== null || post.views !== null) continue;
@@ -497,6 +589,12 @@ export function computeDashboard(input: {
     engagement,
     postsInPeriod,
     engagementRate,
+    profileVisits: profileVisitsCalc.kpi,
+    profileVisitsSource: profileVisitsCalc.source,
+    newFollowers: newFollowersCalc.kpi,
+    newFollowersSource: newFollowersCalc.source,
+    bioLinkClicks,
+    profileLinksTaps,
     daily,
     byAccount,
     ranking,

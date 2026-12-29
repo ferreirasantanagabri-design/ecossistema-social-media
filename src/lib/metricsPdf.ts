@@ -399,21 +399,32 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
     ['Taxa de engajamento',
       data.engagementRate.value === null ? '-' : `${data.engagementRate.value.toFixed(1).replace('.', ',')}%`,
       'engajamento / alcance', clientColor],
+    ['Visitas ao perfil', data.profileVisits.value === null ? '-' : num(data.profileVisits.value),
+      data.profileVisitsSource === 'publicações'
+        ? 'vindas das publicações do período' : 'visitas ao perfil no período', TEAL],
+    ['Novos seguidores', data.newFollowers.value === null ? '-' : num(data.newFollowers.value),
+      data.newFollowersSource === 'publicações'
+        ? 'vindos das publicações do período' : 'entraram no período', GREEN],
+    ['Toques no link da bio', data.bioLinkClicks.value === null ? '-' : num(data.bioLinkClicks.value),
+      data.profileLinksTaps.value !== null
+        ? `+ ${num(data.profileLinksTaps.value)} toques nos links do perfil`
+        : 'vindos das publicações do período', AMBER],
   ];
-  const cardW = (CONTENT_W - 16) / 2;
+  const cardW = (CONTENT_W - 24) / 3;
   kpis.forEach(([label, value, hint, color], index) => {
-    const col = index % 2;
-    if (col === 0) pdf.ensure(118);
-    const x = MARGIN + col * (cardW + 16);
-    pdf.rect(x, pdf.y, cardW, 104, WHITE, 18);
+    const col = index % 3;
+    if (col === 0) pdf.ensure(110);
+    const x = MARGIN + col * (cardW + 12);
+    pdf.rect(x, pdf.y, cardW, 96, WHITE, 18);
     pdf.circle(x + 24, pdf.y - 24, 9, color);
-    pdf.text(label.toUpperCase(), x + 42, pdf.y - 17, 9.5, true, DIM);
-    pdf.text(value, x + 18, pdf.y - 48, 30, true, NAVY);
+    pdf.text(label.toUpperCase(), x + 40, pdf.y - 17, 8.5, true, DIM);
+    pdf.text(value, x + 16, pdf.y - 50, 26, true, NAVY);
     const positive = hint.startsWith('+');
     const negative = hint.startsWith('-') && /\d/.test(hint[1] ?? '');
-    pdf.text(hint, x + 18, pdf.y - 84, 10, positive || negative,
-      positive ? GREEN : negative ? RED : DIM);
-    if (col === 1 || index === kpis.length - 1) pdf.y -= 120;
+    wrap(hint, 9, cardW - 28).slice(0, 2).forEach((line, li) =>
+      pdf.text(line, x + 16, pdf.y - 76 - li * 11, 9, positive || negative,
+        positive ? GREEN : negative ? RED : DIM));
+    if (col === 2 || index === kpis.length - 1) pdf.y -= 110;
   });
   pdf.y -= 6;
   pdf.text('Destaques do período', MARGIN, pdf.y, 16, true, NAVY);
@@ -548,11 +559,11 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
     pdf.y -= 24;
   }
   for (const account of data.byAccount) {
-    pdf.ensure(142);
+    pdf.ensure(192);
     const { conn } = account;
     const isIg = conn.asset_type === 'instagram';
-    pdf.rect(MARGIN, pdf.y, CONTENT_W, 126, WHITE, 18);
-    pdf.rect(MARGIN, pdf.y, 8, 126, isIg ? PINK : VIOLET, 4);
+    pdf.rect(MARGIN, pdf.y, CONTENT_W, 176, WHITE, 18);
+    pdf.rect(MARGIN, pdf.y, 8, 176, isIg ? PINK : VIOLET, 4);
     pdf.circle(MARGIN + 42, pdf.y - 34, 20, isIg ? mix(PINK, WHITE, 0.85) : mix(VIOLET, WHITE, 0.85));
     pdf.text(isIg ? 'IG' : 'FB', MARGIN + 42, pdf.y - 28, 11, true, isIg ? PINK : VIOLET, 'center');
     pdf.text(conn.asset_name, MARGIN + 76, pdf.y - 20, 15, true, INK);
@@ -568,19 +579,24 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
         ['Alcance', account.reach === null ? '-' : num(account.reach)],
         ['Visualizações', account.views === null ? '-' : num(account.views)],
         ['Engajamento', account.engagement === null ? '-' : num(account.engagement)],
+        ['Visitas ao perfil', account.profileVisits === null ? '-' : num(account.profileVisits)],
+        ['Novos seguidores', account.newFollowers === null ? '-' : num(account.newFollowers)],
+        ['Toques link da bio', account.bioLinkClicks === null ? '-' : num(account.bioLinkClicks)],
+        ['Toques links perfil', account.profileLinksTaps === null ? '-' : num(account.profileLinksTaps)],
       ];
       const sw = (CONTENT_W - 48 - 36) / 4;
       stats.forEach(([label, value], i) => {
-        const x = MARGIN + 24 + i * (sw + 12);
-        pdf.text(label.toUpperCase(), x, pdf.y - 66, 8, true, DIM);
-        pdf.text(value, x, pdf.y - 84, 16, true, NAVY);
+        const x = MARGIN + 24 + (i % 4) * (sw + 12);
+        const rowY = pdf.y - 66 - Math.floor(i / 4) * 36;
+        pdf.text(label.toUpperCase(), x, rowY, 7.5, true, DIM);
+        pdf.text(value, x, rowY - 18, 16, true, NAVY);
       });
       if (account.engagementRate !== null) {
         pdf.text(`Taxa de engajamento ${account.engagementRate.toFixed(1).replace('.', ',')}% do alcance`,
-          MARGIN + 24, pdf.y - 104, 9.5, false, DIM);
+          MARGIN + 24, pdf.y - 158, 9.5, false, DIM);
       }
     }
-    pdf.y -= 142;
+    pdf.y -= 192;
   }
 
   /* ---------- 05 Posts em destaque ---------- */
@@ -592,8 +608,8 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
   }
   const maxScore = Math.max(1, ...data.ranking.map((p) => p.score ?? 0));
   data.ranking.slice(0, 12).forEach((post, index) => {
-    pdf.ensure(140);
-    pdf.rect(MARGIN, pdf.y, CONTENT_W, 128, WHITE, 16);
+    pdf.ensure(188);
+    pdf.rect(MARGIN, pdf.y, CONTENT_W, 174, WHITE, 16);
     pdf.circle(MARGIN + 30, pdf.y - 30, 17, index < 3 ? NAVY : SOFT);
     pdf.text(String(index + 1), MARGIN + 30, pdf.y - 24, 12, true,
       index < 3 ? WHITE : DIM, 'center');
@@ -621,6 +637,9 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
       ['Taxa engajamento', post.engagementRate === null
         ? '-' : `${post.engagementRate.toFixed(1).replace('.', ',')}%`],
       ['Interações', post.score === null ? '-' : num(post.score)],
+      ['Visitas ao perfil', post.profileVisits === null ? '-' : num(post.profileVisits)],
+      ['Novos seguidores', post.follows === null ? '-' : num(post.follows)],
+      ['Toques link da bio', post.bioLinkClicks === null ? '-' : num(post.bioLinkClicks)],
     ];
     const sw = (CONTENT_W - 120 - 36) / 4;
     stats.forEach(([label, value], i) => {
@@ -629,7 +648,7 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
       pdf.text(label.toUpperCase(), x, rowY, 7.5, true, DIM);
       pdf.text(value, x, rowY - 14, 13, true, NAVY);
     });
-    pdf.y -= 140;
+    pdf.y -= 188;
   });
 
   /* ---------- Fechamento ---------- */

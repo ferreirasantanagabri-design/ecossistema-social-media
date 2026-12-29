@@ -132,3 +132,39 @@ test('média de alcance do período só com dias com leitura', () => {
   assert.equal(report.networks[0].dailyReachAverage, 300);
   assert.equal(report.networks[0].topPosts[0].displayTitle, 'Olá Natalina!');
 });
+
+
+test('perfil no portal: conta manda; sem conta, soma das publicações; bio por post', () => {
+  const report = computePortalReport({
+    linkCreatedAt: '2026-12-29T14:25:00-03:00',
+    periodStart: '2026-12-22', periodEnd: '2026-12-29', manual: null,
+    accounts: [{
+      id: 'ig', network: 'instagram', name: 'West', handle: '@west',
+      snapshots: [{ ...snap('2026-12-28', 232, 636, 63, 900),
+        profileVisits: 80, newFollowers: 11, profileLinksTaps: 5 }],
+      posts: [post('p1', '2026-12-28T15:00:00-03:00',
+        { reach: 232, views: 636, totalInteractions: 63,
+          profileVisits: 41, follows: 6, bioLinkClicks: 9 })],
+    }],
+  });
+  const ig = report.networks[0];
+  assert.equal(ig.profileVisits, 80);
+  assert.equal(ig.newFollowers, 11);
+  assert.equal(ig.bioLinkClicks, 9);
+  assert.equal(ig.profileLinksTaps, 5);
+  assert.equal(ig.topPosts[0].profileVisits, 41);
+  assert.equal(ig.topPosts[0].bioLinkClicks, 9);
+  const fallback = computePortalReport({
+    linkCreatedAt: '2026-12-29T14:25:00-03:00',
+    periodStart: '2026-12-22', periodEnd: '2026-12-29', manual: null,
+    accounts: [{
+      id: 'ig', network: 'instagram', name: 'West', handle: '@west',
+      snapshots: [snap('2026-12-28', 232, 636, 63, 900)],
+      posts: [post('p1', '2026-12-28T15:00:00-03:00',
+        { reach: 232, profileVisits: 41, follows: 6, bioLinkClicks: 9 })],
+    }],
+  });
+  assert.equal(fallback.networks[0].profileVisits, 41);
+  assert.equal(fallback.networks[0].newFollowers, 6);
+  assert.equal(fallback.networks[0].profileLinksTaps, null);
+});

@@ -14,6 +14,9 @@ export interface PortalReportSnapshot {
   reach: number | null;
   views: number | null;
   engagement: number | null;
+  profileVisits?: number | null;
+  newFollowers?: number | null;
+  profileLinksTaps?: number | null;
 }
 export interface PortalReportPost {
   id: string;
@@ -31,6 +34,8 @@ export interface PortalReportPost {
     reach?: number | null; views?: number | null; saved?: number | null;
     totalInteractions?: number | null; likes?: number | null;
     comments?: number | null; shares?: number | null;
+    profileVisits?: number | null; follows?: number | null;
+    bioLinkClicks?: number | null;
     replies?: number | null; tapsForward?: number | null;
     tapsBack?: number | null; exits?: number | null;
   } | null;
@@ -66,6 +71,9 @@ export interface PortalRankedPost extends PortalReportPost {
   reach: number | null;
   views: number | null;
   saved: number | null;
+  profileVisits: number | null;
+  follows: number | null;
+  bioLinkClicks: number | null;
   interactions: number | null;
   engagementRate: number | null;
 }
@@ -76,6 +84,8 @@ export interface PortalStory extends PortalReportPost {
   tapsForward: number | null;
   tapsBack: number | null;
   exits: number | null;
+  profileVisits: number | null;
+  follows: number | null;
 }
 export interface PortalNetworkReport {
   network: 'instagram' | 'facebook' | 'total';
@@ -87,6 +97,10 @@ export interface PortalNetworkReport {
   engagementRate: number | null;
   followers: number | null;
   followersDelta: number | null;
+  profileVisits: number | null;
+  newFollowers: number | null;
+  bioLinkClicks: number | null;
+  profileLinksTaps: number | null;
   postsCount: number | null;
   daily: PortalDayPoint[];
   /** Média de alcance por dia do período (só dias com leitura). */
@@ -203,6 +217,9 @@ function buildReport(
   const reach = sum(periodSnaps.map((s) => s.reach));
   const views = sum(periodSnaps.map((s) => s.views));
   const engagement = sum(periodSnaps.map((s) => s.engagement));
+  const accountProfileVisits = sum(periodSnaps.map((s) => s.profileVisits ?? null));
+  const accountNewFollowers = sum(periodSnaps.map((s) => s.newFollowers ?? null));
+  const profileLinksTaps = sum(periodSnaps.map((s) => s.profileLinksTaps ?? null));
 
   let followers: number | null = null;
   let followersDelta: number | null = null;
@@ -257,6 +274,9 @@ function buildReport(
       ...post, displayTitle: postDisplayTitle(post), likes, comments, shares,
       network: account.network, accountName: account.name,
       reach: postReach, views: ins.views ?? null, saved, interactions,
+      profileVisits: ins.profileVisits ?? null,
+      follows: ins.follows ?? null,
+      bioLinkClicks: ins.bioLinkClicks ?? null,
       engagementRate: interactions !== null && postReach !== null && postReach > 0
         ? (interactions / postReach) * 100 : null,
     };
@@ -274,6 +294,8 @@ function buildReport(
         replies: ins.replies ?? post.comments ?? null,
         tapsForward: ins.tapsForward ?? null, tapsBack: ins.tapsBack ?? null,
         exits: ins.exits ?? null,
+        profileVisits: ins.profileVisits ?? null,
+        follows: ins.follows ?? null,
       };
     })
     .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
@@ -285,6 +307,13 @@ function buildReport(
     engagementRate: engagement !== null && reach !== null && reach > 0
       ? (engagement / reach) * 100 : null,
     followers, followersDelta, postsCount, daily,
+    // Conta quando a Meta entrega; senão soma real das publicações.
+    profileVisits: accountProfileVisits
+      ?? sum(feedPosts.map(({ post }) => post.insights?.profileVisits ?? null)),
+    newFollowers: accountNewFollowers
+      ?? sum(feedPosts.map(({ post }) => post.insights?.follows ?? null)),
+    bioLinkClicks: sum(feedPosts.map(({ post }) => post.insights?.bioLinkClicks ?? null)),
+    profileLinksTaps,
     dailyReachAverage: average(daily.map((d) => d.reach)),
     topPosts, stories,
     storiesReach: sum(stories.map((s) => s.reach)),
