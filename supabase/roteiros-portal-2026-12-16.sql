@@ -197,7 +197,8 @@ begin
               'views', ms.views, 'engagement', ms.engagement,
               'profileVisits', public.ecossistema_meta_daily_extra(ms.unavailable, 'profileVisits'),
               'newFollowers', public.ecossistema_meta_daily_extra(ms.unavailable, 'newFollowers'),
-              'profileLinksTaps', public.ecossistema_meta_daily_extra(ms.unavailable, 'profileLinksTaps'))
+              'profileLinksTaps', public.ecossistema_meta_daily_extra(ms.unavailable, 'profileLinksTaps'),
+              'reposts', public.ecossistema_meta_daily_extra(ms.unavailable, 'reposts'))
               order by ms.snapshot_date)
             from public.metrics_snapshots ms
             where ms.connection_id = mc.id

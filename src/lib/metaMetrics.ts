@@ -576,7 +576,7 @@ export interface AssetSyncResult {
   /** date -> métricas do dia (só o que a API entregou). */
   daily: Record<string, {
     reach?: number; views?: number; engagement?: number; followers?: number;
-    profileVisits?: number; newFollowers?: number; profileLinksTaps?: number;
+    profileVisits?: number; newFollowers?: number; profileLinksTaps?: number; reposts?: number;
   }>;
   posts: SyncedPost[];
   /** Métricas que a API não entregou, com o motivo honesto. */
@@ -586,10 +586,10 @@ export interface AssetSyncResult {
 /** Extras diários da conta guardados sem SQL novo: marcador no jsonb
  * unavailable do snapshot; tela decodifica/filtra, SQL do portal expõe. */
 export interface DailyExtra {
-  profileVisits?: number; newFollowers?: number; profileLinksTaps?: number;
+  profileVisits?: number; newFollowers?: number; profileLinksTaps?: number; reposts?: number;
 }
 export const DAILY_EXTRA_MARKER = '__DAILY_EXTRA__';
-export const DAILY_EXTRA_VERSION = 2;
+export const DAILY_EXTRA_VERSION = 3;
 export function encodeDailyExtra(unavailable: string[], extra: DailyExtra): string[] {
   const clean = unavailable.filter((i) => !i.startsWith(DAILY_EXTRA_MARKER));
   // Marcador SEMPRE gravado (com versão), mesmo se a Meta recusou os
@@ -610,6 +610,7 @@ export function decodeDailyExtra(unavailable: string[] | null | undefined): {
         profileVisits: typeof parsed.profileVisits === 'number' ? parsed.profileVisits : undefined,
         newFollowers: typeof parsed.newFollowers === 'number' ? parsed.newFollowers : undefined,
         profileLinksTaps: typeof parsed.profileLinksTaps === 'number' ? parsed.profileLinksTaps : undefined,
+        reposts: typeof parsed.reposts === 'number' ? parsed.reposts : undefined,
       };
     } catch { extra = {}; }
   }
@@ -660,6 +661,7 @@ export interface PostInsights {
   profileVisits: number | null;
   follows: number | null;
   bioLinkClicks: number | null;
+  reposts: number | null;
 }
 
 /**
@@ -691,6 +693,7 @@ export function decodePostCaption(caption: string | null): {
         profileVisits: parsed.profileVisits ?? null,
         follows: parsed.follows ?? null,
         bioLinkClicks: parsed.bioLinkClicks ?? null,
+        reposts: parsed.reposts ?? null,
       },
     };
   } catch { return { caption, insights: null }; }
@@ -717,7 +720,7 @@ function mergeSeries(
   daily: AssetSyncResult['daily'],
   series: DailyPoint[] | undefined,
   field: 'reach' | 'views' | 'engagement' | 'followers'
-    | 'profileVisits' | 'newFollowers' | 'profileLinksTaps',
+    | 'profileVisits' | 'newFollowers' | 'profileLinksTaps' | 'reposts',
 ) {
   for (const point of series ?? []) {
     daily[point.date] = { ...daily[point.date], [field]: point.value };
@@ -989,7 +992,7 @@ export async function fetchPostInsights(
   const insights: PostInsights = {
     reach: null, views: null, likes: null, comments: null,
     shares: null, saved: null, totalInteractions: null,
-    profileVisits: null, follows: null, bioLinkClicks: null,
+    profileVisits: null, follows: null, bioLinkClicks: null, reposts: null,
   };
   const attempts: PostInsightsAttempt[] = [];
   const endpoint = `/${postId}/insights`;
@@ -1064,7 +1067,9 @@ export async function fetchPostInsights(
               { metric: 'profile_activity', extra: { breakdown: 'action_type', metric_type: 'total_value', period: 'lifetime' } },
               { metric: 'profile_activity' },
             ]
-          : [{ metric: name }];
+          : field === 'reposts'
+            ? [{ metric: 'reposts' }, { metric: 'repost_count' }]
+            : [{ metric: name }];
     for (const variant of variants) {
       if (insights[field] !== null) break;
       const paramsLabel = variant.extra
@@ -1153,7 +1158,8 @@ export function instagramPostInsightIsolatedMetrics(
   // perfil e novos seguidores também isolados. Já entregue = pulado.
   void isVideo;
   return [['views', 'views'], ['profile_visits', 'profileVisits'],
-    ['follows', 'follows'], ['profile_activity', 'bioLinkClicks']];
+    ['follows', 'follows'], ['profile_activity', 'bioLinkClicks'],
+    ['reposts', 'reposts']];
 }
 
 function isPermissionError(err: unknown): boolean {
@@ -1195,6 +1201,7 @@ async function attachPostInsights(
       profileVisits: insights.profileVisits ?? prev?.profileVisits ?? null,
       follows: insights.follows ?? prev?.follows ?? null,
       bioLinkClicks: insights.bioLinkClicks ?? prev?.bioLinkClicks ?? null,
+      reposts: insights.reposts ?? prev?.reposts ?? null,
     };
     post.postInsights = merged;
     if (merged.likes !== null) post.likes = merged.likes;
@@ -1274,7 +1281,8 @@ async function attachPostInsights(
   await runBatch(posts, token, 'principal');
   const missing = posts.filter((post) =>
     !hasCore(post) || post.postInsights?.views == null
-    || (isolatedFor && post.postInsights?.bioLinkClicks == null));
+    || (isolatedFor && (post.postInsights?.bioLinkClicks == null
+      || post.postInsights?.reposts == null)));
   if (missing.length && altToken && altToken !== token) {
     await runBatch(missing, altToken, 'alternativo (conta irmã)');
   }
@@ -1333,6 +1341,17 @@ async function attachPostInsights(
       );
     }
   }
+  if (isolatedFor) {
+    const withReposts = posts.filter((post) =>
+      post.postInsights?.reposts != null).length;
+    if (withReposts < posts.length) {
+      unavailable.push(
+        'Reposts por publicação: a Meta não entregou nesta conta'
+        + ` — detalhe: ${withReposts} de ${posts.length} posts com reposts`
+        + ' na última sincronização.',
+      );
+    }
+  }
   const withViews = posts.filter((post) => post.postInsights?.views != null).length;
   if (withCore === posts.length && withViews < posts.length) {
     const permission = lastViewsError !== null && isPermissionError(lastViewsError);
@@ -1377,12 +1396,13 @@ export async function syncInstagramAsset(
     ['reach', 'follower_count'],
     token, since, until, fetchFn, unavailable, 'time_series',
   );
-  const [viewsDaily, interactionsDaily, profileVisitsDaily, profileLinksDaily] =
+  const [viewsDaily, interactionsDaily, profileVisitsDaily, profileLinksDaily, repostsDaily] =
     await Promise.all([
       insightsTotalValueDaily(`${assetId}/insights`, 'views', token, 30, fetchFn, unavailable, now),
       insightsTotalValueDaily(`${assetId}/insights`, 'total_interactions', token, 30, fetchFn, unavailable, now),
       insightsTotalValueDaily(`${assetId}/insights`, 'profile_views', token, 30, fetchFn, unavailable, now),
       insightsTotalValueDaily(`${assetId}/insights`, 'profile_links_taps', token, 30, fetchFn, unavailable, now),
+      insightsTotalValueDaily(`${assetId}/insights`, 'reposts', token, 30, fetchFn, unavailable, now),
     ]);
   const daily: AssetSyncResult['daily'] = {};
   mergeSeries(daily, series.reach, 'reach');
@@ -1390,6 +1410,7 @@ export async function syncInstagramAsset(
   mergeSeries(daily, interactionsDaily, 'engagement');
   mergeSeries(daily, profileVisitsDaily, 'profileVisits');
   mergeSeries(daily, profileLinksDaily, 'profileLinksTaps');
+  mergeSeries(daily, repostsDaily, 'reposts');
   mergeSeries(daily, series.follower_count, 'newFollowers');
   // Histórico de seguidores: follower_count traz os novos por dia;
   // o total de cada dia é reconstruído a partir do total atual.

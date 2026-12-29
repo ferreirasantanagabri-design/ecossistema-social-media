@@ -17,6 +17,7 @@ export interface PortalReportSnapshot {
   profileVisits?: number | null;
   newFollowers?: number | null;
   profileLinksTaps?: number | null;
+  reposts?: number | null;
 }
 export interface PortalReportPost {
   id: string;
@@ -35,7 +36,7 @@ export interface PortalReportPost {
     totalInteractions?: number | null; likes?: number | null;
     comments?: number | null; shares?: number | null;
     profileVisits?: number | null; follows?: number | null;
-    bioLinkClicks?: number | null;
+    bioLinkClicks?: number | null; reposts?: number | null;
     replies?: number | null; tapsForward?: number | null;
     tapsBack?: number | null; exits?: number | null;
   } | null;
@@ -74,6 +75,7 @@ export interface PortalRankedPost extends PortalReportPost {
   profileVisits: number | null;
   follows: number | null;
   bioLinkClicks: number | null;
+  reposts: number | null;
   interactions: number | null;
   engagementRate: number | null;
 }
@@ -101,6 +103,7 @@ export interface PortalNetworkReport {
   newFollowers: number | null;
   bioLinkClicks: number | null;
   profileLinksTaps: number | null;
+  reposts: number | null;
   postsCount: number | null;
   daily: PortalDayPoint[];
   /** Média de alcance por dia do período (só dias com leitura). */
@@ -220,6 +223,7 @@ function buildReport(
   const accountProfileVisits = sum(periodSnaps.map((s) => s.profileVisits ?? null));
   const accountNewFollowers = sum(periodSnaps.map((s) => s.newFollowers ?? null));
   const profileLinksTaps = sum(periodSnaps.map((s) => s.profileLinksTaps ?? null));
+  const accountReposts = sum(periodSnaps.map((s) => s.reposts ?? null));
 
   let followers: number | null = null;
   let followersDelta: number | null = null;
@@ -277,6 +281,7 @@ function buildReport(
       profileVisits: ins.profileVisits ?? null,
       follows: ins.follows ?? null,
       bioLinkClicks: ins.bioLinkClicks ?? null,
+      reposts: ins.reposts ?? null,
       engagementRate: interactions !== null && postReach !== null && postReach > 0
         ? (interactions / postReach) * 100 : null,
     };
@@ -316,6 +321,8 @@ function buildReport(
       ?? followersDelta,
     bioLinkClicks: sum(feedPosts.map(({ post }) => post.insights?.bioLinkClicks ?? null)) ?? profileLinksTaps,
     profileLinksTaps,
+    reposts: accountReposts
+      ?? sum(feedPosts.map(({ post }) => post.insights?.reposts ?? null)),
     dailyReachAverage: average(daily.map((d) => d.reach)),
     topPosts, stories,
     storiesReach: sum(stories.map((s) => s.reach)),

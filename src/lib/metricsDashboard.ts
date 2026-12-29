@@ -61,6 +61,7 @@ export interface AccountSummary {
   newFollowers: number | null;
   bioLinkClicks: number | null;
   bioLinkClicksSource?: 'publicações' | 'conta' | null;
+  reposts: number | null;
   profileLinksTaps: number | null;
   conn: DashConnection;
   followers: number | null;
@@ -86,6 +87,7 @@ export interface RankedPost extends DashPost {
   profileVisits: number | null;
   follows: number | null;
   bioLinkClicks: number | null;
+  reposts: number | null;
   /** Engajamento ÷ alcance do post (%); null sem alcance real. */
   engagementRate: number | null;
 }
@@ -153,6 +155,8 @@ export interface DashboardData {
   bioLinkClicksSource: 'publicações' | 'conta' | null;
   /** Toques nos links/botões do perfil (conta, profile_links_taps). */
   profileLinksTaps: KpiValue;
+  reposts: KpiValue;
+  repostsSource: 'conta' | 'publicações' | null;
   daily: DayPoint[];
   byAccount: AccountSummary[];
   ranking: RankedPost[];
@@ -182,7 +186,7 @@ function sumField(snaps: DashSnapshot[], field: MetricField): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) : null;
 }
 
-type ExtraField = 'profileVisits' | 'newFollowers' | 'profileLinksTaps';
+type ExtraField = 'profileVisits' | 'newFollowers' | 'profileLinksTaps' | 'reposts';
 const EXTRA_MARKER = '__DAILY_EXTRA__';
 export function snapshotExtra(snap: DashSnapshot): Partial<Record<ExtraField, number>> {
   const item = (snap.unavailable ?? []).find((i) => i.startsWith(EXTRA_MARKER));
@@ -190,7 +194,7 @@ export function snapshotExtra(snap: DashSnapshot): Partial<Record<ExtraField, nu
   try {
     const parsed = JSON.parse(item.slice(EXTRA_MARKER.length)) as Record<string, unknown>;
     const out: Partial<Record<ExtraField, number>> = {};
-    for (const field of ['profileVisits', 'newFollowers', 'profileLinksTaps'] as ExtraField[]) {
+    for (const field of ['profileVisits', 'newFollowers', 'profileLinksTaps', 'reposts'] as ExtraField[]) {
       if (typeof parsed[field] === 'number') out[field] = parsed[field] as number;
     }
     return out;
@@ -413,6 +417,7 @@ export function computeDashboard(input: {
     return { kpi: { value: null, deltaPct: null, deltaAbs: null }, source: null };
   };
   const profileVisitsCalc = accountOrPosts('profileVisits', 'profileVisits');
+  const repostsCalc = accountOrPosts('reposts', 'reposts');
   const newFollowersBase = accountOrPosts('newFollowers', 'follows');
   // Novos seguidores nunca "—" quando a série de seguidores já mostra
   // a variação líquida do período (West: +15 no card, KPI vazio).
@@ -465,6 +470,7 @@ export function computeDashboard(input: {
       bioLinkClicks: ownPostSum('bioLinkClicks') ?? sumExtra(ownCurrent, 'profileLinksTaps'),
       bioLinkClicksSource: ownPostSum('bioLinkClicks') !== null ? 'publicações' : sumExtra(ownCurrent, 'profileLinksTaps') !== null ? 'conta' : null,
       profileLinksTaps: sumExtra(ownCurrent, 'profileLinksTaps'),
+      reposts: sumExtra(ownCurrent, 'reposts') ?? ownPostSum('reposts'),
       followers: accountFollowers,
       followersDelta: followersDelta(readings, start, end),
       reach: accountReach,
@@ -504,6 +510,7 @@ export function computeDashboard(input: {
         profileVisits: ins.profileVisits ?? null,
         follows: ins.follows ?? null,
         bioLinkClicks: ins.bioLinkClicks ?? null,
+        reposts: ins.reposts ?? null,
         engagementRate: score !== null && reach !== null && reach > 0
           ? (score / reach) * 100 : null,
       };
@@ -570,11 +577,11 @@ export function computeDashboard(input: {
     .map((c) => c.last_sync_at).filter((v): v is string => Boolean(v))
     .sort().reverse()[0] ?? null;
 
-  // Diagnóstico nunca some: além dos snapshots do recorte, entra o
-  // unavailable do snapshot mais recente de cada conta (mesmo fora do
-  // período) e, se há post em destaque sem alcance/visualizações sem
-  // motivo gravado (sync anterior à feature), um item concreto por
-  // conta — o card "O que a Meta não entregou" sempre aparece nesse caso.
+  // Diagnóstico guardado internamente (sem card na tela desde
+  // 2026-12-29, Gabriel pediu pra tirar): além dos snapshots do
+  // recorte, entra o unavailable do snapshot mais recente de cada
+  // conta (mesmo fora do período) e um item concreto por conta se há
+  // post em destaque sem alcance/visualizações sem motivo gravado.
   const latestUnavailable = scoped.flatMap((conn) => {
     const ownSnaps = own.filter((snap) => snap.connection_id === conn.id)
       .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date));
@@ -634,6 +641,8 @@ export function computeDashboard(input: {
     bioLinkClicks,
     bioLinkClicksSource,
     profileLinksTaps,
+    reposts: repostsCalc.kpi,
+    repostsSource: repostsCalc.source,
     daily,
     byAccount,
     ranking,

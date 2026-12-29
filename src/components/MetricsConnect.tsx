@@ -80,14 +80,13 @@ function MiniCalendar({ cal, start, end, today, onPick, onNavigate }: {
   );
 }
 
-export default function MetricsConnect({ clients, focusClientId, notify, fail, onSynced, onOpenClients, onReconnectClient }: {
+export default function MetricsConnect({ clients, focusClientId, notify, fail, onSynced, onOpenClients }: {
   clients: Client[];
   focusClientId: string;
   notify: (text: string) => void;
   fail: (text: string) => void;
   onSynced: () => void;
   onOpenClients?: () => void;
-  onReconnectClient?: (clientId: string) => void;
 }) {
   const [status, setStatus] = useState<MetricsStatusPayload | null>(null);
   const [busy, setBusy] = useState('');
@@ -470,9 +469,6 @@ export default function MetricsConnect({ clients, focusClientId, notify, fail, o
           focusClientId={focusClientId}
           network={network}
           periodLabel={period === 'custom' ? periodLabel(range) : `${range.end >= range.start ? PERIODS.find((p) => p.value === period)?.label : ''}`}
-          onReconnectClient={onReconnectClient}
-          onSyncNow={() => void sync()}
-          syncing={busy === 'sync'}
         />
       )}
     </div>

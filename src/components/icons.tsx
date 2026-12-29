@@ -8,6 +8,7 @@ const PATHS: Record<string, React.ReactNode> = {
   folder: (<><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" /><circle cx="12" cy="14" r="2" /><path d="M12 16v2" /></>),
   chart: (<><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>),
   refresh: (<><path d="M21 12a9 9 0 1 1-2.6-6.3" /><path d="M21 3v6h-6" /></>),
+  repeat: (<><path d="M17 2.5 21 6.5l-4 4" /><path d="M3 12.5v-1a5 5 0 0 1 5-5h13" /><path d="M7 21.5 3 17.5l4-4" /><path d="M21 11.5v1a5 5 0 0 1-5 5H3" /></>),
   workflow: (<><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /><path d="M10 6.5h6a2 2 0 0 1 2 2V14M14 17.5H8a2 2 0 0 1-2-2V10" /></>),
   search: (<><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>),
   eye: (<><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z" /><circle cx="12" cy="12" r="3" /></>),

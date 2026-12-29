@@ -4874,11 +4874,7 @@ export default function GestorPage() {
               notify={(text) => { setMessage(text); setError(''); }}
               fail={(text) => setError(text)}
               onSynced={() => { void load(); }}
-              onOpenClients={() => openClientArea('cadastro')}
-              onReconnectClient={(clientId) => {
-                const client = clients.find((c) => c.id === clientId);
-                if (client) setClientModal({ client });
-              }} />
+              onOpenClients={() => openClientArea('cadastro')} />
             <h2 style={{ margin: '28px 0 4px' }}>Relatório mensal (portal do cliente)</h2>
             <p className="hint" style={{ fontSize: 14, marginTop: 0 }}>
               O mês sincronizado da Meta alimenta este relatório e o portal.

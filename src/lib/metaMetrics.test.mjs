@@ -773,7 +773,7 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
       }] };
     } else if (path === 'post-1/insights') {
       const metrics = parsed.searchParams.get('metric').split(',');
-      const values = { reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, total_interactions: 74, profile_visits: 88, follows: 4 };
+      const values = { reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17, total_interactions: 74, profile_visits: 88, follows: 4, reposts: 7 };
       body = parsed.searchParams.get('metric') === 'profile_activity'
         ? { data: [{ name: 'profile_activity', total_value: { breakdowns: [{ results: [
             { dimension_values: ['BIO_LINK_CLICKED'], value: 12 },
@@ -790,7 +790,7 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   // conjunto principal — entregue, guarda e exibe (Big, 2026-12-29).
   assert.deepEqual(post.postInsights, {
     reach: 1500, views: 2100, likes: 42, comments: 6, shares: 9, saved: 17,
-    totalInteractions: 74, profileVisits: 88, follows: 4, bioLinkClicks: 12,
+    totalInteractions: 74, profileVisits: 88, follows: 4, bioLinkClicks: 12, reposts: 7,
   });
   assert.equal(post.likes, 42);
   assert.equal(post.shares, 9);
@@ -818,6 +818,8 @@ test('sync Instagram: insights por publicação e legenda limpa', async () => {
   assert.equal(d.ranking[0].follows, 4);
   assert.equal(d.ranking[0].bioLinkClicks, 12);
   assert.equal(d.bioLinkClicks.value, 12);
+  assert.equal(d.ranking[0].reposts, 7);
+  assert.equal(d.reposts.value, 7);
   assert.ok(Math.abs(d.ranking[0].engagementRate - (74 / 1500) * 100) < 0.001);
   // Sem Story ativo: seção existe com count 0 (estado honesto na tela).
   assert.equal(d.stories.count, 0);
@@ -860,11 +862,11 @@ test('métricas por tipo de mídia: views isolada em foto/carrossel, no conjunto
   const names = (list) => list.map(([name]) => name);
   assert.ok(!names(instagramPostInsightMetrics('IMAGE', 'FEED')).includes('views'));
   assert.ok(!names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('views'));
-  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('IMAGE', 'FEED')), ['views', 'profile_visits', 'follows', 'profile_activity']);
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('IMAGE', 'FEED')), ['views', 'profile_visits', 'follows', 'profile_activity', 'reposts']);
   assert.ok(!names(instagramPostInsightMetrics('IMAGE', 'FEED')).includes('profile_visits'));
-  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('CAROUSEL_ALBUM', 'FEED')), ['views', 'profile_visits', 'follows', 'profile_activity']);
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('CAROUSEL_ALBUM', 'FEED')), ['views', 'profile_visits', 'follows', 'profile_activity', 'reposts']);
   assert.ok(names(instagramPostInsightMetrics('VIDEO', 'REELS')).includes('views'));
-  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('VIDEO', 'REELS')), ['views', 'profile_visits', 'follows', 'profile_activity']);
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('VIDEO', 'REELS')), ['views', 'profile_visits', 'follows', 'profile_activity', 'reposts']);
   assert.ok(names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('reach'));
 });
 
@@ -1177,12 +1179,12 @@ test('bio: profile_activity breakdown BIO_LINK_CLICKED; sem breakdown, null', ()
 test('extras da conta no marcador do snapshot, sem poluir unavailable', () => {
   const stored = encodeDailyExtra(['views: recusa'], { profileVisits: 40, newFollowers: 6 });
   const { extra, clean } = decodeDailyExtra(stored);
-  assert.deepEqual(extra, { profileVisits: 40, newFollowers: 6, profileLinksTaps: undefined });
+  assert.deepEqual(extra, { profileVisits: 40, newFollowers: 6, profileLinksTaps: undefined, reposts: undefined });
   assert.deepEqual(clean, ['views: recusa']);
   // Marcador sempre gravado com versão: sync novo rodou mesmo com recusa.
   const empty = encodeDailyExtra(['x'], {});
   assert.equal(empty[0], 'x');
-  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":2\}$/);
+  assert.match(empty[1], /^__DAILY_EXTRA__\{"v":3\}$/);
 });
 
 test('dashboard: KPIs de perfil da conta; sem conta, soma das publicações rotulada', () => {

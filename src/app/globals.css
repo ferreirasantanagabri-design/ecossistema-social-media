@@ -4689,12 +4689,12 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   color:var(--dim)}
 .md-story-nums strong{color:var(--text);font-weight:800}
 .md-bottom{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-items:start}
-@media(min-width:1100px){.md-bottom{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
-  /* Sem o card "O que a Meta não entregou", Posts em destaque aproveita
-     a largura útil inteira até o outro extremo — nada de metade vazia
-     (Gabriel, 2026-12-29). Grade de métricas distribui em 6 colunas. */
-  .md-bottom>.md-ranking:only-child{grid-column:1/-1}
-  .md-bottom>.md-ranking:only-child .md-post-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(min-width:1100px){
+  /* Card "O que a Meta não entregou" removido (Gabriel, 2026-12-29):
+     Posts em destaque aproveita a largura útil inteira até o outro
+     extremo. Grade de métricas distribui em 6 colunas. */
+  .md-bottom>.md-ranking{grid-column:1/-1}
+  .md-bottom>.md-ranking .md-post-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(min-width:900px){
   /* Irmãs com o mesmo desperdício: conta/Story únicos ocupam a linha toda. */
   .md-accounts>.md-account:only-child{grid-column:1/-1}
@@ -4722,8 +4722,10 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .md-post-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:6px}
 .md-post-stat{border:1px solid var(--border);border-radius:12px;padding:7px 9px;min-width:0;
   background:var(--surface)}
-.md-post-stat small{display:block;text-transform:uppercase;letter-spacing:.05em;
-  font-size:9.5px;font-weight:800;color:var(--dim);line-height:1.25;min-height:24px}
+.md-post-stat small{display:flex;align-items:flex-start;gap:4px;text-transform:uppercase;
+  letter-spacing:.03em;font-size:9px;font-weight:800;color:var(--dim);
+  line-height:1.25;min-height:24px;overflow-wrap:anywhere}
+.md-post-stat small svg{flex:none;margin-top:1px;opacity:.75}
 .md-post-stat strong{font-size:15px;font-weight:800;overflow-wrap:anywhere}
 .md-post-stat.total{border-color:transparent;background:linear-gradient(135deg,#6c5cff,#db2777);color:#fff}
 .md-post-stat.total small{color:rgba(255,255,255,.82)}
@@ -4731,16 +4733,6 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
   .md-rank-item{align-items:flex-start;flex-wrap:wrap}
   .md-rank-main{order:3;flex:1 1 100%}
   .md-rank-item>.button{margin-left:auto}}
-.md-unavailable h2{margin:0 0 4px;font-size:17px}
-.md-unavailable ul{line-height:1.6;padding-left:18px;font-size:13.5px;margin:10px 0 0;
-  color:var(--dim)}
-.md-unavailable li{margin:0 0 10px;overflow-wrap:anywhere}
-.md-unavailable li>.button{display:block;margin:8px 0 0}
-.md-diag{margin-top:6px}
-.md-diag summary{cursor:pointer;font-size:12.5px;color:var(--violet,#6c5cff)}
-.md-diag-text{font-size:12px;line-height:1.55;word-break:break-word;
-  background:var(--surface-2,rgba(108,92,255,.07));border-radius:12px;
-  padding:10px 12px;margin:8px 0;white-space:pre-wrap}
 @media(max-width:640px){
   .md-head{padding:14px}
   .md-head h2{font-size:17px}

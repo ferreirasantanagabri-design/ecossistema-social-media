@@ -411,6 +411,9 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
       data.profileLinksTaps.value !== null
         ? `+ ${num(data.profileLinksTaps.value)} toques nos links do perfil`
         : 'vindos das publicações do período', AMBER],
+    ['Reposts', data.reposts.value === null ? '-' : num(data.reposts.value),
+      data.repostsSource === 'conta' ? 'total da conta no período'
+        : 'vindos das publicações do período', VIOLET],
   ];
   const cardW = (CONTENT_W - 24) / 3;
   kpis.forEach(([label, value, hint, color], index) => {
@@ -585,11 +588,12 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
         ['Novos seguidores', account.newFollowers === null ? '-' : num(account.newFollowers)],
         ['Toques link da bio', account.bioLinkClicks === null ? '-' : num(account.bioLinkClicks)],
         ['Toques links perfil', account.profileLinksTaps === null ? '-' : num(account.profileLinksTaps)],
+        ['Reposts', account.reposts === null ? '-' : num(account.reposts)],
       ];
-      const sw = (CONTENT_W - 48 - 36) / 4;
+      const sw = (CONTENT_W - 48 - 48) / 5;
       stats.forEach(([label, value], i) => {
-        const x = MARGIN + 24 + (i % 4) * (sw + 12);
-        const rowY = pdf.y - 66 - Math.floor(i / 4) * 36;
+        const x = MARGIN + 24 + (i % 5) * (sw + 12);
+        const rowY = pdf.y - 66 - Math.floor(i / 5) * 36;
         pdf.text(label.toUpperCase(), x, rowY, 7.5, true, DIM);
         pdf.text(value, x, rowY - 18, 16, true, NAVY);
       });
@@ -642,6 +646,7 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
       ['Visitas ao perfil', post.profileVisits === null ? '-' : num(post.profileVisits)],
       ['Novos seguidores', post.follows === null ? '-' : num(post.follows)],
       ['Toques link da bio', post.bioLinkClicks === null ? '-' : num(post.bioLinkClicks)],
+      ['Reposts', post.reposts === null ? '-' : num(post.reposts)],
     ];
     const sw = (CONTENT_W - 120 - 36) / 4;
     stats.forEach(([label, value], i) => {
@@ -663,18 +668,6 @@ export function buildMetricsPdf(input: MetricsPdfInput): Uint8Array {
     pdf.text(line, MARGIN + 20, pdf.y - 42 - i * 16, 11, false, DIM);
   });
   pdf.y -= 140;
-  if (data.unavailable.length) {
-    pdf.text('O que a Meta não entregou', MARGIN, pdf.y, 15, true, NAVY);
-    pdf.y -= 28;
-    for (const item of [...new Set(data.unavailable)]) {
-      const lines = wrap(item.split(' — detalhe:')[0], 10.5, CONTENT_W - 30);
-      pdf.ensure(16 * lines.length + 8);
-      pdf.circle(MARGIN + 6, pdf.y - 6, 4, AMBER);
-      lines.forEach((line, i) => pdf.text(line, MARGIN + 20, pdf.y - i * 15, 10.5, false, DIM));
-      pdf.y -= 16 * lines.length + 6;
-    }
-    pdf.y -= 10;
-  }
   pdf.ensure(150);
   pdf.rect(MARGIN, pdf.y, CONTENT_W, 132, clientColor, 20);
   pdf.circle(W - MARGIN - 64, pdf.y - 46, 52, mix(clientColor, WHITE, 0.16));

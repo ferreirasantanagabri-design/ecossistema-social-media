@@ -103,6 +103,7 @@ export async function POST(request: Request) {
           profileVisits: day.profileVisits ?? prevExtra.extra.profileVisits,
           newFollowers: day.newFollowers ?? prevExtra.extra.newFollowers,
           profileLinksTaps: day.profileLinksTaps ?? prevExtra.extra.profileLinksTaps,
+          reposts: day.reposts ?? prevExtra.extra.reposts,
         };
         return {
           owner_id: auth.userId,

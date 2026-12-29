@@ -283,15 +283,12 @@ const VIEWS_COLOR = '#f59e0b';
 const FOLLOWERS_COLOR = '#0d9488';
 const ENGAGEMENT_COLOR = '#db2777';
 
-export default function MetricsDashboard({ data, clients, focusClientId, network, periodLabel, onReconnectClient, onSyncNow, syncing }: {
+export default function MetricsDashboard({ data, clients, focusClientId, network, periodLabel }: {
   data: DashboardData;
   clients: Client[];
   focusClientId: string;
   network: string;
   periodLabel: string;
-  onReconnectClient?: (clientId: string) => void;
-  onSyncNow?: () => void;
-  syncing?: boolean;
 }) {
   const focusClient = clients.find((c) => c.id === focusClientId);
   const networkLabel = network === 'instagram' ? 'Instagram'
@@ -335,8 +332,12 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
           ? `+ ${num(data.profileLinksTaps.value)} toques nos links do perfil`
           : 'vindos das publicações do período',
     },
+    {
+      label: 'Reposts', icon: 'repeat', kpi: data.reposts, format: num,
+      hint: data.repostsSource === 'conta'
+        ? 'total da conta no período' : 'vindos das publicações do período',
+    },
   ];
-  const unavailable = [...new Set(data.unavailable.map(summarizeUnavailable))];
   const connById = new Map(data.scoped.map((c) => [c.id, c]));
 
   return (
@@ -568,6 +569,8 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                         <strong>{account.bioLinkClicks === null ? '—' : num(account.bioLinkClicks)}</strong></div>
                       <div><small>Toques nos links do perfil</small>
                         <strong>{account.profileLinksTaps === null ? '—' : num(account.profileLinksTaps)}</strong></div>
+                      <div><small>Reposts</small>
+                        <strong>{account.reposts === null ? '—' : num(account.reposts)}</strong></div>
                     </div>
                     <Sparkline values={account.spark}
                       color={conn.asset_type === 'instagram' ? ENGAGEMENT_COLOR : '#2563eb'} />
@@ -690,47 +693,50 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                       </div>
                       <div className="md-post-grid">
                         {([
-                          ['Alcance', post.reach], ['Visualizações', post.views],
-                          ['Curtidas', post.likes], ['Comentários', post.comments],
-                          ['Compartilhamentos', post.shares], ['Salvamentos', post.saved],
-                          ['Visitas ao perfil', post.profileVisits],
-                          ['Novos seguidores', post.follows],
-                          ['Toques no link da bio', post.bioLinkClicks],
-                        ] as Array<[string, number | null]>).map(([label, value]) => (
+                          ['Alcance', 'eye', post.reach],
+                          ['Visualizações', 'play', post.views],
+                          ['Curtidas', 'heart', post.likes],
+                          ['Comentários', 'message', post.comments],
+                          ['Compartilhamentos', 'shareArrow', post.shares],
+                          ['Salvamentos', 'bookmark', post.saved],
+                          ['Visitas ao perfil', 'eye', post.profileVisits],
+                          ['Novos seguidores', 'users', post.follows],
+                          ['Toques no link da bio', 'link', post.bioLinkClicks],
+                          ['Reposts', 'repeat', post.reposts],
+                        ] as Array<[string, string, number | null]>).map(([label, icon, value]) => (
                           <div key={label} className="md-post-stat">
-                            <small>{label}</small>
+                            <small><Icon name={icon} size={12} />{label}</small>
                             <strong>{value === null ? '—' : num(value)}</strong>
                           </div>
                         ))}
                         <div className="md-post-stat">
-                          <small>Taxa de engajamento</small>
+                          <small><Icon name="zap" size={12} />Taxa de engajamento</small>
                           <strong>
                             {post.engagementRate === null ? '—' : pct(post.engagementRate)}
                           </strong>
                         </div>
                         <div className="md-post-stat total">
-                          <small>Interações</small>
+                          <small><Icon name="heart" size={12} />Interações</small>
                           <strong>{post.score === null ? '—' : num(post.score)}</strong>
                         </div>
                       </div>
                       {post.reach !== null && post.views === null && (
                         <div className="hint" style={{ fontSize: 12 }}>
                           {data.unavailable.some((item) => item.startsWith('Visualizações por publicação'))
-                            ? 'Visualizações: a Meta não entregou por publicação neste formato na última sincronização — a resposta dela está no diagnóstico em “O que a Meta não entregou”.'
+                            ? 'Visualizações: a Meta não entregou por publicação neste formato na última sincronização.'
                             : 'Visualizações entram na próxima sincronização.'}
                         </div>
                       )}
                       {post.bioLinkClicks === null && conn?.asset_type === 'instagram' && (
                         <div className="hint" style={{ fontSize: 12 }}>
                           Toques no link da bio: a Meta não entregou por publicação
-                          nesta conta — o total da conta está no KPI acima e a
-                          resposta dela no diagnóstico em “O que a Meta não entregou”.
+                          nesta conta — o total da conta está no KPI acima.
                         </div>
                       )}
                       {post.reach === null && post.views === null && (
                         <div className="hint" style={{ fontSize: 12 }}>
                           {data.unavailable.some((item) => item.startsWith('Insights por publicação') && (!conn || item.includes(`(${conn.asset_name})`) || !item.includes('(')))
-                            ? 'A Meta não entregou alcance/visualizações desta conta na última sincronização — o motivo está em “O que a Meta não entregou”.'
+                            ? 'A Meta não entregou alcance/visualizações desta conta na última sincronização.'
                             : 'Alcance/visualizações/salvamentos entram na próxima sincronização com insights por publicação.'}
                         </div>
                       )}
@@ -746,54 +752,6 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
           )}
         </article>
 
-        {(unavailable.length > 0 || data.ranking.some((post) => post.reach === null && post.views === null)) && (
-          <article className="card md-unavailable">
-            <h2>O que a Meta não entregou</h2>
-            <p className="hint" style={{ fontSize: 13 }}>
-              Sem inventar número: o que faltar aqui aparece como “—” nos cards.
-            </p>
-            {onSyncNow && (
-              <button type="button" className="button small" style={{ marginTop: 8 }}
-                onClick={onSyncNow}>
-                {syncing ? 'Sincronizando…' : 'Sincronizar agora'}
-              </button>
-            )}
-            <ul>
-              {unavailable.map((item) => {
-                const raw = data.unavailable.find((r) => summarizeUnavailable(r) === item) ?? item;
-                const detail = raw.includes(' — detalhe: ')
-                  ? raw.split(' — detalhe: ').slice(1).join(' — detalhe: ')
-                  : null;
-                const conn = data.scoped.find((c) => raw.includes(`(${c.asset_name})`));
-                const client = conn?.client_id
-                  ? clients.find((c) => c.id === conn.client_id)
-                  : undefined;
-                const needsReconnect = /Reconecte esta conta/.test(raw);
-                return (
-                  <li key={item}>
-                    <span>{item}</span>
-                    {needsReconnect && client && onReconnectClient && (
-                      <button type="button" className="button small"
-                        onClick={() => onReconnectClient(client.id)}>
-                        Reconectar {client.name}
-                      </button>
-                    )}
-                    {detail && (
-                      <details className="md-diag">
-                        <summary>Diagnóstico da última sincronização</summary>
-                        <p className="md-diag-text">{detail}</p>
-                        <button type="button" className="button ghost small"
-                          onClick={() => { void navigator.clipboard?.writeText(raw); }}>
-                          Copiar diagnóstico
-                        </button>
-                      </details>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </article>
-        )}
       </div>
     </div>
   );

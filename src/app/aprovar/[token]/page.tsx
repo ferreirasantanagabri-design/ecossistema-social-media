@@ -194,7 +194,8 @@ const REPORT_GLOSSARY: Array<[string, string]> = [
   ['Interações', 'Tudo que o público fez com o conteúdo: curtidas, comentários, compartilhamentos e salvamentos somados.'],
   ['Taxa de engajamento', 'De cada 100 pessoas alcançadas, quantas interagiram. Quanto maior, mais o conteúdo mexeu com quem viu.'],
   ['Salvamentos', 'Quantas pessoas guardaram a publicação pra ver depois — sinal forte de conteúdo útil.'],
-  ['Compartilhamentos', 'Quantas pessoas enviaram a publicação pra alguém ou repostaram — o conteúdo viajando sozinho.'],
+  ['Compartilhamentos', 'Quantas pessoas enviaram a publicação pra alguém — o conteúdo viajando sozinho.'],
+  ['Reposts', 'Quantas pessoas republicaram o conteúdo no próprio perfil, mostrando pra audiência delas.'],
 ['Seguidores', 'Total de pessoas que seguem o perfil, e quantas entraram ou saíram no período.'],
   ['Visitas ao perfil', 'Quantas vezes as pessoas entraram no perfil — geralmente depois de ver uma publicação.'],
   ['Novos seguidores', 'Quantas pessoas começaram a seguir o perfil no período.'],
@@ -218,6 +219,7 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
       data.profileLinksTaps !== null
         ? `+ ${fmt(data.profileLinksTaps)} nos links do perfil`
         : 'vindos das publicações'],
+    ['Reposts', fmt(data.reposts), 'no período'],
   ];
   return (
     <section className="card reveal portal-report-net" aria-label={`Relatório ${data.label}`}>
@@ -277,6 +279,7 @@ function NetworkReportSection({ data, color }: { data: PortalNetworkReport; colo
                     <span>Visitas ao perfil <b>{fmt(post.profileVisits)}</b></span>
                     <span>Novos seguidores <b>{fmt(post.follows)}</b></span>
                     <span>Toques no link da bio <b>{fmt(post.bioLinkClicks)}</b></span>
+                    <span>Reposts <b>{fmt(post.reposts)}</b></span>
                 </div>
                 {post.permalink ? (
                   <a className="button ghost small" href={post.permalink}

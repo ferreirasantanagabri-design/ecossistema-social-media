@@ -134,7 +134,8 @@ export function needsAutoSync(
       if (!post.caption || idx < 0) return false;
       try {
         const parsed = JSON.parse(post.caption.slice(idx + marker.length));
-        return !('profileVisits' in parsed) || !('bioLinkClicks' in parsed);
+        return !('profileVisits' in parsed) || !('bioLinkClicks' in parsed)
+          || !('reposts' in parsed);
       } catch { return true; }
     });
     if (stalePost) return true;
