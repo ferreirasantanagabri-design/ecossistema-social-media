@@ -726,6 +726,13 @@ export default function MetricsDashboard({ data, clients, focusClientId, network
                           <strong>{post.score === null ? '—' : num(post.score)}</strong>
                         </div>
                       </div>
+                      {post.reach !== null && post.views === null && (
+                        <div className="hint" style={{ fontSize: 12 }}>
+                          {data.unavailable.some((item) => item.startsWith('Visualizações por publicação'))
+                            ? 'Visualizações: a Meta não entregou por publicação neste formato na última sincronização — a resposta dela está no diagnóstico em “O que a Meta não entregou”.'
+                            : 'Visualizações entram na próxima sincronização.'}
+                        </div>
+                      )}
                       {post.reach === null && post.views === null && (
                         <div className="hint" style={{ fontSize: 12 }}>
                           {data.unavailable.some((item) => item.startsWith('Insights por publicação') && (!conn || item.includes(`(${conn.asset_name})`) || !item.includes('(')))

@@ -852,7 +852,7 @@ test('métricas por tipo de mídia: views isolada em foto/carrossel, no conjunto
   assert.deepEqual(names(instagramPostInsightIsolatedMetrics('IMAGE', 'FEED')), ['views']);
   assert.deepEqual(names(instagramPostInsightIsolatedMetrics('CAROUSEL_ALBUM', 'FEED')), ['views']);
   assert.ok(names(instagramPostInsightMetrics('VIDEO', 'REELS')).includes('views'));
-  assert.deepEqual(instagramPostInsightIsolatedMetrics('VIDEO', 'REELS'), []);
+  assert.deepEqual(names(instagramPostInsightIsolatedMetrics('VIDEO', 'REELS')), ['views']);
   assert.ok(names(instagramPostInsightMetrics('CAROUSEL_ALBUM', 'FEED')).includes('reach'));
 });
 
@@ -1043,4 +1043,58 @@ test('dashboard: unavailable do snapshot mais recente fora do recorte não some'
     range: { start: '2026-12-22', end: '2026-12-28' }, now: dashNow,
   });
   assert.ok(d.unavailable.some((u) => u.includes('HTTP 400')), JSON.stringify(d.unavailable));
+});
+
+test('views: variante metric_type=total_value entrega quando a simples volta vazia', async () => {
+  const seen = [];
+  const fetchFn = westFetch(async (parsed) => {
+    const metrics = parsed.searchParams.get('metric').split(',');
+    seen.push(`${metrics.join(',')}|${parsed.searchParams.get('metric_type') ?? ''}`);
+    if (metrics[0] === 'views' && parsed.searchParams.get('metric_type') === 'total_value') {
+      return { ok: true, status: 200, json: async () => ({ data: [{ name: 'views', total_value: { value: 512 } }] }) };
+    }
+    if (metrics[0] === 'views' || metrics[0] === 'total_views') {
+      return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    }
+    const values = { reach: 406, likes: 29, comments: 1, shares: 2, saved: 7, total_interactions: 32 };
+    return { ok: true, status: 200, json: async () => ({ data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) }) };
+  });
+  const result = await syncInstagramAsset('ig-west', 'token', fetchFn, new Date('2026-12-29T12:00:00Z'));
+  const post = result.posts.find((p) => p.externalId === 'west-1');
+  assert.equal(post.postInsights.views, 512);
+  assert.ok(seen.includes('views|'));
+  assert.ok(seen.includes('views|total_value'));
+  assert.ok(!result.unavailable.some((u) => u.startsWith('Visualizações por publicação')));
+});
+
+test('views: total_views entrega; todas recusadas geram diagnóstico com cada tentativa', async () => {
+  const fetchFn = westFetch(async (parsed) => {
+    const metrics = parsed.searchParams.get('metric').split(',');
+    if (metrics[0] === 'total_views' && !parsed.searchParams.get('metric_type')) {
+      return { ok: true, status: 200, json: async () => ({ data: [{ name: 'total_views', values: [{ value: 640 }] }] }) };
+    }
+    if (metrics[0] === 'views' || metrics[0] === 'total_views') {
+      return { ok: false, status: 400, json: async () => ({ error: { message: '(#100) unsupported', code: 100, error_subcode: 33 } }) };
+    }
+    const values = { reach: 406, likes: 29, comments: 1, shares: 2, saved: 7, total_interactions: 32 };
+    return { ok: true, status: 200, json: async () => ({ data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) }) };
+  });
+  const result = await syncInstagramAsset('ig-west', 'token', fetchFn, new Date('2026-12-29T12:00:00Z'));
+  assert.equal(result.posts.find((p) => p.externalId === 'west-1').postInsights.views, 640);
+
+  const fetchAllFail = westFetch(async (parsed) => {
+    const metrics = parsed.searchParams.get('metric').split(',');
+    if (metrics[0] === 'views' || metrics[0] === 'total_views') {
+      return { ok: false, status: 400, json: async () => ({ error: { message: '(#100) unsupported', code: 100, error_subcode: 33 } }) };
+    }
+    const values = { reach: 406, likes: 29, comments: 1, shares: 2, saved: 7, total_interactions: 32 };
+    return { ok: true, status: 200, json: async () => ({ data: metrics.map((name) => ({ name, values: [{ value: values[name] }] })) }) };
+  });
+  const failed = await syncInstagramAsset('ig-west', 'token', fetchAllFail, new Date('2026-12-29T12:00:00Z'));
+  const item = failed.unavailable.find((u) => u.startsWith('Visualizações por publicação'));
+  assert.ok(item, JSON.stringify(failed.unavailable));
+  for (const frag of ['metric=views token', 'metric=views metric_type=total_value', 'metric=total_views token', 'metric=total_views metric_type=total_value', 'HTTP 400', 'código 100', 'subcódigo 33']) {
+    assert.ok(item.includes(frag), `${frag} :: ${item}`);
+  }
+  assert.ok(!item.includes('access_token=token'));
 });

@@ -830,6 +830,8 @@ function readInsightValue(body: InsightsResponse, name: string): number | null {
 export interface PostInsightsAttempt {
   endpoint: string;
   metrics: string[];
+  /** Parâmetros além de metric (ex.: metric_type=total_value), sem token. */
+  params?: string;
   tokenLabel: string;
   ok: boolean;
   delivered: string[];
@@ -852,7 +854,7 @@ function attemptFromError(
 }
 
 export function formatPostInsightsAttempt(a: PostInsightsAttempt): string {
-  const base = `GET ${a.endpoint} metric=${a.metrics.join(',')} token=${a.tokenLabel}`;
+  const base = `GET ${a.endpoint} metric=${a.metrics.join(',')}${a.params ? ` ${a.params}` : ''} token=${a.tokenLabel}`;
   if (a.ok) {
     return `${base} -> OK, entregou: ${a.delivered.length ? a.delivered.join(',') : 'nenhuma métrica (data vazio)'}`;
   }
@@ -933,30 +935,50 @@ export async function fetchPostInsights(
       }
     }
   }
-  // Métricas isoladas (ex.: views de foto/carrossel): uma chamada só
-  // pra ela, depois do conjunto principal já garantido. Se a Meta
-  // entregar, guarda; se recusar ou voltar vazio, o erro fica só
-  // nela — alcance/salvamentos nunca caem junto.
+  // Visualizações por publicação: sequência isolada de variantes
+  // válidas da Graph v25, primeira que entregar número vence —
+  // views simples, views com metric_type=total_value (formato das
+  // métricas de conta) e total_views agregado (IG+FB+impulsionado,
+  // o número do app). Cada tentativa entra no diagnóstico com
+  // parâmetros/HTTP/código/mensagem ou valor, sem token.
   for (const [name, field] of isolated) {
     if (insights[field] !== null) continue;
-    try {
-      const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
-        metric: name, access_token: token,
-      }, fetchFn);
-      insights[field] = readInsightValue(body, name);
-      attempts.push({
-        endpoint, metrics: [name], tokenLabel, ok: true,
-        delivered: insights[field] !== null ? [name] : [],
-        code: null, subcode: null, status: 200, message: null,
-      });
-      if (insights[field] === null && isolatedError === null) {
-        isolatedError = new MetaApiError(
-          `A Meta respondeu sem entregar ${name} (data vazio).`, null, null, 200,
-        );
+    const variants: Array<{ metric: string; extra?: Record<string, string> }> =
+      field === 'views'
+        ? [
+            { metric: 'views' },
+            { metric: 'views', extra: { metric_type: 'total_value' } },
+            { metric: 'total_views' },
+            { metric: 'total_views', extra: { metric_type: 'total_value' } },
+          ]
+        : [{ metric: name }];
+    for (const variant of variants) {
+      if (insights[field] !== null) break;
+      const paramsLabel = variant.extra
+        ? Object.entries(variant.extra).map(([k, v]) => `${k}=${v}`).join('&')
+        : undefined;
+      try {
+        const body = await graphGet<InsightsResponse>(`${postId}/insights`, {
+          metric: variant.metric, ...(variant.extra ?? {}), access_token: token,
+        }, fetchFn);
+        insights[field] = readInsightValue(body, variant.metric);
+        attempts.push({
+          endpoint, metrics: [variant.metric], params: paramsLabel, tokenLabel, ok: true,
+          delivered: insights[field] !== null ? [`${variant.metric}=${insights[field]}`] : [],
+          code: null, subcode: null, status: 200, message: null,
+        });
+        if (insights[field] === null && isolatedError === null) {
+          isolatedError = new MetaApiError(
+            `A Meta respondeu sem entregar ${variant.metric} (data vazio).`, null, null, 200,
+          );
+        }
+      } catch (e) {
+        if (isolatedError === null) isolatedError = e;
+        attempts.push({
+          ...attemptFromError(endpoint, [variant.metric], tokenLabel, e),
+          params: paramsLabel,
+        });
       }
-    } catch (e) {
-      if (isolatedError === null) isolatedError = e;
-      attempts.push(attemptFromError(endpoint, [name], tokenLabel, e));
     }
   }
   const any = Object.values(insights).some((v) => v !== null);
@@ -997,8 +1019,10 @@ export function instagramPostInsightMetrics(
 export function instagramPostInsightIsolatedMetrics(
   mediaType: string | null, mediaProductType?: string | null,
 ): Array<[string, keyof PostInsights]> {
-  const isVideo = mediaType === 'VIDEO' || mediaProductType === 'REELS';
-  return isVideo ? [] : [['views', 'views']];
+  void mediaType; void mediaProductType;
+  // Sempre: se o conjunto não entregar views (vídeo incluso), a
+  // sequência isolada de variantes tenta; se já veio, é pulada.
+  return [['views', 'views']];
 }
 
 function isPermissionError(err: unknown): boolean {
@@ -1084,7 +1108,7 @@ async function attachPostInsights(
           lastViewsError = isolatedError;
           if (!viewsSamplePost || viewsSamplePost === post) {
             viewsSamplePost = post;
-            const viewsAttempts = attempts.filter((a) => a.metrics.includes('views'));
+            const viewsAttempts = attempts.filter((a) => a.metrics.some((m) => m === 'views' || m === 'total_views'));
             viewsSampleAttempts = tokenLabel === 'principal'
               ? viewsAttempts
               : [...viewsSampleAttempts, ...viewsAttempts];
