@@ -5468,18 +5468,54 @@ input:focus,select:focus,textarea:focus{border-color:transparent;background:var(
 .postagem-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .postagem-actions{margin-top:auto;align-self:end}
 .postagem-card.landed{box-shadow:inset 0 0 0 2px var(--accent2,#6c5cff)}
-.postagens-kanban .postagem-card{grid-template-columns:88px minmax(0,1fr);gap:11px;
-  padding:11px;height:350px;cursor:grab;touch-action:pan-y}
+/* Card dentro da coluna = card alinhado (anexo 2, Gabriel 30/12):
+   miniatura grande à esquerda na proporção do preset, título/meta/
+   legenda à direita e ações embaixo alinhadas — sem encolher a arte,
+   sem buraco entre miniatura e texto e sem espaçamento maluco.
+   Coluna focada mais larga pra o card respirar; em coluna estreita
+   as ações descem pra largura toda do card, sem empilhar torto. */
+.postagens-kanban .stage-col{container-type:inline-size}
+.postagens-kanban .kanban-col-body{gap:12px}
+.postagens-kanban .postagem-card{cursor:grab;touch-action:pan-y}
 .postagens-kanban .postagem-card:active{cursor:grabbing}
-.postagens-kanban .postagem-thumb{height:118px}
-.postagens-kanban .postagem-thumb-art{
-  width:min(88px,calc(118px * var(--postagem-thumb-ratio-num,.75)))}
-.postagens-kanban .postagem-title{font-size:14.5px}
-.postagens-kanban .postagem-caption{font-size:12.5px;-webkit-line-clamp:2}
-.postagens-kanban .postagem-actions{gap:6px}
-.postagens-kanban .postagem-actions .button{padding:7px 10px;font-size:12px}
-.postagens-kanban .kanban-col-body{gap:10px}
-.postagens-kanban .postagem-thumb-open{left:4px;bottom:4px;padding:4px 7px;font-size:10.5px}
+@media(min-width:768px){
+  .stage-columns.kanban.postagens-kanban .stage-col.kanban-focus{flex-grow:1.7}
+  .postagens-kanban .postagem-card{
+    grid-template-columns:112px minmax(0,1fr);
+    grid-template-rows:min-content min-content 1fr min-content;
+    grid-template-areas:"thumb head" "thumb meta" "thumb caption" "actions actions";
+    column-gap:13px;row-gap:7px;padding:14px;height:304px;align-items:start}
+  .postagens-kanban .postagem-thumb{grid-area:thumb;height:150px;align-self:start}
+  .postagens-kanban .postagem-thumb-art{
+    width:min(112px,calc(150px * var(--postagem-thumb-ratio-num,.75)))}
+  .postagens-kanban .postagem-main{display:contents}
+  .postagens-kanban .postagem-main>:nth-child(1){grid-area:head;min-width:0}
+  .postagens-kanban .postagem-main>:nth-child(2){grid-area:meta;min-width:0}
+  .postagens-kanban .postagem-main>:nth-child(3){grid-area:caption;min-width:0}
+  .postagens-kanban .postagem-actions{grid-area:actions;margin-top:4px;align-self:end}
+  .postagens-kanban .postagem-caption{-webkit-line-clamp:2;max-height:42px;min-height:0;align-self:start}
+  .postagens-kanban .postagem-main>:nth-child(2){
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    max-height:36px;min-height:0;margin-top:0}
+  /* Coluna larga: exatamente o card da vista Geral (anexo 2) —
+     miniatura 126×168, ações embaixo do texto, mesma altura. */
+  @container (min-width:460px){
+    .postagens-kanban .postagem-card{
+      grid-template-columns:126px minmax(0,1fr);grid-template-rows:none;
+      grid-template-areas:none;gap:14px;height:276px;align-items:stretch}
+    .postagens-kanban .postagem-thumb{grid-area:auto;height:168px;align-self:center}
+    .postagens-kanban .postagem-thumb-art{
+      width:min(126px,calc(168px * var(--postagem-thumb-ratio-num,.75)))}
+    .postagens-kanban .postagem-main{display:grid;height:100%;
+      grid-template-rows:auto auto 1fr auto;gap:7px;align-content:start}
+    .postagens-kanban .postagem-caption{-webkit-line-clamp:3;max-height:none}
+    .postagens-kanban .postagem-main>:nth-child(2){display:block;max-height:none}
+    .postagens-kanban .postagem-main>:nth-child(1),
+    .postagens-kanban .postagem-main>:nth-child(2),
+    .postagens-kanban .postagem-main>:nth-child(3),
+    .postagens-kanban .postagem-actions{grid-area:auto}
+  }
+}
 @media(max-width:767px){
   .postagem-card{height:auto;min-height:0}
   .postagens-grid .postagem-thumb{height:300px}

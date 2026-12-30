@@ -1394,3 +1394,9 @@ Audiência da conta continua.
   Geral destrincha como antes, com filtro por status.
 - Todos os blocos do mesmo tamanho nas duas vistas, sem sobra
   absurda: título/legenda com teto de linhas e ações embaixo.
+- Correção do card no Kanban (30/12): miniatura grande à esquerda
+  na proporção do preset (126×168 em coluna larga, igual à vista
+  Geral), título/meta/legenda à direita e ações embaixo alinhadas,
+  sem buraco entre miniatura e texto; coluna focada mais larga e,
+  em coluna estreita, ações na largura toda do card sem sobrepor a
+  legenda. Blocos do mesmo tamanho, sem espaçamento maluco.
