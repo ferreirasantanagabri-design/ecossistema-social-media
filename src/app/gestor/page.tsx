@@ -29,6 +29,7 @@ import {
   serializeScript, withPostScript, type VideoScript,
 } from '@/lib/scripts';
 import { parseClientComment, withClientComment } from '@/lib/clientComment';
+import { artOpenTarget } from '@/lib/openArt';
 import { NOTIFICATION_EVENTS, markAllNotificationsRead, visibleNotifications } from '@/lib/notifications';
 import { activePostOptions, parsePostOptions, winningOption, withPostOptions } from '@/lib/postOptions';
 import { saveDocument, saveDocumentTemplate } from '@/services/documents';
@@ -170,6 +171,15 @@ function fullCaption(post: Post): string {
 function artLink(post: Post): string | null {
   const media = resolvePostMedia(post.media_url, post.checklist);
   return media.canvaUrl ?? media.capcutUrl ?? media.urls[0] ?? null;
+}
+/** "Abrir arte" (Gabriel, 30/12): no celular, Canva abre no app se
+ *  instalado (universal link iOS / intent Android com fallback web);
+ *  desktop e demais links seguem web em nova aba. */
+function openArt(event: React.MouseEvent, link: string) {
+  const target = artOpenTarget(link, navigator.userAgent, navigator.maxTouchPoints);
+  if (target.kind === 'web') return;
+  event.preventDefault();
+  window.location.href = target.href;
 }
 /** Chave local yyyy-mm-dd de um ISO (dia do calendário, sem fuso trocado). */
 function dayKeyOf(iso: string | null): string {
@@ -5019,7 +5029,8 @@ export default function GestorPage() {
                                 Hashtags</button>
                             ) : null}
                             {link ? (
-                              <a className="button ghost small" href={link} target="_blank" rel="noreferrer">
+                              <a className="button ghost small" href={link} target="_blank" rel="noreferrer"
+                                onClick={(e) => openArt(e, link)}>
                                 <Icon name="link" size={14} /> Abrir arte</a>
                             ) : null}
                             <button type="button" className="button ghost small"
