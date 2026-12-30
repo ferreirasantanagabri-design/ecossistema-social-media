@@ -1400,3 +1400,12 @@ Audiência da conta continua.
   sem buraco entre miniatura e texto; coluna focada mais larga e,
   em coluna estreita, ações na largura toda do card sem sobrepor a
   legenda. Blocos do mesmo tamanho, sem espaçamento maluco.
+- Card do Kanban compacto (30/12): preview sobe ao lado do título e
+  embaixo dele ficam os ícones da próxima etapa (Aprovado →
+  Agendado/Publicado, Agendado → Publicado, Revisão → Aprovado,
+  Publicado → nenhum), clicáveis com tooltip e confirmação ao mover
+  para Publicado/Revisão; no Kanban eles substituem os botões de
+  texto "Marcar Agendado/Publicado" (a vista Geral mantém). Colunas
+  laterais mais compactas, sem legenda sobrepondo o botão Copiar;
+  blocos claramente separados dentro da coluna (fundo próprio, borda
+  na cor da etapa, sombra e respiro).

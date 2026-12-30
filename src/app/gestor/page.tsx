@@ -4963,7 +4963,7 @@ export default function GestorPage() {
                 </label>
               </div>
               {(() => {
-                const renderCard = (post: Post) => {
+                const renderCard = (post: Post, inKanban = false) => {
                     const client = clientById(post.client_id);
                     const postOpts = activePostOptions(post);
                     const winner = postOpts
@@ -4992,6 +4992,15 @@ export default function GestorPage() {
                       ? '9 / 16'
                       : post.format === 'Vídeo' ? '16 / 9'
                       : `${thumbPreset.width} / ${thumbPreset.height}`;
+                    /* Atalhos da próxima etapa embaixo do preview
+                       (Gabriel, 30/12): Aprovado → Agendado/Publicado,
+                       Agendado → Publicado, Revisão → Aprovado,
+                       Publicado → nenhum. Dinâmico pelo status. */
+                    const nextStages: PostStatus[] = !inKanban ? []
+                      : post.status === 'Aprovado' ? ['Agendado', 'Publicado']
+                      : post.status === 'Agendado' ? ['Publicado']
+                      : post.status === 'Em Revisão (Ajuste Solicitado)' ? ['Aprovado']
+                      : [];
                     return (
                       <article key={post.id}
                         className={`card postagem-card${landedId === post.id ? ' landed' : ''}`}
@@ -4999,6 +5008,7 @@ export default function GestorPage() {
                           ? (e) => startDrag(e, 'post', post.id, post.title,
                               `${client?.name ?? 'Cliente'} · ${postStatusLabel(post.status)}`)
                           : undefined}>
+                        <div className="postagem-rail">
                         <button type="button" className="postagem-thumb" title="Ver preview / tela cheia"
                           style={{ '--postagem-thumb-ratio': thumbRatio,
                             '--postagem-thumb-ratio-num': thumbRatioNum } as React.CSSProperties}
@@ -5022,6 +5032,34 @@ export default function GestorPage() {
                           <span className="postagem-thumb-open"><Icon name="expand" size={15} /> Preview</span>
                           </span>
                         </button>
+                        {nextStages.length ? (
+                          <div className="postagem-stage-shortcuts"
+                            aria-label="Mover para a próxima etapa">
+                            {nextStages.map((stage) => {
+                              const stageLabel = postStatusLabel(stage);
+                              return (
+                                <button key={stage} type="button" data-no-drag
+                                  className="postagem-stage-shortcut" disabled={busy}
+                                  style={{ '--shortcut-color': STATUS_COLOR[stage] } as React.CSSProperties}
+                                  title={`Mover para ${stageLabel}`}
+                                  aria-label={`Mover “${post.title}” para ${stageLabel}`}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={() => {
+                                    if ((stage === 'Publicado'
+                                      || stage === 'Em Revisão (Ajuste Solicitado)')
+                                      && !window.confirm(`Mover “${post.title}” para ${stageLabel}?`)) return;
+                                    void changePostStatus(post, stage);
+                                  }}>
+                                  <span className="postagem-stage-shortcut-icon">
+                                    <Icon name={STATUS_ICON[stage] ?? 'kanban'} size={16} />
+                                  </span>
+                                  <small>{stageLabel}</small>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                        </div>
                         <div className="postagem-main">
                           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                             <strong className="postagem-title">{post.title}</strong>
@@ -5058,12 +5096,12 @@ export default function GestorPage() {
                             <button type="button" className="button ghost small"
                               onClick={() => setPostModal({ post })}>
                               <Icon name="pencil" size={14} /> Editar</button>
-                            {post.status === 'Aprovado' ? (
+                            {!inKanban && post.status === 'Aprovado' ? (
                               <button type="button" className="button ghost small" disabled={busy}
                                 onClick={() => changePostStatus(post, 'Agendado')}>
                                 Marcar Agendado</button>
                             ) : null}
-                            {post.status !== 'Publicado' ? (
+                            {!inKanban && post.status !== 'Publicado' ? (
                               <button type="button" className="button ghost small" disabled={busy}
                                 onClick={() => changePostStatus(post, 'Publicado')}>
                                 <Icon name="check" size={14} /> Marcar Publicado</button>
@@ -5080,7 +5118,7 @@ export default function GestorPage() {
                         ? 'Troque o status ou limpe a busca para ver as outras postagens.'
                         : 'Assim que o cliente aprovar pelo link, o conteúdo aparece aqui — não some mais.'} />
                   ) : (
-                    <div className="postagens-grid">{list.map(renderCard)}</div>
+                    <div className="postagens-grid">{list.map((post) => renderCard(post))}</div>
                   );
                 }
                 return (<>
@@ -5131,7 +5169,7 @@ export default function GestorPage() {
                           <div className="kanban-col-body">
                             {column.length === 0
                               ? <div className="stage-empty">Solte posts aqui</div>
-                              : column.map(renderCard)}
+                              : column.map((post) => renderCard(post, true))}
                           </div>
                         </section>
                       );
