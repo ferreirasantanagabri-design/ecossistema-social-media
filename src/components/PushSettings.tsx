@@ -9,9 +9,10 @@ import {
   type PushDevice, type PushDeviceState,
 } from '@/lib/push';
 import {
-  DEVICES_SQL_PENDING_MESSAGE, DevicesSetupError, formatLastSeen,
-  getDeviceKey, listManagerDevices, managerDeviceHeartbeat,
-  restoreManagerDevice, revokeManagerDevice, type ManagerDevice,
+  DEVICES_SQL_PENDING_MESSAGE, DevicesSetupError, deleteManagerDevice,
+  formatLastSeen, getDeviceKey, listManagerDevices,
+  managerDeviceHeartbeat, renameManagerDevice, restoreManagerDevice,
+  revokeManagerDevice, type ManagerDevice,
 } from '@/lib/devices';
 
 function formatDeviceDate(iso: string): string {
@@ -46,6 +47,9 @@ export default function PushSettings({ ownerId, onMessage, onSessionRevoked }: {
   const [busyDevice, setBusyDevice] = useState('');
   const [confirmRemove, setConfirmRemove] = useState('');
   const [confirmRevoke, setConfirmRevoke] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState('');
+  const [renamingId, setRenamingId] = useState('');
+  const [renameValue, setRenameValue] = useState('');
   const [error, setError] = useState('');
   const [, setTick] = useState(0);
   const revokedHandledRef = useRef(false);
@@ -115,6 +119,8 @@ export default function PushSettings({ ownerId, onMessage, onSessionRevoked }: {
       const message = await action();
       setConfirmRemove('');
       setConfirmRevoke('');
+      setConfirmDelete('');
+      setRenamingId('');
       await refresh();
       if (message) onMessage(message);
     } catch (err) {
@@ -146,7 +152,8 @@ export default function PushSettings({ ownerId, onMessage, onSessionRevoked }: {
   const onlineCount = sessions?.filter((session) => session.online).length ?? 0;
   const sessionNameByKey = new Map(
     (sessions ?? []).map((session) => [
-      session.deviceKey, describePushDevice(session.userAgent).name,
+      session.deviceKey,
+      session.customName ?? describePushDevice(session.userAgent).name,
     ]),
   );
 
@@ -211,6 +218,7 @@ export default function PushSettings({ ownerId, onMessage, onSessionRevoked }: {
           <div style={{ display: 'grid', gap: 8 }}>
             {sessions.map((session) => {
               const description = describePushDevice(session.userAgent);
+              const displayName = session.customName ?? description.name;
               const isCurrent = session.deviceKey === thisDeviceKey;
               const deviceBusy = busyDevice === session.id;
               const revoked = Boolean(session.revokedAt);
@@ -222,7 +230,17 @@ export default function PushSettings({ ownerId, onMessage, onSessionRevoked }: {
                   </span>
                   <div className="grow" style={{ minWidth: 0 }}>
                     <div className="row" style={{ gap: 6 }}>
-                      <strong style={{ fontSize: 14 }}>{description.name}</strong>
+                      <strong style={{ fontSize: 14 }}>{displayName}</strong>
+                      <button type="button" className="device-icon-action"
+                        title="Renomear aparelho" aria-label={`Renomear ${displayName}`}
+                        disabled={deviceBusy || busy}
+                        onClick={() => {
+                          setRenamingId(session.id);
+                          setRenameValue(session.customName ?? '');
+                          setConfirmDelete('');
+                        }}>
+                        <Icon name="pencil" size={14} />
+                      </button>
                       {isCurrent ? <span className="badge green"><i />Este aparelho</span> : null}
                       {revoked
                         ? <span className="badge amber"><i />Acesso desconectado</span>
@@ -231,11 +249,48 @@ export default function PushSettings({ ownerId, onMessage, onSessionRevoked }: {
                           : <span className="badge"><i />Offline</span>}
                     </div>
                     <p className="muted small" style={{ margin: '2px 0 0' }}>
+                      {session.customName ? `${description.name} · ` : ''}
                       {revoked
                         ? `Desconectado em ${formatDeviceDate(session.revokedAt ?? '')} · `
                         : `${formatLastSeen(session.lastSeenAt)} · `}
                       primeiro acesso em {formatDeviceDate(session.firstSeenAt)}
                     </p>
+                    {renamingId === session.id ? (
+                      <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                        <input className="device-rename-input" value={renameValue}
+                          maxLength={60} autoFocus
+                          placeholder={description.name}
+                          aria-label="Novo nome do aparelho"
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              void runDevice(session.id, async () => {
+                                await renameManagerDevice(session.id, renameValue);
+                                return renameValue.trim()
+                                  ? `Aparelho renomeado para “${renameValue.trim()}” — vale em todos os aparelhos.`
+                                  : 'Nome personalizado removido — voltou ao nome automático.';
+                              });
+                            }
+                            if (e.key === 'Escape') setRenamingId('');
+                          }} />
+                        <button type="button" className="button small"
+                          disabled={deviceBusy}
+                          onClick={() => void runDevice(session.id, async () => {
+                            await renameManagerDevice(session.id, renameValue);
+                            return renameValue.trim()
+                              ? `Aparelho renomeado para “${renameValue.trim()}” — vale em todos os aparelhos.`
+                              : 'Nome personalizado removido — voltou ao nome automático.';
+                          })}>
+                          Salvar nome
+                        </button>
+                        <button type="button" className="button ghost small"
+                          disabled={deviceBusy}
+                          onClick={() => setRenamingId('')}>
+                          Cancelar
+                        </button>
+                        <span className="muted small">Vazio volta ao nome automático.</span>
+                      </div>
+                    ) : null}
                   </div>
                   <div className="push-device-actions">
                     {revoked ? (
@@ -289,7 +344,50 @@ export default function PushSettings({ ownerId, onMessage, onSessionRevoked }: {
                         Desconectar acesso
                       </button>
                     )}
+                    {confirmDelete === session.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="button small push-device-remove"
+                          disabled={deviceBusy}
+                          onClick={() => void runDevice(session.id, async () => {
+                            await deleteManagerDevice(session.id);
+                            if (isCurrent) {
+                              revokedHandledRef.current = true;
+                              onSessionRevoked?.();
+                              return '';
+                            }
+                            return `${displayName} excluído da lista e com acesso encerrado. O push dele não foi apagado; se entrar de novo com e-mail e senha, ele volta à lista.`;
+                          })}
+                        >
+                          Confirmar excluir
+                        </button>
+                        <button
+                          type="button"
+                          className="button ghost small"
+                          disabled={deviceBusy}
+                          onClick={() => setConfirmDelete('')}
+                        >
+                          Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="device-icon-action danger"
+                        title="Excluir aparelho" aria-label={`Excluir ${displayName}`}
+                        disabled={deviceBusy || busy}
+                        onClick={() => { setConfirmDelete(session.id); setConfirmRevoke(''); }}>
+                        <Icon name="trash" size={15} />
+                      </button>
+                    )}
                   </div>
+                  {confirmDelete === session.id ? (
+                    <p className="muted small" style={{ margin: 0, width: '100%' }}>
+                      Excluir tira {displayName} da lista e encerra o acesso dele
+                      {isCurrent ? ' — é este aparelho: você sai do sistema agora' : ''}.
+                      As notificações push não são apagadas; entrar de novo com
+                      e-mail e senha naquele aparelho traz ele de volta à lista.
+                    </p>
+                  ) : null}
                   {confirmRevoke === session.id && !revoked ? (
                     <p className="muted small" style={{ margin: 0, width: '100%' }}>
                       {isCurrent
@@ -440,7 +538,7 @@ export default function PushSettings({ ownerId, onMessage, onSessionRevoked }: {
                       </span>
                       <div className="grow" style={{ minWidth: 0 }}>
                         <div className="row" style={{ gap: 6 }}>
-                          <strong style={{ fontSize: 14 }}>{description.name}</strong>
+                          <strong style={{ fontSize: 14 }}>{linkedName ?? description.name}</strong>
                           {isCurrent ? <span className="badge green"><i />Este aparelho</span> : null}
                           {device.paused
                             ? <span className="badge amber"><i />Pausado</span>

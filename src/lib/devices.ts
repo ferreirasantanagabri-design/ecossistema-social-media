@@ -88,6 +88,8 @@ export async function managerDeviceHeartbeat(): Promise<HeartbeatResult> {
 export interface ManagerDevice {
   id: string;
   deviceKey: string;
+  /** Nome dado pelo gestor (renomear); null = nome automático. */
+  customName: string | null;
   userAgent: string | null;
   firstSeenAt: string;
   lastSeenAt: string;
@@ -98,11 +100,38 @@ export interface ManagerDevice {
 
 export const ONLINE_WINDOW_MS = 75_000;
 
+export const DEVICES_RENAME_SQL_PENDING_MESSAGE =
+  'Falta rodar o SQL de renomear/excluir aparelhos no Supabase (arquivo '
+  + 'ecossistema-social-media-aparelhos-nomes.sql, ou o SQL cumulativo '
+  + 'atualizado) para renomear e excluir. A lista, o desconectar e o '
+  + 'push seguem funcionando sem ele.';
+
+function isMissingRenameError(
+  error: { code?: string; message?: string } | null,
+): boolean {
+  if (!error) return false;
+  return error.code === '42703'
+    || error.code === 'PGRST202'
+    || error.code === 'PGRST204'
+    || /custom_name|deleted_at|manager_device_rename|manager_device_delete/i
+      .test(error.message ?? '');
+}
+
 export async function listManagerDevices(): Promise<ManagerDevice[]> {
-  const { data, error } = await getSupabaseBrowser()
+  const supabase = getSupabaseBrowser();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let { data, error }: { data: any[] | null; error: { code?: string; message?: string } | null } = await supabase
     .from('manager_devices')
-    .select('id, device_key, user_agent, first_seen_at, last_seen_at, revoked_at')
+    .select('id, device_key, custom_name, user_agent, first_seen_at, last_seen_at, revoked_at, deleted_at')
+    .is('deleted_at', null)
     .order('last_seen_at', { ascending: false });
+  if (error && isMissingRenameError(error)) {
+    // Sem o SQL de nomes: lista como antes, sem nome personalizado.
+    ({ data, error } = await supabase
+      .from('manager_devices')
+      .select('id, device_key, user_agent, first_seen_at, last_seen_at, revoked_at')
+      .order('last_seen_at', { ascending: false }));
+  }
   if (error) {
     if (isMissingDevicesError(error)) throw new DevicesSetupError(DEVICES_SQL_PENDING_MESSAGE);
     throw new Error(`Não consegui listar os aparelhos com acesso: ${error.message}`);
@@ -114,6 +143,7 @@ export async function listManagerDevices(): Promise<ManagerDevice[]> {
     return {
       id: row.id as string,
       deviceKey: row.device_key as string,
+      customName: ((row as { custom_name?: string | null }).custom_name ?? null) || null,
       userAgent: (row.user_agent as string | null) ?? null,
       firstSeenAt: row.first_seen_at as string,
       lastSeenAt,
@@ -121,6 +151,34 @@ export async function listManagerDevices(): Promise<ManagerDevice[]> {
       online: !revokedAt && now - new Date(lastSeenAt).getTime() <= ONLINE_WINDOW_MS,
     };
   });
+}
+
+/** Renomeia o aparelho (vale em todos). Nome vazio volta ao automático. */
+export async function renameManagerDevice(id: string, name: string): Promise<void> {
+  const { error } = await getSupabaseBrowser()
+    .rpc('manager_device_rename', { p_id: id, p_name: name.trim().slice(0, 60) });
+  if (error) {
+    if (isMissingRenameError(error) || isMissingDevicesError(error)) {
+      throw new DevicesSetupError(DEVICES_RENAME_SQL_PENDING_MESSAGE);
+    }
+    throw new Error(`Não consegui renomear o aparelho: ${error.message}`);
+  }
+}
+
+/**
+ * Exclui o aparelho da lista (lixeira): acesso encerrado como no
+ * desconectar e o heartbeat não o recria; push não é apagado. Entrar
+ * de novo com e-mail e senha naquele aparelho reativa.
+ */
+export async function deleteManagerDevice(id: string): Promise<void> {
+  const { error } = await getSupabaseBrowser()
+    .rpc('manager_device_delete', { p_id: id });
+  if (error) {
+    if (isMissingRenameError(error) || isMissingDevicesError(error)) {
+      throw new DevicesSetupError(DEVICES_RENAME_SQL_PENDING_MESSAGE);
+    }
+    throw new Error(`Não consegui excluir o aparelho: ${error.message}`);
+  }
 }
 
 /** Revoga o acesso de um aparelho: ele cai pra tela de login. */
