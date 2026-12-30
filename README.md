@@ -1417,3 +1417,14 @@ Audiência da conta continua.
   Legenda + Abrir na fileira seguinte. Altura natural do conteúdo,
   sem altura fixa com vão; ícones de próxima etapa, proporção do
   preset, separação e mesmo tamanho dos blocos intactos.
+- Atalhos na fileira "Mover para:" (30/12, prints anotados):
+  completa e compacta com ícones clicáveis mostram "Mover para:" +
+  Agendado/Publicado numa fileira própria (um ícone só preenche
+  uniformemente ao lado do rótulo; Publicado sem fileira, Revisão →
+  Aprovado, Agendado → Publicado) e, na fileira seguinte, Editar,
+  Legenda Completa e Abrir Arte preenchendo a largura sem vãos
+  exagerados; o bloco termina logo abaixo. Botão Hashtags saiu do
+  card (a legenda completa já leva as hashtags).
+- Ícones clicáveis dentro do post idênticos aos do cabeçalho das
+  colunas (círculo colorido sólido + ícone branco); só o fundo do
+  botão expande pra preencher a fileira.

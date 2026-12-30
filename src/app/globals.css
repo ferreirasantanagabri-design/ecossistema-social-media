@@ -5698,3 +5698,152 @@ input:focus,select:focus,textarea:focus{border-color:transparent;background:var(
   .postagem-actions>*:first-child{grid-column:auto}
   .postagem-action-copy{grid-column:1/-1}
 }
+
+/* Atalhos do Kanban de Postagens na fileira "Mover para:"
+   (Gabriel, 30/12 — amarelo/* dos prints era só posição, sem
+   mudar cor nem elemento): completa e compacta com ícones
+   clicáveis ganham a fileira "Mover para:" + Agendado/Publicado
+   (um ícone só: rótulo e ícone preenchem uniformemente;
+   Publicado sem fileira, Revisão → Aprovado, Agendado →
+   Publicado) e, na fileira seguinte, Editar, Legenda Completa
+   e Abrir Arte — o bloco termina logo abaixo (linha amarela),
+   sem sobra nem sobreposição. */
+.postagem-move-row{grid-area:move;display:flex;align-items:center;
+  gap:8px;width:100%;min-width:0}
+.postagem-move-label{flex:none;font-size:13.5px;font-weight:800;
+  color:var(--text);white-space:nowrap}
+.postagem-move-row .postagem-stage-shortcut{flex:1 1 0;min-width:0;
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  padding:6px 8px;min-height:42px;border-radius:999px}
+.postagem-move-row .postagem-stage-shortcut-icon{flex:none;
+  width:30px;height:30px}
+.postagem-move-row .postagem-stage-shortcut small{font-size:12.5px;
+  font-weight:800;white-space:nowrap}
+.postagem-card:has(>.postagem-move-row){
+  grid-template-areas:"rail main" "move move" "actions actions";
+  grid-template-rows:auto auto auto}
+@media(min-width:768px){
+  /* Compacta (lateral): Mover para em largura toda e ações numa
+     fileira só — Editar, Legenda Completa, Abrir Arte. O main é
+     display:contents no Kanban, então o template nomeia
+     head/meta/caption e a fileira move entra abaixo deles. */
+  .postagens-kanban .postagem-card:has(>.postagem-move-row){
+    grid-template-areas:"rail head" "rail meta" "rail caption"
+      "move move" "actions actions";
+    grid-template-rows:auto auto auto auto auto}
+  .postagens-kanban .postagem-actions{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+    align-items:stretch;column-gap:7px;row-gap:7px;width:100%}
+  .postagens-kanban .postagem-action-edit{grid-column:auto;
+    justify-self:start}
+  .postagens-kanban .postagem-action-copy{grid-column:auto;width:100%;
+    min-width:0;justify-content:center;text-align:center;
+    white-space:normal;line-height:1.15}
+  .postagens-kanban .postagem-action-open{grid-column:auto}
+  .postagens-kanban .postagem-action-hashtags{grid-column:1/-1;
+    justify-self:end}
+  .postagens-kanban .postagem-move-row .postagem-stage-shortcut{
+    gap:5px;padding:5px 6px;min-height:40px}
+  .postagens-kanban .postagem-move-row .postagem-stage-shortcut-icon{
+    width:26px;height:26px}
+  .postagens-kanban .postagem-move-row .postagem-stage-shortcut small{
+    font-size:11.5px}
+  .postagens-kanban .postagem-move-label{font-size:12.5px}
+  @container (min-width:460px){
+    /* Completa (focada): Mover para na coluna do conteúdo, ao
+       lado do preview; ações na mesma fileira embaixo. */
+    .postagens-kanban .postagem-card:has(>.postagem-move-row){
+      grid-template-areas:"rail head" "rail meta" "rail caption"
+        "rail move" "actions actions";
+      grid-template-rows:auto auto auto auto auto}
+    .postagens-kanban .postagem-actions{
+      display:flex;flex-wrap:wrap;justify-content:space-between;
+      align-items:center}
+    .postagens-kanban .postagem-action-copy{width:auto;
+      white-space:nowrap}
+    .postagens-kanban .postagem-action-hashtags{grid-column:auto}
+    .postagens-kanban .postagem-move-row .postagem-stage-shortcut{
+      gap:7px;padding:6px 10px;min-height:42px}
+    .postagens-kanban .postagem-move-row .postagem-stage-shortcut-icon{
+      width:30px;height:30px}
+    .postagens-kanban .postagem-move-row .postagem-stage-shortcut small{
+      font-size:12.5px}
+    .postagens-kanban .postagem-move-label{font-size:13.5px}
+  }
+}
+@media(max-width:767px){
+  .postagem-card:has(>.postagem-move-row){
+    grid-template-areas:"rail" "main" "move" "actions";
+    grid-template-rows:auto auto auto auto}
+  .postagens-kanban .stage-col.kanban-focus .postagem-actions{
+    grid-template-columns:auto minmax(0,1fr) auto;align-items:stretch}
+  .postagens-kanban .stage-col.kanban-focus .postagem-action-copy{
+    grid-column:auto;order:0;white-space:normal;line-height:1.15}
+  .postagens-kanban .stage-col.kanban-focus .postagem-action-edit{
+    order:-1}
+  .postagens-kanban .stage-col.kanban-focus .postagem-action-open{
+    order:1}
+  .postagens-kanban .stage-col.kanban-focus
+    .postagem-action-hashtags{grid-column:1/-1;order:2}
+  .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail)
+    .postagem-move-row{display:none}
+}
+
+/* Botões de baixo preenchendo a largura (Gabriel, 30/12): Editar,
+   Legenda Completa e Abrir Arte esticam uniformemente pela
+   fileira, sem vãos exagerados entre eles — completa, compacta
+   e mobile focada. Botão Hashtags saiu do card (a legenda
+   completa já leva as hashtags). */
+.postagem-move-row .postagem-stage-shortcut{
+  background:color-mix(in srgb,var(--shortcut-color,#94a3b8) 16%,
+    var(--surface))!important;color:var(--text)}
+.postagem-move-row .postagem-stage-shortcut small{color:var(--text)}
+@media(min-width:768px){
+  .postagens-kanban .postagem-actions{
+    grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr)}
+  .postagens-kanban .postagem-actions>*{width:100%;min-width:0;
+    justify-content:center;text-align:center}
+  .postagens-kanban .postagem-actions .postagem-action-copy{
+    white-space:normal;line-height:1.15;font-size:12px;padding:8px 6px}
+  .postagens-kanban .postagem-actions .button{padding:8px 6px}
+  @container (min-width:460px){
+    .postagens-kanban .postagem-actions{display:grid;
+      grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr);
+      align-items:stretch;column-gap:8px;width:100%}
+    .postagens-kanban .postagem-actions .postagem-action-copy{
+      white-space:nowrap;font-size:13.5px;padding:9px 10px}
+    .postagens-kanban .postagem-actions .button{padding:9px 10px}
+  }
+}
+@media(max-width:767px){
+  .postagens-kanban .stage-col.kanban-focus .postagem-actions{
+    grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr)}
+  .postagens-kanban .stage-col.kanban-focus .postagem-actions>*{
+    width:100%;min-width:0;justify-content:center;text-align:center;
+    padding:8px 6px;font-size:12.5px}
+  .postagens-kanban .stage-col.kanban-focus
+    .postagem-actions .postagem-action-copy{white-space:normal;
+    line-height:1.15}
+}
+@media(min-width:768px){
+  /* Blocos do mesmo tamanho na coluna: cabeçalho reservado em
+     duas linhas de título + selo na compacta. */
+  .postagens-kanban .postagem-main>:nth-child(1){min-height:75px;
+    align-content:start}
+  @container (min-width:460px){
+    .postagens-kanban .postagem-main>:nth-child(1){min-height:28px}
+  }
+}
+
+/* Ícones clicáveis do post iguais aos do cabeçalho da coluna
+   (Gabriel, 30/12): círculo colorido sólido da etapa com ícone
+   branco dentro, literalmente o mesmo .kanban-stage-icon; pra
+   preencher a fileira, só o fundo do botão expande. */
+.postagem-move-row .postagem-stage-shortcut-icon{
+  width:28px;height:28px;border-radius:50%;flex:none;display:grid;
+  place-items:center;color:#fff;border:0;
+  background:var(--shortcut-color,#94a3b8)}
+@media(min-width:768px){
+  .postagens-kanban .postagem-move-row .postagem-stage-shortcut-icon{
+    width:28px;height:28px}
+}

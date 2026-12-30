@@ -5032,33 +5032,6 @@ export default function GestorPage() {
                           <span className="postagem-thumb-open"><Icon name="expand" size={15} /> Preview</span>
                           </span>
                         </button>
-                        {nextStages.length ? (
-                          <div className="postagem-stage-shortcuts"
-                            aria-label="Mover para a próxima etapa">
-                            {nextStages.map((stage) => {
-                              const stageLabel = postStatusLabel(stage);
-                              return (
-                                <button key={stage} type="button" data-no-drag
-                                  className="postagem-stage-shortcut" disabled={busy}
-                                  style={{ '--shortcut-color': STATUS_COLOR[stage] } as React.CSSProperties}
-                                  title={`Mover para ${stageLabel}`}
-                                  aria-label={`Mover “${post.title}” para ${stageLabel}`}
-                                  onPointerDown={(e) => e.stopPropagation()}
-                                  onClick={() => {
-                                    if ((stage === 'Publicado'
-                                      || stage === 'Em Revisão (Ajuste Solicitado)')
-                                      && !window.confirm(`Mover “${post.title}” para ${stageLabel}?`)) return;
-                                    void changePostStatus(post, stage);
-                                  }}>
-                                  <span className="postagem-stage-shortcut-icon">
-                                    <Icon name={STATUS_ICON[stage] ?? 'kanban'} size={16} />
-                                  </span>
-                                  <small>{stageLabel}</small>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : null}
                         </div>
                         <div className="postagem-main">
                           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -5080,6 +5053,34 @@ export default function GestorPage() {
                           {full ? <p className="postagem-caption clamp3">{full}</p>
                             : <p className="postagem-caption muted">Sem legenda neste conteúdo.</p>}
                         </div>
+                        {nextStages.length ? (
+                          <div className="postagem-move-row"
+                            aria-label="Mover para a próxima etapa">
+                            <span className="postagem-move-label">Mover para:</span>
+                            {nextStages.map((stage) => {
+                              const stageLabel = postStatusLabel(stage);
+                              return (
+                                <button key={stage} type="button" data-no-drag
+                                  className="postagem-stage-shortcut" disabled={busy}
+                                  style={{ '--shortcut-color': STATUS_COLOR[stage] } as React.CSSProperties}
+                                  title={`Mover para ${stageLabel}`}
+                                  aria-label={`Mover “${post.title}” para ${stageLabel}`}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={() => {
+                                    if ((stage === 'Publicado'
+                                      || stage === 'Em Revisão (Ajuste Solicitado)')
+                                      && !window.confirm(`Mover “${post.title}” para ${stageLabel}?`)) return;
+                                    void changePostStatus(post, stage);
+                                  }}>
+                                  <span className="postagem-stage-shortcut-icon">
+                                    <Icon name={STATUS_ICON[stage] ?? 'kanban'} size={15} />
+                                  </span>
+                                  <small>{stageLabel}</small>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null}
                         {/* Ações reposicionadas (Gabriel, 30/12): Editar
                             embaixo do preview, Legenda Completa e Abrir
                             Arte na fileira — bloco termina logo ali,
@@ -5095,11 +5096,6 @@ export default function GestorPage() {
                           <a className="button ghost small postagem-action-open" href={link} target="_blank" rel="noreferrer"
                           onClick={(e) => openArt(e, link)}>
                           <Icon name="link" size={14} /> Abrir arte</a>
-                          ) : null}
-                          {post.hashtags?.trim() ? (
-                          <button type="button" className="button ghost small"
-                          onClick={() => copyText(post.hashtags!.trim(), 'Hashtags copiadas!')}>
-                          Hashtags</button>
                           ) : null}
                           {!inKanban && post.status === 'Aprovado' ? (
                           <button type="button" className="button ghost small" disabled={busy}
