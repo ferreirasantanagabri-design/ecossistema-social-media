@@ -5018,11 +5018,6 @@ export default function GestorPage() {
                             <button type="button" className="button small" disabled={!full}
                               onClick={() => copyText(full, 'Legenda completa copiada — é só colar na rede!')}>
                               <Icon name="copy" size={14} /> Copiar legenda completa</button>
-                            {post.caption?.trim() ? (
-                              <button type="button" className="button ghost small"
-                                onClick={() => copyText(post.caption!.trim(), 'Legenda copiada!')}>
-                                Só legenda</button>
-                            ) : null}
                             {post.hashtags?.trim() ? (
                               <button type="button" className="button ghost small"
                                 onClick={() => copyText(post.hashtags!.trim(), 'Hashtags copiadas!')}>
@@ -5033,9 +5028,6 @@ export default function GestorPage() {
                                 onClick={(e) => openArt(e, link)}>
                                 <Icon name="link" size={14} /> Abrir arte</a>
                             ) : null}
-                            <button type="button" className="button ghost small"
-                              onClick={() => setPreviewPost(post)}>
-                              <Icon name="eye" size={14} /> Preview</button>
                             <button type="button" className="button ghost small"
                               onClick={() => setPostModal({ post })}>
                               <Icon name="pencil" size={14} /> Editar</button>
