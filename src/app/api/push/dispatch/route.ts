@@ -110,6 +110,18 @@ export async function POST(request: Request) {
       failed += summary.failed;
       deadEndpoints.push(...summary.deadEndpoints);
     }
+    /* Não consome o evento sem entregar (30/12): falha transitória ou
+       nenhum aparelho alcançável libera a reivindicação pra varredura
+       do próximo disparo tentar de novo (janela de 24h), em vez de
+       marcar despachado e perder o push pra sempre. */
+    if (sent === 0 && (failed > 0 || deadEndpoints.length === 0)) {
+      await supabase.rpc('fail_push_dispatch', {
+        p_secret: expected,
+        p_activity_ids: claimedIds,
+      }).then(() => undefined, () => undefined);
+      console.error('[push/dispatch] nada entregue; evento liberado pra nova tentativa');
+      return json({ ok: false, error: 'NOT_DELIVERED', claimed: events.length, sent, failed }, 502);
+    }
     const { error: finishError } = await supabase.rpc('finish_push_dispatch', {
       p_secret: expected,
       p_activity_ids: claimedIds,

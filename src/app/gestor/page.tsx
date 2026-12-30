@@ -1253,7 +1253,10 @@ export default function GestorPage() {
   useEffect(() => {
     if (!logged) return;
     let cancelled = false;
+    let inFlight = false;
     async function poll() {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const fresh = await loadActivity();
         if (cancelled) return;
@@ -1266,8 +1269,10 @@ export default function GestorPage() {
         const news = known
           ? fresh.filter((a) => NOTIFICATION_EVENTS.has(a.event) && !knownIds.has(a.id))
           : [];
-        activityRef.current = fresh;
         const freshData = await load();
+        /* Só marca como conhecido DEPOIS de carregar (30/12): se o
+           load falhar, a próxima rodada ainda vê a novidade. */
+        activityRef.current = fresh;
         if (news.length && !notifOpenRef.current) {
           const first = news[0];
           const who = freshData.clients.find((c) => c.id === first.client_id)?.name;
@@ -1278,6 +1283,7 @@ export default function GestorPage() {
               : `⚠️ ${who ?? 'Um cliente'} — ajuste solicitado pelo cliente através do link.`);
         }
       } catch { /* polling silencioso: a próxima rodada tenta de novo */ }
+      finally { inFlight = false; }
     }
     poll();
     const timer = window.setInterval(poll, 10000);
