@@ -732,39 +732,27 @@ export default function ApprovalPage() {
   const [viewOption, setViewOption] = useState<Record<string, number>>({});
   const [secondaryOption, setSecondaryOption] = useState<Record<string, number>>({});
   const [displayOption, setDisplayOption] = useState<Record<string, number>>({});
-  const persistChoice = useCallback((postId: string, principal?: number, secondary?: number) => {
-    try {
-      if (!principal) window.localStorage.removeItem(`ecossistema-choice-${postId}`);
-      else window.localStorage.setItem(`ecossistema-choice-${postId}`,
-        JSON.stringify({ p: principal, s: secondary ?? null }));
-    } catch { /* escolha vale nesta sessão */ }
-  }, []);
   const selectOption = useCallback((postId: string, option: number, choices: 1 | 2) => {
     setDisplayOption((prev) => ({ ...prev, [postId]: option }));
     if (choices === 1) {
       setViewOption((prev) => ({ ...prev, [postId]: option }));
       setSecondaryOption((prev) => { const next = { ...prev }; delete next[postId]; return next; });
-      persistChoice(postId, option);
       return;
     }
     const principal = viewOption[postId];
     const secondary = secondaryOption[postId];
     if (!principal) {
       setViewOption((prev) => ({ ...prev, [postId]: option }));
-      persistChoice(postId, option);
     } else if (option === principal) {
       /* Toque na principal de novo: mantém (trocar é tocar na secundária). */
-      persistChoice(postId, principal, secondary);
     } else if (option === secondary) {
       /* Toque na secundária promove ela a principal (inverte). */
       setViewOption((prev) => ({ ...prev, [postId]: option }));
       setSecondaryOption((prev) => ({ ...prev, [postId]: principal }));
-      persistChoice(postId, option, principal);
     } else {
       setSecondaryOption((prev) => ({ ...prev, [postId]: option }));
-      persistChoice(postId, principal, option);
     }
-  }, [persistChoice, secondaryOption, viewOption]);
+  }, [secondaryOption, viewOption]);
   /* Erro da decisão DENTRO do card (30/12): erro só no topo da página
      é invisível pra quem está no card — aprovação falhava em silêncio
      aparente. */
@@ -776,32 +764,15 @@ export default function ApprovalPage() {
     try {
       const fresh = await getApprovalBundle(token);
       setBundle(fresh); setError(''); setErrorRetryable(false);
-      /* Só uma escolha já tocada neste aparelho sobrevive a
-         fechar/reabrir o link. Sem toque anterior, abre sem seleção
-         e o botão verde fica bloqueado. */
-      const restoredPrincipal: Record<string, number> = {};
-      const restoredSecondary: Record<string, number> = {};
+      /* Gabriel, 30/12: abrir SEMPRE com nenhuma opção selecionada,
+         inclusive link reaberto — escolha só vale com toque explícito
+         nesta abertura. A escolha guardada de aberturas anteriores
+         (localStorage) era a causa da Opção 1 vir pré-selecionada no
+         print dele: apaga a chave velha e nunca restaura. */
       for (const post of fresh.pending) {
-        const opts = activePostOptions(post);
-        if (!opts) continue;
-        try {
-          const raw = window.localStorage.getItem(`ecossistema-choice-${post.id}`);
-          if (!raw) continue;
-          const parsed = raw.startsWith('{')
-            ? JSON.parse(raw) as { p?: unknown; s?: unknown }
-            : { p: Number(raw), s: null };
-          const principal = Number(parsed.p);
-          const secondary = Number(parsed.s);
-          if (principal >= 1 && principal <= opts.count) {
-            restoredPrincipal[post.id] = principal;
-            if (opts.choices === 2 && secondary >= 1 && secondary <= opts.count
-              && secondary !== principal) restoredSecondary[post.id] = secondary;
-          }
-        } catch { /* sem storage: escolha só nesta sessão */ }
+        try { window.localStorage.removeItem(`ecossistema-choice-${post.id}`); }
+        catch { /* sem storage: nada guardado pra restaurar */ }
       }
-      setViewOption((prev) => ({ ...restoredPrincipal, ...prev }));
-      setSecondaryOption((prev) => ({ ...restoredSecondary, ...prev }));
-      setDisplayOption((prev) => ({ ...restoredPrincipal, ...prev }));
       return fresh;
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
@@ -1292,9 +1263,8 @@ export default function ApprovalPage() {
                     color={client.color} pinMode={adjusting} variant="portal"
                     pageOverride={postOpts && !postOpts.legacy ? viewedOption : undefined}
                     onPageChange={postOpts && !postOpts.legacy
-                      ? (page) => postOpts.choices === 2
-                        ? setDisplayOption((prev) => ({ ...prev, [post.id]: page }))
-                        : selectOption(post.id, page, 1) : undefined}
+                      ? (page) => setDisplayOption((prev) => ({ ...prev, [post.id]: page }))
+                      : undefined}
                     pins={(() => {
                       const saved = postComments.flatMap((c) =>
                         commentPins(c.body, c.pin_x, c.pin_y)

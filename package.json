@@ -21,7 +21,7 @@
     "dev": "next dev",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test:meta": "node --experimental-strip-types --test src/lib/metaMetrics.test.mjs src/lib/portalReport.test.mjs src/lib/chartTicks.test.mjs src/lib/canvaEmbed.test.mjs src/lib/notifications.test.mjs src/lib/openArt.test.mjs"
+    "test:meta": "node --experimental-strip-types --test src/lib/metaMetrics.test.mjs src/lib/portalReport.test.mjs src/lib/chartTicks.test.mjs src/lib/canvaEmbed.test.mjs src/lib/notifications.test.mjs src/lib/openArt.test.mjs src/lib/portalOptions.test.mjs"
   },
   "version": "1.0.0"
 }
