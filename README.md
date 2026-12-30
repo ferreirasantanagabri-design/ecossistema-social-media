@@ -1409,3 +1409,11 @@ Audiência da conta continua.
   laterais mais compactas, sem legenda sobrepondo o botão Copiar;
   blocos claramente separados dentro da coluna (fundo próprio, borda
   na cor da etapa, sombra e respiro).
+- Ações reposicionadas (30/12, prints anotados do Gabriel — amarelo
+  era só posição): Editar embaixo do preview, Legenda Completa e
+  Abrir Arte na fileira e o bloco termina logo abaixo dela, sem
+  sobra. Na visualização cheia (focada/Geral) os três ficam na
+  mesma fileira; na compacta (lateral), Editar sob o preview e
+  Legenda + Abrir na fileira seguinte. Altura natural do conteúdo,
+  sem altura fixa com vão; ícones de próxima etapa, proporção do
+  preset, separação e mesmo tamanho dos blocos intactos.

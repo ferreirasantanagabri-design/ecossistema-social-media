@@ -5079,34 +5079,38 @@ export default function GestorPage() {
                           </small>
                           {full ? <p className="postagem-caption clamp3">{full}</p>
                             : <p className="postagem-caption muted">Sem legenda neste conteúdo.</p>}
-                          <div className="row postagem-actions">
-                            <button type="button" className="button small" disabled={!full}
-                              onClick={() => copyText(full, 'Legenda completa copiada — é só colar na rede!')}>
-                              <Icon name="copy" size={14} /> Copiar legenda completa</button>
-                            {post.hashtags?.trim() ? (
-                              <button type="button" className="button ghost small"
-                                onClick={() => copyText(post.hashtags!.trim(), 'Hashtags copiadas!')}>
-                                Hashtags</button>
-                            ) : null}
-                            {link ? (
-                              <a className="button ghost small" href={link} target="_blank" rel="noreferrer"
-                                onClick={(e) => openArt(e, link)}>
-                                <Icon name="link" size={14} /> Abrir arte</a>
-                            ) : null}
-                            <button type="button" className="button ghost small"
-                              onClick={() => setPostModal({ post })}>
-                              <Icon name="pencil" size={14} /> Editar</button>
-                            {!inKanban && post.status === 'Aprovado' ? (
-                              <button type="button" className="button ghost small" disabled={busy}
-                                onClick={() => changePostStatus(post, 'Agendado')}>
-                                Marcar Agendado</button>
-                            ) : null}
-                            {!inKanban && post.status !== 'Publicado' ? (
-                              <button type="button" className="button ghost small" disabled={busy}
-                                onClick={() => changePostStatus(post, 'Publicado')}>
-                                <Icon name="check" size={14} /> Marcar Publicado</button>
-                            ) : null}
-                          </div>
+                        </div>
+                        {/* Ações reposicionadas (Gabriel, 30/12): Editar
+                            embaixo do preview, Legenda Completa e Abrir
+                            Arte na fileira — bloco termina logo ali,
+                            sem sobra. Amarelo do print era só posição. */}
+                        <div className="row postagem-actions">
+                          <button type="button" className="button ghost small postagem-action-edit"
+                          onClick={() => setPostModal({ post })}>
+                          <Icon name="pencil" size={14} /> Editar</button>
+                          <button type="button" className="button small postagem-action-copy" disabled={!full}
+                          onClick={() => copyText(full, 'Legenda completa copiada — é só colar na rede!')}>
+                          <Icon name="copy" size={14} /> Copiar legenda completa</button>
+                          {link ? (
+                          <a className="button ghost small postagem-action-open" href={link} target="_blank" rel="noreferrer"
+                          onClick={(e) => openArt(e, link)}>
+                          <Icon name="link" size={14} /> Abrir arte</a>
+                          ) : null}
+                          {post.hashtags?.trim() ? (
+                          <button type="button" className="button ghost small"
+                          onClick={() => copyText(post.hashtags!.trim(), 'Hashtags copiadas!')}>
+                          Hashtags</button>
+                          ) : null}
+                          {!inKanban && post.status === 'Aprovado' ? (
+                          <button type="button" className="button ghost small" disabled={busy}
+                          onClick={() => changePostStatus(post, 'Agendado')}>
+                          Marcar Agendado</button>
+                          ) : null}
+                          {!inKanban && post.status !== 'Publicado' ? (
+                          <button type="button" className="button ghost small" disabled={busy}
+                          onClick={() => changePostStatus(post, 'Publicado')}>
+                          <Icon name="check" size={14} /> Marcar Publicado</button>
+                          ) : null}
                         </div>
                       </article>
                     );

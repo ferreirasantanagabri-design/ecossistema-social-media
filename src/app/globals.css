@@ -5622,3 +5622,79 @@ input:focus,select:focus,textarea:focus{border-color:transparent;background:var(
   .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .postagem-stage-shortcuts{display:none}
   .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .postagem-rail{gap:6px}
 }
+
+/* Ações do card de Postagens reposicionadas (Gabriel, 30/12 —
+   amarelo/* do print era só referência de posição, sem mudar cor
+   nem elemento): Editar embaixo do preview, Legenda Completa e
+   Abrir Arte na fileira, e o bloco termina logo abaixo dessa
+   fileira (linha amarela), sem sobra. Cheia (focada/Geral): os
+   três na mesma fileira. Compacta (lateral): Editar sob o preview
+   e Legenda + Abrir na fileira seguinte. Altura natural do
+   conteúdo (sem altura fixa com vão), blocos do mesmo tamanho
+   dentro da coluna pelas linhas reservadas de meta/legenda e pelo
+   trilho de altura fixa; miniatura na proporção do preset,
+   ícones de próxima etapa dinâmicos e separação dos blocos
+   intactos. */
+.postagem-card{height:auto;align-items:start;
+  grid-template-areas:"rail main" "actions actions";
+  grid-template-rows:auto auto;row-gap:10px}
+.postagem-rail{grid-area:rail;align-self:start}
+.postagem-main{grid-area:main;height:auto;grid-template-rows:auto auto auto}
+.postagem-actions{grid-area:actions;margin-top:0;align-self:start;
+  display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+  justify-content:space-between;width:100%}
+.postagem-actions>*{flex:none}
+.postagem-caption{-webkit-line-clamp:2;min-height:42px}
+.postagem-main>:nth-child(2){
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;min-height:36px}
+@media(min-width:768px){
+  .postagens-kanban .postagem-card{
+    grid-template-rows:auto auto;height:auto;row-gap:9px}
+  .postagens-kanban .postagem-thumb{height:104px}
+  .postagens-kanban .postagem-actions{
+    display:grid;grid-template-columns:auto auto;
+    justify-content:start;column-gap:8px;row-gap:8px}
+  .postagens-kanban .postagem-action-edit{
+    grid-column:1/-1;justify-self:start}
+  .postagens-kanban .postagem-action-copy{grid-column:1}
+  .postagens-kanban .postagem-action-open{grid-column:2}
+  @container (min-width:460px){
+    .postagens-kanban .postagem-card{height:auto;row-gap:10px}
+    .postagens-kanban .postagem-thumb{height:140px}
+    .postagens-kanban .postagem-actions{
+      display:flex;flex-wrap:wrap;justify-content:space-between}
+    .postagens-kanban .postagem-action-edit{grid-column:auto}
+  }
+}
+@media(max-width:767px){
+  .postagem-card{grid-template-areas:"rail" "main" "actions";row-gap:10px}
+  .postagem-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:8px;width:100%}
+  .postagem-actions>*{width:100%;min-width:0;justify-content:center;
+    min-height:42px;white-space:normal;text-align:center}
+  .postagem-action-copy{grid-column:1/-1;order:-1}
+  .postagem-action-edit{order:0}
+  .postagem-action-open{order:1}
+  .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .postagem-actions{display:none}
+}
+/* Ajustes da medição no harness (30/12): compacta sem label
+   quebrando nem atalho vazando do trilho; card nunca encolhe
+   dentro da coluna (mobile focada). */
+.postagens-kanban .postagem-card{flex:none}
+@media(min-width:768px){
+  .postagens-kanban .postagem-stage-shortcut{min-width:0}
+  .postagens-kanban .postagem-stage-shortcut small{font-size:8.5px}
+  .postagens-kanban .postagem-actions .button{
+    padding:8px 10px;font-size:12.5px;white-space:nowrap}
+  @container (min-width:460px){
+    .postagens-kanban .postagem-actions .button{
+      padding:9px 14px;font-size:13.5px}
+    .postagens-kanban .postagem-stage-shortcut small{font-size:9.5px}
+  }
+}
+.postagens-kanban .kanban-col-body{grid-auto-rows:max-content}
+@media(max-width:767px){
+  .postagem-actions>*:first-child{grid-column:auto}
+  .postagem-action-copy{grid-column:1/-1}
+}
