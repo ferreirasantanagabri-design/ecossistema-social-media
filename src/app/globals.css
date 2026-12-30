@@ -5421,3 +5421,23 @@ input:focus,select:focus,textarea:focus{border-color:transparent;background:var(
     max-height:calc(100dvh - 92px);overflow:hidden}
   .post-editor-modal .editor-grid{align-items:start}
 }
+
+/* Preview do editor inteira, sem corte embaixo (Gabriel, 30/12 vídeo).
+   Causa: a preview sticky tinha max-height + overflow:hidden, então
+   quando a arte (largura da coluna × proporção do preset) passava da
+   altura do modal, a base era cortada. Agora a largura da preview é
+   limitada pela altura disponível do modal multiplicada pela proporção
+   do formato/preset — reduz bem pouquinho quando precisa, proporção
+   intacta, respiro embaixo, sem overflow cortando. Rolagem única e
+   sem ghosting mantidas; mobile intocado (preview rola com a página). */
+@media(min-width:900px){
+  .post-editor-modal .editor-preview{--preview-ratio:.75;--preview-chrome:192px;
+    max-height:none;overflow:visible}
+  .post-editor-modal .editor-preview:has(.phone-art.vertical){--preview-ratio:.5625}
+  .post-editor-modal .editor-preview:has(.phone-art.wide){--preview-ratio:1.7778}
+  .post-editor-modal .editor-preview:has(.phone-art.ratio-43){--preview-ratio:1.3333}
+  .post-editor-modal .editor-preview:has(.options-preview-toggle){--preview-chrome:246px}
+  .post-editor-modal .editor-preview .phone.clean-preview{
+    width:min(100%,calc((100dvh - var(--preview-chrome)) * var(--art-ratio,var(--preview-ratio))));
+    justify-self:center}
+}
