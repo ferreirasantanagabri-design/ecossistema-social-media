@@ -1076,6 +1076,21 @@ export default function GestorPage() {
   const [configTab, setConfigTab] = useState<'geral' | 'cliente' | 'textos' | 'conteudo' | 'aparelhos' | 'automacoes' | 'espaco'>('geral');
   const [postagensFilter, setPostagensFilter] = useState<'Todos' | 'Aprovado' | 'Agendado' | 'Publicado'>('Todos');
   const [postagensSearch, setPostagensSearch] = useState('');
+  /* Postagens Kanban × Geral (Gabriel, 30/12): Kanban é a vista
+     principal (Aprovado/Agendado/Publicado/Revisão), botão discreto
+     abre a visualização geral de hoje; preferência lembrada. */
+  const [postagensMode, setPostagensMode] = useState<'kanban' | 'geral'>('kanban');
+  const [postagensKanbanFocus, setPostagensKanbanFocus] = useState<string>('Aprovado');
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('eco-postagens-mode');
+      if (saved === 'geral' || saved === 'kanban') setPostagensMode(saved);
+    } catch { /* preferência é opcional */ }
+  }, []);
+  function changePostagensMode(mode: 'kanban' | 'geral') {
+    setPostagensMode(mode);
+    try { window.localStorage.setItem('eco-postagens-mode', mode); } catch { /* idem */ }
+  }
   const [linksSearch, setLinksSearch] = useState('');
   const [monthCursor, setMonthCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [dragOver, setDragOver] = useState('');
@@ -2192,6 +2207,8 @@ export default function GestorPage() {
       const post = posts.find((item) => item.id === id);
       const status = target as PostStatus;
       if (!post || post.status === status) return;
+      if ((status === 'Publicado' || status === 'Em Revisão (Ajuste Solicitado)')
+        && !window.confirm(`Mover “${post.title}” para ${postStatusLabel(status)}?`)) return;
       const previous = data;
       setData((d) => ({ ...d, posts: d.posts.map((item) => item.id === id ? { ...item, status } : item) }));
       setLandedId(id);
@@ -2361,7 +2378,7 @@ export default function GestorPage() {
     const handle = target.closest('[data-drag-handle]');
     if (!handle && target.closest('button, a, input, textarea, select, details, summary, [data-no-drag]')) {
       // O card de post é um <button>: nele, pressionar-e-segurar vale.
-      if (!(kind === 'post' && target.closest('.post-mini'))) return;
+      if (!(kind === 'post' && target.closest('.post-mini, .postagem-card'))) return;
     }
     const card = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const drag = {
@@ -4527,7 +4544,7 @@ export default function GestorPage() {
                                   <StatusBadge status={post.status} />
                                   <span className="row day-item-actions">
                                     <button type="button" className="button ghost small"
-                                      onClick={() => setPreviewPost(post)}>Abrir</button>
+                                      onClick={() => { if (Date.now() >= suppressClickRef.current) setPreviewPost(post); }}>Abrir</button>
                                     <button type="button" className="button ghost small"
                                       onClick={() => setPostModal({ post })}>Editar</button>
                                   </span>
@@ -4900,14 +4917,20 @@ export default function GestorPage() {
           );
         })()}
         {view === 'postagens' && (() => {
-          const ready = scopedPosts.filter((post) =>
-            post.status === 'Aprovado' || post.status === 'Agendado' || post.status === 'Publicado');
+          const KANBAN_STATUSES: PostStatus[] = ['Aprovado', 'Agendado', 'Publicado',
+            'Em Revisão (Ajuste Solicitado)'];
+          const ready = scopedPosts.filter((post) => KANBAN_STATUSES.includes(post.status));
+          const geralReady = ready.filter((post) => post.status !== 'Em Revisão (Ajuste Solicitado)');
           const term = postagensSearch.trim().toLowerCase();
-          const list = ready.filter((post) =>
-            (postagensFilter === 'Todos' || post.status === postagensFilter)
-            && (!term || `${post.title} ${post.caption ?? ''} ${post.hashtags ?? ''} ${post.network} ${post.format} ${clientById(post.client_id)?.name ?? ''}`
-              .toLowerCase().includes(term)));
+          const matches = (post: Post) => !term
+            || `${post.title} ${post.caption ?? ''} ${post.hashtags ?? ''} ${post.network} ${post.format} ${clientById(post.client_id)?.name ?? ''}`
+              .toLowerCase().includes(term);
+          const list = geralReady.filter((post) =>
+            (postagensFilter === 'Todos' || post.status === postagensFilter) && matches(post));
           const countOf = (status: string) => ready.filter((post) => post.status === status).length;
+          const focusIdx = Math.max(0, KANBAN_STATUSES.indexOf(postagensKanbanFocus as PostStatus));
+          const windowStart = Math.min(Math.max(focusIdx - 1, 0), KANBAN_STATUSES.length - 3);
+          const expanded = new Set(KANBAN_STATUSES.slice(windowStart, windowStart + 3) as string[]);
           return (
             <section className="reveal" key="postagens">
               <div className="section-head">
@@ -4922,26 +4945,25 @@ export default function GestorPage() {
                     ['links', 'link', 'Links']]} />
                 </div>
               <div className="row postagens-tools">
+                <Segmented value={postagensMode} onChange={changePostagensMode}
+                  ariaLabel="Visualização das postagens"
+                  options={[['kanban', 'kanban', 'Kanban'], ['geral', 'list', 'Geral']]} />
+                {postagensMode === 'geral' ? (
                 <Segmented value={postagensFilter} onChange={setPostagensFilter}
                   ariaLabel="Filtrar postagens por status"
                   options={[['Todos', null, 'Todos', ready.length],
                     ['Aprovado', null, 'Aprovado', countOf('Aprovado'), 'badge-aprovado'],
                     ['Agendado', null, 'Agendado', countOf('Agendado'), 'badge-agendado'],
                     ['Publicado', null, 'Publicado', countOf('Publicado'), 'badge-publicado']]} />
+                ) : null}
                 <label className="postagens-search">
                   <Icon name="search" size={16} />
                   <input value={postagensSearch} placeholder="Buscar título, legenda, cliente…"
                     onChange={(e) => setPostagensSearch(e.target.value)} />
                 </label>
               </div>
-              {list.length === 0 ? (
-                <Empty title={ready.length ? 'Nada neste filtro' : 'Nenhuma postagem aprovada ainda'}
-                  text={ready.length
-                    ? 'Troque o status ou limpe a busca para ver as outras postagens.'
-                    : 'Assim que o cliente aprovar pelo link, o conteúdo aparece aqui — não some mais.'} />
-              ) : (
-                <div className="postagens-grid">
-                  {list.map((post) => {
+              {(() => {
+                const renderCard = (post: Post) => {
                     const client = clientById(post.client_id);
                     const postOpts = activePostOptions(post);
                     const winner = postOpts
@@ -4971,7 +4993,12 @@ export default function GestorPage() {
                       : post.format === 'Vídeo' ? '16 / 9'
                       : `${thumbPreset.width} / ${thumbPreset.height}`;
                     return (
-                      <article key={post.id} className="card postagem-card">
+                      <article key={post.id}
+                        className={`card postagem-card${landedId === post.id ? ' landed' : ''}`}
+                        onPointerDown={postagensMode === 'kanban'
+                          ? (e) => startDrag(e, 'post', post.id, post.title,
+                              `${client?.name ?? 'Cliente'} · ${postStatusLabel(post.status)}`)
+                          : undefined}>
                         <button type="button" className="postagem-thumb" title="Ver preview / tela cheia"
                           style={{ '--postagem-thumb-ratio': thumbRatio,
                             '--postagem-thumb-ratio-num': thumbRatioNum } as React.CSSProperties}
@@ -5045,9 +5072,73 @@ export default function GestorPage() {
                         </div>
                       </article>
                     );
-                  })}
-                </div>
-              )}
+                };
+                if (postagensMode === 'geral') {
+                  return list.length === 0 ? (
+                    <Empty title={geralReady.length ? 'Nada neste filtro' : 'Nenhuma postagem aprovada ainda'}
+                      text={geralReady.length
+                        ? 'Troque o status ou limpe a busca para ver as outras postagens.'
+                        : 'Assim que o cliente aprovar pelo link, o conteúdo aparece aqui — não some mais.'} />
+                  ) : (
+                    <div className="postagens-grid">{list.map(renderCard)}</div>
+                  );
+                }
+                return (<>
+                  <p className="muted small" style={{ margin: '0 0 12px' }}>
+                    Toque numa etapa pra focar nela e nas vizinhas · arraste o card
+                    para mudar de etapa · toque na arte para o preview.
+                  </p>
+                  <div className="stage-columns kanban kanban-board postagens-kanban">
+                    {KANBAN_STATUSES.map((status) => {
+                      const column = ready.filter((post) => post.status === status && matches(post));
+                      const color = STATUS_COLOR[status] ?? '#94a3b8';
+                      const label = status === 'Em Revisão (Ajuste Solicitado)' ? 'Revisão' : status;
+                      if (!expanded.has(status)) {
+                        return (
+                          <section key={status} data-drop-kind="post" data-drop-value={status}
+                            className={`stage-col kanban-rail ${dragOver === `post:${status}` ? 'over' : ''}`}
+                            style={{ '--stage-color': color } as React.CSSProperties}>
+                            <button type="button" className="kanban-rail-button"
+                              aria-label={`Focar em ${label} (${column.length} post(s))`}
+                              title={`Focar em ${label}`}
+                              onClick={() => setPostagensKanbanFocus(status)}>
+                              <span className="kanban-stage-icon" style={{ background: color }}>
+                                <Icon name={STATUS_ICON[status] ?? 'kanban'} size={15} />
+                              </span>
+                              <span className="kanban-rail-label">{label}</span>
+                              <span className="kanban-count">{column.length}</span>
+                            </button>
+                          </section>
+                        );
+                      }
+                      const isFocus = postagensKanbanFocus === status;
+                      return (
+                        <section key={status} data-drop-kind="post" data-drop-value={status}
+                          className={`stage-col${isFocus ? ' kanban-focus' : ''} ${dragOver === `post:${status}` ? 'over' : ''}`}
+                          style={{ '--stage-color': color } as React.CSSProperties}>
+                          <header className="kanban-col-head">
+                            <button type="button" className="kanban-head-button"
+                              aria-label={isFocus ? `${label} selecionada` : `Focar em ${label}`}
+                              aria-pressed={isFocus} title={isFocus ? label : `Focar em ${label}`}
+                              onClick={() => setPostagensKanbanFocus(status)}>
+                              <span className="kanban-stage-icon" style={{ background: color }}>
+                                <Icon name={STATUS_ICON[status] ?? 'kanban'} size={15} />
+                              </span>
+                              <strong className="kanban-col-title">{label}</strong>
+                              <span className="kanban-count">{column.length}</span>
+                            </button>
+                          </header>
+                          <div className="kanban-col-body">
+                            {column.length === 0
+                              ? <div className="stage-empty">Solte posts aqui</div>
+                              : column.map(renderCard)}
+                          </div>
+                        </section>
+                      );
+                    })}
+                  </div>
+                </>);
+              })()}
               <p className="muted small" style={{ marginTop: 14 }}>
                 Nada é publicado sozinho nas redes: aqui é copiar, colar e marcar o status quando você publicar.
               </p>

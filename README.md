@@ -1380,3 +1380,17 @@ Audiência da conta continua.
   aberto nos Destrinchados.
 - Teclado: setas navegam, Enter abre, Esc fecha/limpa. Mobile: painel na
   largura do campo, sem corte lateral.
+
+## Postagens Kanban × Geral (30/12/2026)
+
+- Postagens abre em Kanban (Aprovado, Agendado, Publicado, Revisão)
+  com a dinâmica de foco do Planejamento: selecionada + vizinhas
+  completas, restante recolhido, sem rolagem horizontal, topo fixo.
+- Dentro de cada coluna, o card é exatamente o card alinhado de
+  Postagens (miniatura na proporção do preset/formato, ações sem
+  botão Preview e sem "Só legenda"); arrastar muda de etapa, com
+  confirmação ao mover para Publicado ou Revisão.
+- Botão discreto Kanban × Geral no topo (preferência lembrada);
+  Geral destrincha como antes, com filtro por status.
+- Todos os blocos do mesmo tamanho nas duas vistas, sem sobra
+  absurda: título/legenda com teto de linhas e ações embaixo.

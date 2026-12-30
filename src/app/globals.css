@@ -5453,3 +5453,54 @@ input:focus,select:focus,textarea:focus{border-color:transparent;background:var(
     width:min(100%,calc((100dvh - var(--preview-chrome)) * var(--art-ratio,var(--preview-ratio))));
     justify-self:center}
 }
+
+
+/* Postagens Kanban × Geral (Gabriel, 30/12): todos os blocos do
+   mesmo tamanho nas duas vistas, card idêntico ao alinhado
+   (miniatura na proporção do preset, ações sem Preview/Só legenda),
+   sem sobra absurda — título/legenda com teto de linhas e ações
+   ancoradas embaixo. */
+.postagens-grid{align-items:stretch}
+.postagem-card{height:276px;align-items:stretch}
+.postagem-thumb{align-self:center}
+.postagem-thumb-open{white-space:nowrap}
+.postagem-main{height:100%;align-content:start;grid-template-rows:auto auto 1fr auto}
+.postagem-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.postagem-actions{margin-top:auto;align-self:end}
+.postagem-card.landed{box-shadow:inset 0 0 0 2px var(--accent2,#6c5cff)}
+.postagens-kanban .postagem-card{grid-template-columns:88px minmax(0,1fr);gap:11px;
+  padding:11px;height:350px;cursor:grab;touch-action:pan-y}
+.postagens-kanban .postagem-card:active{cursor:grabbing}
+.postagens-kanban .postagem-thumb{height:118px}
+.postagens-kanban .postagem-thumb-art{
+  width:min(88px,calc(118px * var(--postagem-thumb-ratio-num,.75)))}
+.postagens-kanban .postagem-title{font-size:14.5px}
+.postagens-kanban .postagem-caption{font-size:12.5px;-webkit-line-clamp:2}
+.postagens-kanban .postagem-actions{gap:6px}
+.postagens-kanban .postagem-actions .button{padding:7px 10px;font-size:12px}
+.postagens-kanban .kanban-col-body{gap:10px}
+.postagens-kanban .postagem-thumb-open{left:4px;bottom:4px;padding:4px 7px;font-size:10.5px}
+@media(max-width:767px){
+  .postagem-card{height:auto;min-height:0}
+  .postagens-grid .postagem-thumb{height:300px}
+  .postagens-grid .postagem-thumb-art{
+    width:min(100%,calc(300px * var(--postagem-thumb-ratio-num,.75)))}
+  .stage-columns.kanban.postagens-kanban .stage-col.kanban-focus{
+    height:68dvh;max-height:68dvh}
+  .postagens-kanban .stage-col.kanban-focus .postagem-card{
+    grid-template-columns:minmax(0,1fr);height:auto;padding:12px}
+  .postagens-kanban .stage-col.kanban-focus .postagem-thumb{height:280px}
+  .postagens-kanban .stage-col.kanban-focus .postagem-thumb-art{
+    width:min(100%,calc(280px * var(--postagem-thumb-ratio-num,.75)))}
+  /* Vizinhas no mobile: só arte + título (toque foca), como no
+     Planejamento — a focada mostra o card inteiro idêntico. */
+  .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .postagem-card{
+    grid-template-columns:minmax(0,1fr);height:auto;padding:7px;gap:6px}
+  .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .postagem-thumb{height:auto}
+  .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .postagem-thumb-art{width:100%}
+  .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .postagem-main>*:not(:first-child),
+  .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .postagem-thumb-open{display:none}
+  .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .postagem-title{
+    font-size:10.5px;line-height:1.25;-webkit-line-clamp:3}
+  .postagens-kanban .stage-col:not(.kanban-focus):not(.kanban-rail) .badge{display:none}
+}
