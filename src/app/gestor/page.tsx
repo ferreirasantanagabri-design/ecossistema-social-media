@@ -4946,10 +4946,16 @@ export default function GestorPage() {
                     const link = winner && postOpts && !postOpts.legacy && media.kind === 'images'
                       ? (winnerImage ?? artLink(winnerPost)) : artLink(winnerPost);
                     const full = fullCaption(post);
-                    /* Miniatura mobile na proporção do preset/formato do
-                       post (Gabriel, 24/12): arte inteira, sem corte. A
-                       variável só é usada no CSS mobile — desktop intacto. */
+                    /* Miniatura na proporção do preset/formato do post
+                       (Gabriel, 24/12 mobile; 30/12 desktop): bloco
+                       uniforme, arte reduzida pra caber nele sempre na
+                       proporção do preset/formato — inteira, sem corte
+                       nem esticamento. */
                     const thumbPreset = parsePostPreset(post.checklist) ?? DEFAULT_PRESET;
+                    const thumbRatioNum = post.format === 'Stories' || post.format === 'Reels'
+                      ? 9 / 16
+                      : post.format === 'Vídeo' ? 16 / 9
+                      : thumbPreset.width / thumbPreset.height;
                     const thumbRatio = post.format === 'Stories' || post.format === 'Reels'
                       ? '9 / 16'
                       : post.format === 'Vídeo' ? '16 / 9'
@@ -4957,8 +4963,10 @@ export default function GestorPage() {
                     return (
                       <article key={post.id} className="card postagem-card">
                         <button type="button" className="postagem-thumb" title="Ver preview / tela cheia"
-                          style={{ '--postagem-thumb-ratio': thumbRatio } as React.CSSProperties}
+                          style={{ '--postagem-thumb-ratio': thumbRatio,
+                            '--postagem-thumb-ratio-num': thumbRatioNum } as React.CSSProperties}
                           onClick={() => setPreviewPost(post)}>
+                          <span className="postagem-thumb-art">
                           {media.kind === 'images' && (winnerImage ?? media.urls[0]) ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={winnerImage ?? media.urls[0]} alt="" loading="lazy" />
@@ -4975,6 +4983,7 @@ export default function GestorPage() {
                             </span>
                           )}
                           <span className="postagem-thumb-open"><Icon name="expand" size={15} /> Preview</span>
+                          </span>
                         </button>
                         <div className="postagem-main">
                           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

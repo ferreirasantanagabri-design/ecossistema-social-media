@@ -4007,7 +4007,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .day-item{display:grid;grid-template-columns:52px 56px minmax(0,1fr) auto auto;gap:12px;align-items:center;
   padding:10px;border:1px solid var(--border);border-radius:16px;background:var(--surface2)}
 .day-time{font-weight:800;font-size:14px;text-align:center}
-.day-thumb{width:56px;height:56px;border-radius:12px;object-fit:cover;display:grid;place-items:center;color:#fff;font-size:24px}
+.day-thumb{width:56px;height:56px;border-radius:12px;object-fit:contain;display:grid;place-items:center;color:#fff;font-size:24px}
 .day-thumb.capture{background:#d9770622}
 .day-main{display:grid;gap:2px;min-width:0}
 .day-main strong{font-size:14px;overflow-wrap:anywhere}
@@ -4020,9 +4020,15 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .postagens-search input{border:0;background:transparent;color:var(--text);outline:none;flex:1;min-width:0;font:inherit;font-size:14px}
 .postagens-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(520px,100%),1fr));gap:16px}
 .postagem-card{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;padding:14px}
+/* Bloco da miniatura uniforme (150×200); a arte reduz pra caber
+   nele na proporção do preset/formato, centralizada, inteira —
+   sem corte nem esticamento (Gabriel, 30/12). */
 .postagem-thumb{position:relative;border:0;padding:0;background:transparent;cursor:pointer;
-  border-radius:16px;overflow:hidden;min-height:150px;display:block;width:100%}
-.postagem-thumb img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
+  height:200px;display:grid;place-items:center;width:100%}
+.postagem-thumb-art{position:relative;display:block;overflow:hidden;border-radius:16px;
+  aspect-ratio:var(--postagem-thumb-ratio,1080/1440);
+  width:min(150px,calc(200px * var(--postagem-thumb-ratio-num,.75)))}
+.postagem-thumb-art img{width:100%;height:100%;object-fit:contain;display:block;position:absolute;inset:0}
 .postagem-thumb-fill{position:absolute;inset:0;display:block}
 .postagem-thumb-tile{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:6px;color:#fff}
 .postagem-thumb-tile small{font-size:11.5px;font-weight:700;opacity:.92}
@@ -4043,9 +4049,8 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
      meta/legenda embaixo e ações em grade respirável de largura
      total. Desktop intacto (regras só neste breakpoint). */
   .postagem-card{grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}
-  .postagem-thumb{aspect-ratio:var(--postagem-thumb-ratio,1080/1440);
-    min-height:0;max-height:min(72dvh,560px);width:100%;background:#0b0b1e}
-  .postagem-thumb img{object-fit:contain}
+  .postagem-thumb{height:auto;width:100%}
+  .postagem-thumb-art{width:min(100%,calc(min(72dvh,560px) * var(--postagem-thumb-ratio-num,.75)))}
   .postagem-main{gap:8px}
   .postagem-main>.row{flex-wrap:wrap;gap:6px 10px}
   .postagem-title{font-size:17px}
@@ -4275,9 +4280,9 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .post-mini.kanban-card{padding:10px;gap:8px;border-radius:16px}
 .kanban-thumb{position:relative;display:block;border-radius:12px;overflow:hidden;
   aspect-ratio:16/10;background:var(--surface2)}
-.kanban-thumb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.kanban-thumb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .kanban-thumb .postagem-thumb-fill{position:absolute;inset:0}
-.kanban-thumb .postagem-thumb-fill img{width:100%;height:100%;object-fit:cover;display:block}
+.kanban-thumb .postagem-thumb-fill img{width:100%;height:100%;object-fit:contain;display:block}
 .kanban-thumb-badge{position:absolute;left:8px;top:8px;z-index:2;background:#000000a8;
   color:#fff;font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px}
 .kanban-client-row{display:flex;align-items:center;gap:8px;min-width:0}
@@ -4539,10 +4544,10 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .week-thumb{position:relative;display:block;border-radius:12px;
   overflow:hidden;aspect-ratio:1/1;background:var(--surface2)}
 .week-thumb>img{position:absolute;inset:0;width:100%;height:100%;
-  object-fit:cover;display:block}
+  object-fit:contain;display:block}
 .week-thumb .postagem-thumb-fill{position:absolute;inset:0}
 .week-thumb .postagem-thumb-fill img{width:100%;height:100%;
-  object-fit:cover;display:block}
+  object-fit:contain;display:block}
 .week-thumb .postagem-thumb-tile{position:absolute;inset:0}
 .week-opts-badge{left:auto;right:8px}
 .week-card-pills{position:absolute;left:8px;bottom:8px;z-index:2;
