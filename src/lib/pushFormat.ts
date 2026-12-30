@@ -55,6 +55,7 @@ export interface PushEventInput {
   client_id: string | null;
   post_id: string | null;
   client_name: string | null;
+  detail?: string | null;
 }
 
 export interface FormattedPush {
@@ -70,9 +71,11 @@ export function buildPushPayload(event: PushEventInput): FormattedPush {
   const params = new URLSearchParams({ view: 'aprovacoes' });
   if (event.post_id) params.set('post', event.post_id);
   if (event.client_id) params.set('client', event.client_id);
+  const winner = event.event === 'post_approved'
+    ? /🏆 Opção (\d+) venceu/.exec(event.detail ?? '')?.[1] : undefined;
   return {
     title: PUSH_TITLE,
-    body: `${truncateElegant(who, PUSH_CLIENT_MAX_GRAPHEMES)}\n${event.event === 'post_approved' ? PUSH_BODY_APPROVED : PUSH_BODY_ADJUSTMENT}`,
+    body: `${truncateElegant(who, PUSH_CLIENT_MAX_GRAPHEMES)}\n${event.event === 'post_approved' ? PUSH_BODY_APPROVED : PUSH_BODY_ADJUSTMENT}${winner ? `\n🏆 Opção ${winner} venceu` : ''}`,
     url: `/gestor?${params.toString()}`,
     tag: `ecossistema-${event.activity_id}`,
   };

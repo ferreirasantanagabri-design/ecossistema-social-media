@@ -35,7 +35,7 @@ function friendlyError(message: string): string {
   if (message.includes('APPROVAL_LINK_INVALID')) return 'Link inválido. Confira se copiou o endereço completo.';
   if (message.includes('POST_NOT_PENDING')) return 'Este post já foi respondido. Atualize a página para ver o estado atual.';
   if (message.includes('COMMENT_REQUIRED')) return 'Escreva o que precisa ajustar antes de enviar.';
-  if (message.includes('OBSERVATION_NOT_SAVED')) return 'Sua observação ainda não pôde ser registrada, então o post NÃO foi aprovado — para ela não se perder. Apague a observação para aprovar sem ela, ou tente de novo em instantes.';
+  if (message.includes('OBSERVATION_NOT_SAVED')) return 'A aprovação NÃO foi registrada ainda — sua escolha/observação não se perdeu. Toque em aprovar de novo; se continuar, avise a equipe.';
   return 'Não foi possível carregar agora. Tente de novo em instantes.';
 }
 const num = (v: number) => Number(v || 0).toLocaleString('pt-BR');
@@ -726,12 +726,32 @@ export default function ApprovalPage() {
   /* Post com opções de escolha: opção em exibição e vencedora escolhida. */
   const [viewOption, setViewOption] = useState<Record<string, number>>({});
   const [choice, setChoice] = useState<Record<string, number>>({});
+  /* Erro da decisão DENTRO do card (30/12): erro só no topo da página
+     é invisível pra quem está no card — aprovação falhava em silêncio
+     aparente. */
+  const [postError, setPostError] = useState<Record<string, string>>({});
   /* Aprovações do Mês: dia clicado no calendário filtra a lista abaixo. */
   const [calDay, setCalDay] = useState<string | null>(null);
 
-  const load = useCallback(async (attempt = 0) => {
+  const load = useCallback(async (attempt = 0): Promise<ApprovalBundle | null> => {
     try {
-      setBundle(await getApprovalBundle(token)); setError(''); setErrorRetryable(false);
+      const fresh = await getApprovalBundle(token);
+      setBundle(fresh); setError(''); setErrorRetryable(false);
+      /* Escolha de opção sobrevive a fechar/reabrir o link neste
+         aparelho (30/12): selecionar NÃO aprova — ao voltar, a opção
+         continua marcada e falta só confirmar em Aprovar. */
+      setChoice((prev) => {
+        const next = { ...prev };
+        for (const post of fresh.pending) {
+          if (next[post.id]) continue;
+          try {
+            const saved = Number(window.localStorage.getItem(`ecossistema-choice-${post.id}`));
+            if (saved >= 1 && saved <= 20) next[post.id] = saved;
+          } catch { /* sem storage: escolha só nesta sessão */ }
+        }
+        return next;
+      });
+      return fresh;
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       // Falha temporária (rede/servidor): uma nova tentativa automática antes
@@ -743,6 +763,7 @@ export default function ApprovalPage() {
       }
       setError(friendlyError(message));
       setErrorRetryable(!isKnownLinkError(message));
+      return null;
     }
   }, [token]);
   useEffect(() => { load(); }, [load]);
@@ -834,14 +855,17 @@ export default function ApprovalPage() {
     const draftPins = pins[postId] ?? [];
     const postOpts = activePostOptions(post);
     if (kind === 'approve' && postOpts && !choice[postId]) {
-      setError(`Este conteúdo tem ${postOpts.count} opções: escolha a vencedora antes de aprovar.`);
+      const msg = `Este conteúdo tem ${postOpts.count} opções: escolha a vencedora antes de aprovar.`;
+      setError(msg); setPostError((prev) => ({ ...prev, [postId]: msg }));
       return false;
     }
     if (kind === 'adjust' && !(comments[postId] ?? '').trim()
       && !draftPins.some((pin) => pin.note?.trim())) {
-      setError('Escreva o que precisa ajustar (no comentário geral ou num dos pontos) antes de enviar.'); return false;
+      const msg = 'Escreva o que precisa ajustar (no comentário geral ou num dos pontos) antes de enviar.';
+      setError(msg); setPostError((prev) => ({ ...prev, [postId]: msg })); return false;
     }
     setBusy(postId); setNotice(''); setError('');
+    setPostError((prev) => ({ ...prev, [postId]: '' }));
     try {
       if (kind === 'approve') {
         await approvePostByToken(token, postId, postOpts && choice[postId]
@@ -861,6 +885,14 @@ export default function ApprovalPage() {
           draftPins);
         setNotice('Ajuste solicitado! Seu comentário já chegou para a equipe.');
       }
+      /* Verificação concreta (30/12): só comemora depois de reler o
+         servidor e o post ter SAÍDO da fila de aguardando. RPC ok mas
+         post ainda pendente = erro visível no card, nunca sucesso falso. */
+      const fresh = await getApprovalBundle(token).catch(() => null);
+      if (fresh && fresh.pending.some((p) => p.id === postId)) {
+        throw new Error('DECISION_NOT_CONFIRMED');
+      }
+      try { window.localStorage.removeItem(`ecossistema-choice-${postId}`); } catch { /* ok */ }
       setNoticeKind(kind);
       /* Feedback animado no próprio card (check / ajuste) antes de ele
          sair da fila — a decisão não some de repente da tela. */
@@ -868,12 +900,19 @@ export default function ApprovalPage() {
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         await new Promise((resolve) => setTimeout(resolve, 680));
       }
-      await load();
+      if (fresh) setBundle(fresh); else await load();
       setDecided(null);
       return true;
     } catch (err) {
-      setDecided(null);
-      setError(friendlyError(err instanceof Error ? err.message : ''));
+      setDecided(null); setNotice('');
+      const raw = err instanceof Error ? err.message : '';
+      const msg = raw.includes('DECISION_NOT_CONFIRMED')
+        ? 'A decisão ainda NÃO foi confirmada no servidor — o post continua aguardando. Toque de novo para enviar; sua escolha continua marcada.'
+        : friendlyError(raw);
+      setError(msg);
+      setPostError((prev) => ({ ...prev, [postId]: msg }));
+      document.getElementById(`decision-${postId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return false;
     }
     finally { setBusy(''); }
@@ -1153,11 +1192,24 @@ export default function ApprovalPage() {
                       <button type="button"
                         className={`button ${choice[post.id] === viewedOption ? 'green' : 'ghost'} wide`}
                         aria-pressed={choice[post.id] === viewedOption}
-                        onClick={() => setChoice({ ...choice, [post.id]: viewedOption })}>
+                        onClick={() => {
+                          setChoice({ ...choice, [post.id]: viewedOption });
+                          try {
+                            window.localStorage.setItem(
+                              `ecossistema-choice-${post.id}`, String(viewedOption));
+                          } catch { /* escolha vale nesta sessão */ }
+                          /* Selecionar NÃO aprova (30/12: chefe marcou a
+                             opção e achou que tinha aprovado): leva direto
+                             ao botão de confirmar, destacado. */
+                          window.setTimeout(() => {
+                            document.getElementById(`decision-${post.id}`)
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }, 60);
+                        }}>
                         <Icon name="check" size={17} />
                         {choice[post.id] === viewedOption
-                          ? `Opção ${viewedOption} escolhida — é só aprovar`
-                          : `Escolher a Opção ${viewedOption} como vencedora`}
+                          ? `Opção ${viewedOption} selecionada — confirme em “Aprovar Opção ${viewedOption}” abaixo`
+                          : `Selecionar a Opção ${viewedOption} como vencedora`}
                       </button>
                       {!choice[post.id] ? (
                         <p className="muted small" style={{ margin: 0 }}>
@@ -1349,7 +1401,16 @@ export default function ApprovalPage() {
                       })}
                     </div>
                   ) : null}
-                  <div className="portal-card-actions">
+                  <div className={`portal-card-actions${postOpts && choice[post.id] ? ' choice-pending' : ''}`}
+                    id={`decision-${post.id}`}>
+                  {postError[post.id] ? (
+                    <p className="error" role="alert" style={{ margin: 0 }}>{postError[post.id]}</p>
+                  ) : null}
+                  {postOpts && choice[post.id] && !adjusting ? (
+                    <p className="portal-choice-pending" role="status">
+                      🏆 Opção {choice[post.id]} selecionada — falta só confirmar no botão verde abaixo.
+                    </p>
+                  ) : null}
                   <p className="portal-decision-title no-print">
                     <Icon name="zap" size={15} /> Sua decisão
                     <span>aprovar ou pedir ajuste, sem sair desta tela</span>

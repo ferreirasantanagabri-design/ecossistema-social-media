@@ -1279,7 +1279,8 @@ export default function GestorPage() {
         }
       } catch { /* polling silencioso: a próxima rodada tenta de novo */ }
     }
-    const timer = window.setInterval(poll, 20000);
+    poll();
+    const timer = window.setInterval(poll, 10000);
     const onFocus = () => { poll(); };
     const onVisible = () => { if (document.visibilityState === 'visible') poll(); };
     window.addEventListener('focus', onFocus);
@@ -1877,10 +1878,12 @@ export default function GestorPage() {
     const who = client?.name ?? 'Um cliente';
     const postTitle = post?.title ?? (item.event === 'post_approved' ? item.detail : null);
     if (item.event === 'post_approved') {
+      const winner = post
+        ? winningOption(comments.filter((c) => c.post_id === post.id)) : null;
       return {
         title: who,
         detail: postTitle
-          ? `${PUSH_BODY_APPROVED} · “${truncateElegant(postTitle, 60)}”`
+          ? `${PUSH_BODY_APPROVED} · “${truncateElegant(postTitle, 60)}”${winner ? ` · 🏆 Opção ${winner} venceu` : ''}`
           : PUSH_BODY_APPROVED,
       };
     }
@@ -2000,6 +2003,11 @@ export default function GestorPage() {
     if (!('serviceWorker' in navigator)) return undefined;
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; url?: string } | null;
+      if (data?.type === 'ecossistema-push-received') {
+        // Push chegou com o app aberto: sino/status/vencedora na hora.
+        if (loggedRef.current) load().catch(() => undefined);
+        return;
+      }
       if (!data || data.type !== 'ecossistema-push-open') return;
       try { event.ports?.[0]?.postMessage({ type: 'ecossistema-push-open-ack' }); }
       catch { /* sem porta, aplica do mesmo jeito */ }

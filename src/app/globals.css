@@ -4234,6 +4234,13 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .portal-option-btn.chosen{border-color:var(--green);
   background:color-mix(in srgb,var(--green) 12%,var(--surface))}
 .portal-option-btn.chosen small{color:var(--green);font-weight:800}
+/* Opção selecionada aguardando confirmação (30/12): selecionar não
+   aprova — a área de decisão ganha destaque e o aviso fica no card. */
+.portal-choice-pending{margin:0;padding:12px 14px;border-radius:14px;font-weight:800;
+  color:var(--green);background:color-mix(in srgb,var(--green) 12%,var(--surface));
+  border:1px solid color-mix(in srgb,var(--green) 45%,var(--border))}
+.portal-card-actions.choice-pending{outline:2px solid color-mix(in srgb,var(--green) 55%,transparent);
+  outline-offset:6px;border-radius:20px}
 
 /* Cliente em foco mobile (Gabriel, 24/12): só ícone/logo do cliente +
    seletorzinho (chevron), sem texto cortado. Desktop intacto. */

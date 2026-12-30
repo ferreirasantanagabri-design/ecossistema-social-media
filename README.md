@@ -1,3 +1,12 @@
+> **Aprovação com opções sem se perder (30/12/2026):** selecionar a
+> opção NÃO aprova — o portal diz isso, rola até o botão verde de
+> confirmar, guarda a escolha no aparelho ao fechar/reabrir o link,
+> mostra erro dentro do card (nunca só no topo) e só comemora depois
+> de reler o servidor com o post fora da fila. Gestor atualiza sino,
+> status e vencedora sem F5 (polling 10s + aviso do push com o app
+> aberto); sino e push mostram a opção vencedora (atividade grava a
+> vencedora — rodar o SQL cumulativo atualizado).
+>
 > **Editor Novo post equilibrado (29/12/2026, vídeo do Gabriel):** o
 > modal do editor usa a largura (até 1180px), formulário e preview
 > dividem o espaço em duas colunas e a preview ocupa a direita

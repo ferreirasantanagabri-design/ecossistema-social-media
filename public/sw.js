@@ -74,6 +74,12 @@ self.addEventListener('push', (event) => {
         await self.navigator.setAppBadge();
       }
     } catch (e) { /* badge é enfeite: nunca derruba a notificação */ }
+    /* App aberto: avisa a janela pra recarregar sino/status/vencedora
+       na hora, sem F5 (30/12). */
+    try {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      windows.forEach((client) => client.postMessage({ type: 'ecossistema-push-received', url: payload.url }));
+    } catch (e) { /* polling do gestor cobre */ }
   })());
 });
 

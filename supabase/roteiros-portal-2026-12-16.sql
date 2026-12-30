@@ -425,7 +425,10 @@ begin
             '✅ Observação da aprovação: ' || trim(p_comment), true);
   end if;
   insert into public.activity(owner_id, client_id, post_id, event, detail)
-  values (v_link.owner_id, v_link.client_id, v_post.id, 'post_approved', v_post.title);
+  values (v_link.owner_id, v_link.client_id, v_post.id, 'post_approved',
+          v_post.title || coalesce(' · 🏆 Opção '
+            || substring(coalesce(p_comment, '') from 'ECOSSISTEMA_ESCOLHA_V1:([0-9]+)')
+            || ' venceu', ''));
   return jsonb_build_object('ok', true, 'post_id', v_post.id, 'status', v_post.status);
 end;
 $$;
