@@ -7,7 +7,7 @@ import ClientLogo from '@/components/ClientLogo';
 import Icon from '@/components/icons';
 import { networkIcon, networkLabel, networkShortLabel, parseNetworks } from '@/lib/networks';
 import { parsePostPages, withPostPages } from '@/lib/media';
-import { activePostOptions, observationWithChoice, stripChoiceMarker, winningOption } from '@/lib/postOptions';
+import { activePostOptions, choicesLabel, observationWithChoice, observationWithChoices, stripChoiceMarker, winningChoices } from '@/lib/postOptions';
 import { approvePostByToken, getApprovalBundle, requestAdjustmentByToken } from '@/services/approvals';
 import { postStatusLabel, resolvePortalView, type ApprovalBundle } from '@/types/domain';
 import { isScriptFormat, postScriptId } from '@/lib/scripts';
@@ -723,16 +723,48 @@ export default function ApprovalPage() {
   /* Vários apontamentos por post, cada um preso à sua página. */
   const [pins, setPins] = useState<Record<string, DraftPin[]>>({});
   const [adjustOpen, setAdjustOpen] = useState<Record<string, boolean>>({});
-  /* Post com opções (Gabriel, 30/12): a opção selecionada/em exibição
-     JÁ é a escolhida e libera o botão verde Aprovar Opção X embaixo —
+  /* Post com opções (Gabriel, 30/12): abre com NENHUMA opção
+     selecionada — a arte só exibe a primeira página. Tocar numa opção
+     seleciona; no modo 2 escolhas, o primeiro toque é a principal
+     (feed) e o segundo, numa diferente, é a secundária (grupos
+     internos). O botão verde só libera com a(s) escolha(s) feita(s),
      sem botão intermediário de selecionar vencedora. */
   const [viewOption, setViewOption] = useState<Record<string, number>>({});
-  const selectOption = useCallback((postId: string, option: number) => {
-    setViewOption((prev) => ({ ...prev, [postId]: option }));
+  const [secondaryOption, setSecondaryOption] = useState<Record<string, number>>({});
+  const [displayOption, setDisplayOption] = useState<Record<string, number>>({});
+  const persistChoice = useCallback((postId: string, principal?: number, secondary?: number) => {
     try {
-      window.localStorage.setItem(`ecossistema-choice-${postId}`, String(option));
+      if (!principal) window.localStorage.removeItem(`ecossistema-choice-${postId}`);
+      else window.localStorage.setItem(`ecossistema-choice-${postId}`,
+        JSON.stringify({ p: principal, s: secondary ?? null }));
     } catch { /* escolha vale nesta sessão */ }
   }, []);
+  const selectOption = useCallback((postId: string, option: number, choices: 1 | 2) => {
+    setDisplayOption((prev) => ({ ...prev, [postId]: option }));
+    if (choices === 1) {
+      setViewOption((prev) => ({ ...prev, [postId]: option }));
+      setSecondaryOption((prev) => { const next = { ...prev }; delete next[postId]; return next; });
+      persistChoice(postId, option);
+      return;
+    }
+    const principal = viewOption[postId];
+    const secondary = secondaryOption[postId];
+    if (!principal) {
+      setViewOption((prev) => ({ ...prev, [postId]: option }));
+      persistChoice(postId, option);
+    } else if (option === principal) {
+      /* Toque na principal de novo: mantém (trocar é tocar na secundária). */
+      persistChoice(postId, principal, secondary);
+    } else if (option === secondary) {
+      /* Toque na secundária promove ela a principal (inverte). */
+      setViewOption((prev) => ({ ...prev, [postId]: option }));
+      setSecondaryOption((prev) => ({ ...prev, [postId]: principal }));
+      persistChoice(postId, option, principal);
+    } else {
+      setSecondaryOption((prev) => ({ ...prev, [postId]: option }));
+      persistChoice(postId, principal, option);
+    }
+  }, [persistChoice, secondaryOption, viewOption]);
   /* Erro da decisão DENTRO do card (30/12): erro só no topo da página
      é invisível pra quem está no card — aprovação falhava em silêncio
      aparente. */
@@ -744,22 +776,32 @@ export default function ApprovalPage() {
     try {
       const fresh = await getApprovalBundle(token);
       setBundle(fresh); setError(''); setErrorRetryable(false);
-      /* Opção selecionada sobrevive a fechar/reabrir o link neste
-         aparelho: ao voltar ela já está em exibição e o botão verde
-         Aprovar Opção X continua liberado. */
-      setViewOption((prev) => {
-        const next = { ...prev };
-        for (const post of fresh.pending) {
-          if (next[post.id]) continue;
-          const opts = activePostOptions(post);
-          if (!opts) continue;
-          try {
-            const saved = Number(window.localStorage.getItem(`ecossistema-choice-${post.id}`));
-            if (saved >= 1 && saved <= opts.count) next[post.id] = saved;
-          } catch { /* sem storage: escolha só nesta sessão */ }
-        }
-        return next;
-      });
+      /* Só uma escolha já tocada neste aparelho sobrevive a
+         fechar/reabrir o link. Sem toque anterior, abre sem seleção
+         e o botão verde fica bloqueado. */
+      const restoredPrincipal: Record<string, number> = {};
+      const restoredSecondary: Record<string, number> = {};
+      for (const post of fresh.pending) {
+        const opts = activePostOptions(post);
+        if (!opts) continue;
+        try {
+          const raw = window.localStorage.getItem(`ecossistema-choice-${post.id}`);
+          if (!raw) continue;
+          const parsed = raw.startsWith('{')
+            ? JSON.parse(raw) as { p?: unknown; s?: unknown }
+            : { p: Number(raw), s: null };
+          const principal = Number(parsed.p);
+          const secondary = Number(parsed.s);
+          if (principal >= 1 && principal <= opts.count) {
+            restoredPrincipal[post.id] = principal;
+            if (opts.choices === 2 && secondary >= 1 && secondary <= opts.count
+              && secondary !== principal) restoredSecondary[post.id] = secondary;
+          }
+        } catch { /* sem storage: escolha só nesta sessão */ }
+      }
+      setViewOption((prev) => ({ ...restoredPrincipal, ...prev }));
+      setSecondaryOption((prev) => ({ ...restoredSecondary, ...prev }));
+      setDisplayOption((prev) => ({ ...restoredPrincipal, ...prev }));
       return fresh;
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
@@ -863,6 +905,15 @@ export default function ApprovalPage() {
     const postId = post.id;
     const draftPins = pins[postId] ?? [];
     const postOpts = activePostOptions(post);
+    if (kind === 'approve' && postOpts
+      && (!viewOption[postId] || (postOpts.choices === 2 && !secondaryOption[postId]))) {
+      const msg = postOpts.choices === 2 && viewOption[postId]
+        ? 'Falta a secundária: toque numa opção diferente da principal — aí o botão verde libera.'
+        : postOpts.choices === 2
+          ? 'Toque na opção principal primeiro e depois na secundária (diferente) — aí o botão verde libera.'
+          : 'Toque numa opção primeiro — aí o botão verde de aprovação libera.';
+      setError(msg); setPostError((prev) => ({ ...prev, [postId]: msg })); return false;
+    }
     if (kind === 'adjust' && !(comments[postId] ?? '').trim()
       && !draftPins.some((pin) => pin.note?.trim())) {
       const msg = 'Escreva o que precisa ajustar (no comentário geral ou num dos pontos) antes de enviar.';
@@ -872,21 +923,29 @@ export default function ApprovalPage() {
     setPostError((prev) => ({ ...prev, [postId]: '' }));
     try {
       if (kind === 'approve') {
-        const selectedOption = viewOption[postId] ?? 1;
-        await approvePostByToken(token, postId, postOpts
-          ? observationWithChoice(observations[postId] ?? '', selectedOption)
-          : observations[postId]);
-        setNotice(postOpts
-          ? `Opção ${selectedOption} aprovada! A equipe já foi avisada no painel.`
+        const selectedOption = viewOption[postId]!;
+        const selectedSecondary = secondaryOption[postId];
+        await approvePostByToken(token, postId, postOpts?.choices === 2 && selectedSecondary
+          ? observationWithChoices(observations[postId] ?? '', selectedOption, selectedSecondary)
+          : postOpts
+            ? observationWithChoice(observations[postId] ?? '', selectedOption)
+            : observations[postId]);
+        setNotice(postOpts?.choices === 2 && selectedSecondary
+          ? `Principal Opção ${selectedOption} e secundária Opção ${selectedSecondary} aprovadas! A equipe já foi avisada no painel.`
+          : postOpts
+            ? `Opção ${selectedOption} aprovada! A equipe já foi avisada no painel.`
           : (observations[postId] ?? '').trim()
             ? 'Post aprovado com sua observação! A equipe já foi avisada no painel.'
             : 'Post aprovado! A equipe já foi avisada no painel.');
       } else {
-        const viewed = viewOption[postId] ?? 1;
+        const viewed = viewOption[postId];
+        const viewedSecondary = secondaryOption[postId];
         const body = (comments[postId] ?? '').trim()
           || 'Ajustes apontados nos pontos marcados.';
         await requestAdjustmentByToken(token, postId,
-          postOpts ? `Ajuste na Opção ${viewed}: ${body}` : body,
+          postOpts?.choices === 2 && viewed
+            ? `Ajuste (principal Opção ${viewed}${viewedSecondary ? ` · secundária Opção ${viewedSecondary}` : ''}): ${body}`
+            : postOpts && viewed ? `Ajuste na Opção ${viewed}: ${body}` : body,
           draftPins);
         setNotice('Ajuste solicitado! Seu comentário já chegou para a equipe.');
       }
@@ -1089,7 +1148,17 @@ export default function ApprovalPage() {
                 ? visibleClientComment(post.checklist) : null;
               const adjusting = Boolean(adjustOpen[post.id]);
               const postOpts = activePostOptions(post);
-              const viewedOption = viewOption[post.id] ?? 1;
+              const selectedOption = viewOption[post.id];
+              const selectedSecondary = secondaryOption[post.id];
+              const viewedOption = displayOption[post.id] ?? selectedOption ?? 1;
+              const approveReady = !postOpts || (Boolean(selectedOption)
+                && (postOpts.choices === 1 || Boolean(selectedSecondary)));
+              const approveLabel = !postOpts ? 'Aprovar Post'
+                : postOpts.choices === 2
+                  ? selectedOption && selectedSecondary
+                    ? `Aprovar Principal ${selectedOption} + Secundária ${selectedSecondary}`
+                    : selectedOption ? 'Falta a secundária' : 'Selecione principal e secundária'
+                  : selectedOption ? `Aprovar Opção ${selectedOption}` : 'Selecione uma opção';
               const previewPost = postOpts?.legacy && viewedOption === 2
                 ? { ...post, media_url: postOpts.option2Media,
                     checklist: withPostPages(post.checklist, postOpts.option2Pages) }
@@ -1179,24 +1248,42 @@ export default function ApprovalPage() {
                   {postOpts ? (
                     <div className="portal-options no-print">
                       <p className="portal-options-title">
-                        <Icon name="sparkles" size={15} /> Este conteúdo tem {postOpts.count} opções — só uma vence
+                        <Icon name="sparkles" size={15} /> Este conteúdo tem {postOpts.count} opções — {postOpts.choices === 2
+                          ? 'escolha a principal (feed) e a secundária (grupos internos)'
+                          : 'só uma vence'}
                       </p>
                       <div className="portal-options-row" role="radiogroup"
                         aria-label={`Selecionar entre as ${postOpts.count} opções`}>
                         {Array.from({ length: postOpts.count }, (_, i) => i + 1).map((n) => (
                           <button key={n} type="button" role="radio"
-                            aria-checked={viewedOption === n}
-                            className={`portal-option-btn${viewedOption === n ? ' viewing chosen' : ''}`}
-                            onClick={() => selectOption(post.id, n)}>
+                            aria-checked={selectedOption === n || selectedSecondary === n}
+                            className={`portal-option-btn${selectedOption === n ? ' viewing chosen' : selectedSecondary === n ? ' viewing chosen secondary' : ''}`}
+                            onClick={() => selectOption(post.id, n, postOpts.choices)}>
                             <strong>Opção {n}</strong>
-                            <small>{viewedOption === n ? '✓ selecionada' : 'toque pra ver'}</small>
+                            <small>{selectedOption === n
+                              ? postOpts.choices === 2 ? '🏆 principal' : '✓ selecionada'
+                              : selectedSecondary === n ? '🥈 secundária'
+                              : postOpts.choices === 2
+                                ? selectedOption ? 'toque pra secundária' : 'toque pra principal'
+                                : 'toque pra selecionar'}</small>
                           </button>
                         ))}
                       </div>
                       <p className="muted small" style={{ margin: 0 }}>
-                        A Opção {viewedOption} está selecionada — é só tocar em
-                        “Aprovar Opção {viewedOption}” no botão verde abaixo,
-                        ou pedir ajuste indicando a opção.
+                        {postOpts.choices === 2
+                          ? selectedOption && selectedSecondary
+                            ? <>Principal Opção {selectedOption} e secundária Opção {selectedSecondary} —
+                              é só tocar no botão verde abaixo. Tocar na secundária inverte os papéis;
+                              tocar numa outra troca a secundária.</>
+                            : selectedOption
+                              ? <>Principal Opção {selectedOption} escolhida — agora toque numa opção
+                                <strong> diferente</strong> pra ser a secundária.</>
+                              : 'Nenhuma selecionada ainda — toque primeiro na principal (feed) e depois numa diferente pra secundária (grupos internos).'
+                          : selectedOption
+                            ? <>A Opção {selectedOption} está selecionada — é só tocar em
+                              “Aprovar Opção {selectedOption}” no botão verde abaixo,
+                              ou pedir ajuste indicando a opção.</>
+                            : 'Nenhuma opção selecionada ainda — toque numa opção acima pra liberar o botão verde de aprovação, ou peça ajuste.'}
                       </p>
                     </div>
                   ) : null}
@@ -1205,7 +1292,9 @@ export default function ApprovalPage() {
                     color={client.color} pinMode={adjusting} variant="portal"
                     pageOverride={postOpts && !postOpts.legacy ? viewedOption : undefined}
                     onPageChange={postOpts && !postOpts.legacy
-                      ? (page) => selectOption(post.id, page) : undefined}
+                      ? (page) => postOpts.choices === 2
+                        ? setDisplayOption((prev) => ({ ...prev, [post.id]: page }))
+                        : selectOption(post.id, page, 1) : undefined}
                     pins={(() => {
                       const saved = postComments.flatMap((c) =>
                         commentPins(c.body, c.pin_x, c.pin_y)
@@ -1306,10 +1395,11 @@ export default function ApprovalPage() {
                         {error ? <p className="fs-error" role="alert">{error}</p> : null}
                       </div>
                       <div className="fs-decision-buttons">
-                        <button type="button" className="button green" disabled={busy === post.id}
+                        <button type="button" className="button green"
+                          disabled={busy === post.id || !approveReady}
                           onClick={async () => { if (await act(post, 'approve')) close(); }}>
                           <Icon name="check" size={18} /> {busy === post.id ? 'Enviando…'
-                            : postOpts ? `Aprovar Opção ${viewedOption}` : 'Aprovar Post'}
+                            : approveLabel}
                         </button>
                         <button type="button" className="button red" disabled={busy === post.id}
                           onClick={() => {
@@ -1390,7 +1480,15 @@ export default function ApprovalPage() {
                   ) : null}
                   {postOpts && !adjusting ? (
                     <p className="portal-choice-pending" role="status">
-                      ✓ Opção {viewedOption} selecionada — confirme no botão verde abaixo.
+                      {postOpts.choices === 2
+                        ? selectedOption && selectedSecondary
+                          ? `🏆 Principal Opção ${selectedOption} · Secundária Opção ${selectedSecondary} — confirme no botão verde abaixo.`
+                          : selectedOption
+                            ? `Principal Opção ${selectedOption} escolhida — falta tocar na secundária (diferente).`
+                            : 'Toque na principal e depois na secundária pra liberar o botão verde.'
+                        : selectedOption
+                          ? `✓ Opção ${selectedOption} selecionada — confirme no botão verde abaixo.`
+                          : 'Toque numa opção acima pra liberar o botão verde de aprovação.'}
                     </p>
                   ) : null}
                   <p className="portal-decision-title no-print">
@@ -1456,10 +1554,10 @@ export default function ApprovalPage() {
                           Voltar
                         </button>
                       </div>
-                      <button className="button" disabled={busy === post.id}
+                      <button className="button" disabled={busy === post.id || !approveReady}
                         style={{ background: 'transparent', color: 'var(--green)', border: '2px solid var(--green)', borderRadius: 16, padding: 13 }}
                         onClick={() => act(post, 'approve')}>
-                        {postOpts ? `Na verdade, Aprovar Opção ${viewedOption}` : 'Na verdade, Aprovar Post'}
+                        {postOpts ? approveReady ? `Na verdade, ${approveLabel}` : approveLabel : 'Na verdade, Aprovar Post'}
                       </button>
                     </div>
                   ) : (<>
@@ -1472,10 +1570,10 @@ export default function ApprovalPage() {
                     </label>
                     <div className="decision-row no-print">
                       <button className="button green"
-                        disabled={busy === post.id}
+                        disabled={busy === post.id || !approveReady}
                         onClick={() => act(post, 'approve')}>
                         <Icon name="check" size={19} /> {busy === post.id ? 'Enviando…'
-                          : postOpts ? `Aprovar Opção ${viewedOption}` : 'Aprovar Post'}
+                          : approveLabel}
                       </button>
                       <button className="button red" disabled={busy === post.id}
                         onClick={() => setAdjustOpen({ ...adjustOpen, [post.id]: true })}>
@@ -1608,11 +1706,11 @@ export default function ApprovalPage() {
                 </div>
                 <span className="row" style={{ gap: 6 }}>
                   {(() => {
-                    const winner = activePostOptions(post)
-                      ? winningOption(bundleComments.filter((c) => c.post_id === post.id)) : null;
-                    return winner ? (
+                    const winnerLabel = activePostOptions(post)
+                      ? choicesLabel(winningChoices(bundleComments.filter((c) => c.post_id === post.id))) : null;
+                    return winnerLabel ? (
                       <span className="badge" style={{ background: '#16a34a22', color: '#16a34a' }}>
-                        <i />🏆 Opção {winner}
+                        <i />{winnerLabel}
                       </span>
                     ) : null;
                   })()}

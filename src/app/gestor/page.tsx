@@ -31,7 +31,7 @@ import {
 import { parseClientComment, withClientComment } from '@/lib/clientComment';
 import { artOpenTarget } from '@/lib/openArt';
 import { NOTIFICATION_EVENTS, markAllNotificationsRead, visibleNotifications } from '@/lib/notifications';
-import { activePostOptions, parsePostOptions, winningOption, withPostOptions } from '@/lib/postOptions';
+import { activePostOptions, choicesLabel, parsePostOptions, winningChoices, winningOption, withPostOptions } from '@/lib/postOptions';
 import { saveDocument, saveDocumentTemplate } from '@/services/documents';
 import {
   isDocumentAsset, isTemplateAutomation, parseDocument, parseTemplate,
@@ -428,7 +428,7 @@ export interface PostDraft {
   /** Preset interno de dimensionamento (chave LxA; padrão 1080x1440) */
   preset: string;
   /** Post com opções de escolha: Opção 1 = arte normal; Opção 2 aqui. */
-  hasOptions: boolean; option2MediaUrl: string; option2Pages: number;
+  hasOptions: boolean; optionsChoices: 1 | 2; option2MediaUrl: string; option2Pages: number;
 }
 
 /* Stepper de páginas: −/+ e número central digitável direto.
@@ -501,6 +501,7 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
     clientComment: parseClientComment(post?.checklist)?.text ?? '',
     preset: (() => { const p = parsePostPreset(post?.checklist); return p ? presetKey(p) : presetKey(DEFAULT_PRESET); })(),
     hasOptions: parsePostOptions(post?.checklist)?.enabled ?? false,
+    optionsChoices: parsePostOptions(post?.checklist)?.choices ?? 1,
     option2MediaUrl: parsePostOptions(post?.checklist)?.option2Media ?? '',
     option2Pages: parsePostOptions(post?.checklist)?.option2Pages ?? 1,
     ...(post ? {} : initialDraft ?? {}),
@@ -687,7 +688,16 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
               className={draft.hasOptions ? 'active' : ''}
               onClick={() => set('hasOptions', true)}>Sim</button>
           </div>
-          {draft.hasOptions ? (
+          {draft.hasOptions ? (<>
+            <span className="field-label">Quantas escolhas o cliente faz?</span>
+            <div className="script-toggle" role="radiogroup" aria-label="Quantas escolhas o cliente faz?">
+              <button type="button" role="radio" aria-checked={draft.optionsChoices === 1}
+                className={draft.optionsChoices === 1 ? 'active' : ''}
+                onClick={() => set('optionsChoices', 1)}>1 escolha</button>
+              <button type="button" role="radio" aria-checked={draft.optionsChoices === 2}
+                className={draft.optionsChoices === 2 ? 'active' : ''}
+                onClick={() => set('optionsChoices', 2)}>2 escolhas</button>
+            </div>
             <p className="muted small" style={{ margin: 0 }}>
               Um link só: <strong>cada página do design vira uma opção</strong> enumerada
               automaticamente{effectivePages >= 2
@@ -695,10 +705,14 @@ function PostEditor({ post, initialDate, initialDraft, clients, focusClient, scr
                   as <strong>Opções 1 a {effectivePages}</strong></>
                 : <> — ajuste a <strong>quantidade de páginas/slides</strong> acima
                   (mínimo 2)</>}.
-              No portal o cliente alterna entre elas, escolhe a vencedora e aprova,
-              ou pede ajuste normalmente. A legenda é a mesma pra todas.
+              {draft.optionsChoices === 2
+                ? <>No portal o cliente escolhe <strong>duas opções diferentes</strong>:
+                  a <strong>principal</strong> (feed) e a <strong>secundária</strong>
+                  (grupos internos), e aprova com as duas.</>
+                : <>No portal o cliente alterna entre elas, escolhe a vencedora e aprova,
+                  ou pede ajuste normalmente.</>} A legenda é a mesma pra todas.
             </p>
-          ) : null}
+          </>) : null}
         </div>
         {isScriptFormat(draft.format) ? (
           <div className="form script-post-field" style={{ gap: 8 }}>
@@ -1884,12 +1898,12 @@ export default function GestorPage() {
     const who = client?.name ?? 'Um cliente';
     const postTitle = post?.title ?? (item.event === 'post_approved' ? item.detail : null);
     if (item.event === 'post_approved') {
-      const winner = post
-        ? winningOption(comments.filter((c) => c.post_id === post.id)) : null;
+      const winnerLabel = post
+        ? choicesLabel(winningChoices(comments.filter((c) => c.post_id === post.id))) : null;
       return {
         title: who,
         detail: postTitle
-          ? `${PUSH_BODY_APPROVED} · “${truncateElegant(postTitle, 60)}”${winner ? ` · 🏆 Opção ${winner} venceu` : ''}`
+          ? `${PUSH_BODY_APPROVED} · “${truncateElegant(postTitle, 60)}”${winnerLabel ? ` · ${winnerLabel}` : ''}`
           : PUSH_BODY_APPROVED,
       };
     }
@@ -2873,7 +2887,7 @@ export default function GestorPage() {
               )}
               {opts ? (
                 <span className="kanban-thumb-badge week-opts-badge">
-                  {winner ? `🏆 Opção ${winner} venceu` : `Opções 1–${opts.count}`}
+                  {winner ? choicesLabel(winningChoices(comments.filter((c) => c.post_id === post.id)))! : `Opções 1–${opts.count}`}
                 </span>
               ) : null}
               {pills}
@@ -2921,7 +2935,7 @@ export default function GestorPage() {
               )}
               {opts ? (
                 <span className="kanban-thumb-badge">
-                  {winner ? `🏆 Opção ${winner} venceu` : `Opções 1–${opts.count}`}
+                  {winner ? choicesLabel(winningChoices(comments.filter((c) => c.post_id === post.id)))! : `Opções 1–${opts.count}`}
                 </span>
               ) : null}
             </span>
@@ -2961,7 +2975,7 @@ export default function GestorPage() {
           {!hasThumb && opts ? (
             <span className="meta">
               <span className="net-chip">
-                {winner ? `🏆 Opção ${winner} venceu` : `Opções 1–${opts.count}`}
+                {winner ? choicesLabel(winningChoices(comments.filter((c) => c.post_id === post.id)))! : `Opções 1–${opts.count}`}
               </span>
             </span>
           ) : null}
@@ -2988,7 +3002,7 @@ export default function GestorPage() {
             {activePostOptions(post) ? (
               <span className="net-chip">
                 {(() => { const w = winningOption(comments.filter((c) => c.post_id === post.id));
-                  return w ? `🏆 Opção ${w} venceu` : `Opções 1–${activePostOptions(post)!.count}`; })()}
+                  return w ? choicesLabel(winningChoices(comments.filter((c) => c.post_id === post.id)))! : `Opções 1–${activePostOptions(post)!.count}`; })()}
               </span>
             ) : null}
             <span className={isLate(post) ? 'late' : undefined}>
@@ -5055,7 +5069,7 @@ export default function GestorPage() {
                                 <span className="badge" style={winner
                                   ? { background: '#16a34a22', color: '#16a34a' }
                                   : { background: '#d9770622', color: '#d97706' }}>
-                                  <i />{winner ? `🏆 Opção ${winner} venceu` : `Opções 1–${postOpts.count}`}
+                                  <i />{winner ? choicesLabel(winningChoices(comments.filter((c) => c.post_id === post.id)))! : `Opções 1–${postOpts.count}`}
                                 </span>
                               ) : null}
                               <StatusBadge status={post.status} />
@@ -6440,7 +6454,7 @@ export default function GestorPage() {
                   checklist: withPostOptions(withClientComment(
                     withPostScript(draft.checklist.split('\n').map((item) => item.trim()).filter(Boolean), scriptId),
                     { enabled: draft.hasClientComment, text: draft.clientComment }),
-                    { enabled: draft.hasOptions, option2Media: draft.option2MediaUrl, option2Pages: draft.option2Pages }),
+                    { enabled: draft.hasOptions, choices: draft.optionsChoices, option2Media: draft.option2MediaUrl, option2Pages: draft.option2Pages }),
                 });
                 if (!post && linkedPlanning && linkedItem) {
                   /* Vínculo anti-duplicação gravado só agora, ao salvar:

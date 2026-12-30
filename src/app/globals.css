@@ -4234,6 +4234,10 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6c5cff2e}
 .portal-option-btn.chosen{border-color:var(--green);
   background:color-mix(in srgb,var(--green) 12%,var(--surface))}
 .portal-option-btn.chosen small{color:var(--green);font-weight:800}
+/* Secundária (modo 2 escolhas, 30/12): azul pra não confundir com a principal verde. */
+.portal-option-btn.chosen.secondary{border-color:#3b82f6;
+  background:color-mix(in srgb,#3b82f6 12%,var(--surface))}
+.portal-option-btn.chosen.secondary small{color:#3b82f6}
 /* Opção selecionada aguardando confirmação (30/12): selecionar não
    aprova — a área de decisão ganha destaque e o aviso fica no card. */
 .portal-choice-pending{margin:0;padding:12px 14px;border-radius:14px;font-weight:800;

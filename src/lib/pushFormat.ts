@@ -71,11 +71,16 @@ export function buildPushPayload(event: PushEventInput): FormattedPush {
   const params = new URLSearchParams({ view: 'aprovacoes' });
   if (event.post_id) params.set('post', event.post_id);
   if (event.client_id) params.set('client', event.client_id);
-  const winner = event.event === 'post_approved'
+  const dual = event.event === 'post_approved'
+    ? /🏆 Principal(?:\:)? Opção (\d+) · Secundária(?:\:)? Opção (\d+)/.exec(event.detail ?? '') : null;
+  const winner = event.event === 'post_approved' && !dual
     ? /🏆 Opção (\d+) venceu/.exec(event.detail ?? '')?.[1] : undefined;
+  const winnerLine = dual
+    ? `\n🏆 Principal Opção ${dual[1]} · Secundária Opção ${dual[2]}`
+    : winner ? `\n🏆 Opção ${winner} venceu` : '';
   return {
     title: PUSH_TITLE,
-    body: `${truncateElegant(who, PUSH_CLIENT_MAX_GRAPHEMES)}\n${event.event === 'post_approved' ? PUSH_BODY_APPROVED : PUSH_BODY_ADJUSTMENT}${winner ? `\n🏆 Opção ${winner} venceu` : ''}`,
+    body: `${truncateElegant(who, PUSH_CLIENT_MAX_GRAPHEMES)}\n${event.event === 'post_approved' ? PUSH_BODY_APPROVED : PUSH_BODY_ADJUSTMENT}${winnerLine}`,
     url: `/gestor?${params.toString()}`,
     tag: `ecossistema-${event.activity_id}`,
   };

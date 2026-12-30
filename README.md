@@ -1225,7 +1225,7 @@ a logo é (quase) toda branca/clara com fundo transparente, sugerindo
   vez. Modal alto não corta mais o título (casca limitada à viewport,
   rolagem interna).
 
-- Post com opções de escolha (24/12): seletor Sim/Não no editor; um link só — cada página do design vira uma opção enumerada automaticamente no portal (3 páginas = Opções 1 a 3), cliente escolhe a vencedora ou pede ajuste indicando a opção. Post antigo com arte separada da Opção 2 continua valendo.
+- Post com opções de escolha (24/12): seletor Sim/Não no editor; um link só — cada página do design vira uma opção enumerada automaticamente no portal (3 páginas = Opções 1 a 3), cliente escolhe a vencedora ou pede ajuste indicando a opção. O portal abre com nenhuma opção selecionada (30/12): tocar numa opção seleciona e libera o botão verde “Aprovar Opção X”; sem toque, aprovação fica bloqueada. Modo 2 escolhas (30/12): no editor, 1 ou 2 escolhas; com 2, o cliente toca primeiro na principal (feed) e depois numa diferente pra secundária (grupos internos) — verdinho só libera com as duas, gestor/notificação mostram 🏆 principal + secundária, sem SQL novo. Post antigo com arte separada da Opção 2 continua valendo.
 - Postagens mobile (24/12): card em coluna única no celular — arte inteira na proporção do preset/formato, título/badges/meta/legenda embaixo e ações em grade de largura total (Copiar legenda completa em destaque). Desktop intacto.
 - Cliente em foco mobile (24/12): só ícone/logo do cliente + seletorzinho, sem texto cortado. Desktop intacto.
 - Planejamento mais clean (28/12): removidos o banner explicativo de
